@@ -41,66 +41,24 @@ import { INDICATORS } from '../indicators/registry';
 import { multiSelect } from '../ui/multiselect';
 import { openScriptPanel } from '../ui/scriptPanel';
 import { fmtOrDash, renderQuoteTable } from './table';
-
-type PaneType =
-  | 'kline' | 'listChart' | 'heatmap' | 'rrg'
-  | 'notes' | 'stats' | 'dragon' | 'news' | 'capital' | 'rhythm';
-
-const PANE_ENTRIES: { key: PaneType; name: string }[] = [
-  { key: 'kline', name: 'K线' },
-  { key: 'listChart', name: '列表K线' },
-  { key: 'heatmap', name: '热力图' },
-  { key: 'rrg', name: '相对轮动' },
-  { key: 'notes', name: '笔记' },
-  { key: 'stats', name: '统计' },
-  { key: 'dragon', name: '龙虎榜' },
-  { key: 'news', name: '新闻' },
-  { key: 'capital', name: '资金监控' },
-  { key: 'rhythm', name: '节奏' },
-];
-
-const DEFAULT_COMPONENTS: PaneType[] = ['kline', 'kline', 'listChart', 'heatmap', 'rrg'];
-
-/**
- * 第 i 个窗格的默认组件。
- *
- * 之前这里有两套不一致的写法：初始排法用 `DEFAULT_COMPONENTS[i] ?? 'kline'`，
- * 切换排法用 `DEFAULT_COMPONENTS[i % len] ?? 'kline'`。
- * 结果是「刚进页面」和「点了缩略图之后」看到的组件排布完全不一样，
- * 用户会以为页面坏了。现在统一成一套：**前 5 格是固定组件，其余全是 K 线**。
- */
-function defaultComponentFor(i: number): PaneType {
-  return DEFAULT_COMPONENTS[i] ?? 'kline';
-}
-
-/**
- * 按排法建树，并给每个 K 线窗格分配**互不相同**的默认标的。
- *
- * 之前所有 K 线窗格的 `args` 都是 null，渲染时统一落到写死的
- * `1.600519`（贵州茅台），于是 16 格布局里 12 张图长得一模一样，
- * 用户完全无法分辨「这是哪只票」——这正是反馈里「这么多 k 线图都是一样的」。
- */
-export function buildDefaultTree(arr: Arrangement): LayoutNode {
-  let klineSeq = 0;
-  return buildTree(arr, (i) => {
-    const key = defaultComponentFor(i);
-    if (key !== 'kline') return makePane(key, null);
-    const sym = defaultSymbolAt(klineSeq++);
-    return makePane(key, { secid: sym.secid, name: sym.name });
-  });
-}
-
-const KLT_OPTIONS: { v: number; n: string }[] = [
-  { v: 1, n: '1分' }, { v: 5, n: '5分' }, { v: 15, n: '15分' }, { v: 30, n: '30分' },
-  { v: 60, n: '60分' }, { v: 101, n: '日' }, { v: 102, n: '周' }, { v: 103, n: '月' },
-];
-
-interface PaneRuntime {
-  chart?: ChartHandle;
-  timer?: number;
-  /** 窗格级资源回收（热力图渲染器的动画与事件监听等） */
-  cleanup?: () => void;
-}
+// P2-5 拆分：窗格语义 / 树操作纯函数在 layout/panes.ts，弹窗选择器在 layout/pickers.ts
+import {
+  buildDefaultTree,
+  collectPanes,
+  KLT_OPTIONS,
+  markDegradedSource,
+  paneArgs,
+  paneTitle,
+  paneTitleHint,
+  PaneRuntime,
+  PANE_ENTRIES,
+  removePane,
+  renderSimplePaneBody,
+  replacePane,
+  watchlistSecids,
+  type PaneType,
+} from '../layout/panes';
+import { openAddPanePicker, openComponentPicker, openSymbolPicker } from '../layout/pickers';
 
 export async function render(host: HTMLElement): Promise<() => void> {
   const runtimes = new Map<string, PaneRuntime>();
@@ -268,7 +226,7 @@ export async function render(host: HTMLElement): Promise<() => void> {
     el('button', {
       class: 'btn btn--sm',
       title: '添加一个窗格（把选中的窗格劈成两半，新格落在旁边）',
-      onclick: () => openAddPanePicker(),
+      onclick: () => addPane(),
     }, ['添加面板']),
     el('span', { class: 'page__sub' }, ['周期']), kltSel,
     el('span', { class: 'page__sub' }, ['样式']), styleSel,
@@ -321,19 +279,7 @@ export async function render(host: HTMLElement): Promise<() => void> {
     }, ['列表K线']),
   ]);
 
-  /** 自选股 secid（按分组顺序展开，去重） */
-  function watchlistSecids(): string[] {
-    const out: string[] = [];
-    const seen = new Set<string>();
-    for (const g of store.get().watchGroups) {
-      for (const s of g.secids) {
-        if (seen.has(s)) continue;
-        seen.add(s);
-        out.push(s);
-      }
-    }
-    return out;
-  }
+  /* watchlistSecids 已拆到 layout/panes.ts（P2-5） */
 
   /**
    * 按当前「格子内容」方式建树。
@@ -569,35 +515,6 @@ export async function render(host: HTMLElement): Promise<() => void> {
   }
 
   /* --------------------------- 窗格渲染 --------------------------- */
-  function paneArgs(node: PaneNode): Record<string, unknown> {
-    return (node.args ?? {}) as Record<string, unknown>;
-  }
-
-  function paneTitle(node: PaneNode): string {
-    const args = paneArgs(node);
-    const secid = args.secid ? String(args.secid) : '';
-    const name = args.name ? String(args.name) : '';
-    // 没有名称时回退到展示代码（SH600519），不要把内部 secid（1.600519）甩到界面上
-    if (node.componentKey === 'kline') {
-      if (name) return name;
-      if (secid) return displayCode(secid);
-      return 'K 线（未选标的）';
-    }
-    if (node.componentKey === 'listChart') return '列表 K 线';
-    return PANE_ENTRIES.find((p) => p.key === node.componentKey)?.name ?? node.componentKey;
-  }
-
-  /** 窗格标题的悬浮说明（把完整信息放在 title 里，标题本身保持简短） */
-  function paneTitleHint(node: PaneNode): string {
-    const args = paneArgs(node);
-    if (node.componentKey === 'kline') {
-      const secid = args.secid ? String(args.secid) : '';
-      const name = args.name ? String(args.name) : '';
-      if (secid) return `${name || '未命名'} ${displayCode(secid)} · 点击标题可切换标的`;
-      return '尚未选择标的 · 点击标题选择';
-    }
-    return '';
-  }
 
   function destroyRuntime(paneId: string): void {
     const rt = runtimes.get(paneId);
@@ -633,100 +550,20 @@ export async function render(host: HTMLElement): Promise<() => void> {
         await renderRrgPane(body, rt);
         break;
       case 'dragon':
-        await renderSimple(body, '龙虎榜', async () => {
-          const rows = await api.getDragonTiger();
-          return el('div', { class: 'tbl-wrap' }, [
-            el('table', { class: 'tbl' }, [
-              el('thead', {}, [el('tr', {}, [el('th', {}, ['名称']), el('th', {}, ['净买入']), el('th', {}, ['涨跌幅'])])]),
-              el('tbody', {}, rows.slice(0, 40).map((r) =>
-                el('tr', {}, [
-                  el('td', {}, [r.name]),
-                  el('td', { class: `num ${r.netAmount >= 0 ? 'up' : 'down'}` }, [(r.netAmount / 1e8).toFixed(2) + '亿']),
-                  el('td', { class: `num ${r.pct >= 0 ? 'up' : 'down'}` }, [`${r.pct.toFixed(2)}%`]),
-                ]),
-              )),
-            ]),
-          ]);
-        });
-        break;
       case 'news':
-        await renderSimple(body, '资讯', async () => {
-          const items = await api.getNews(undefined, 20);
-          return el('div', { class: 'col' }, items.slice(0, 20).map((it) =>
-            el('div', { style: { padding: '4px 0', borderBottom: '1px solid var(--surface-1)' } }, [
-              el('div', { style: { fontSize: '12px' } }, [it.title]),
-              el('div', { class: 'page__sub' }, [it.source]),
-            ]),
-          ));
-        });
-        break;
       case 'stats':
-        await renderSimple(body, '统计', async () => {
-          const r = await api.getMarketRhythm();
-          return el('div', { class: 'grid grid--2' }, [
-            el('div', { class: 'stat' }, [el('div', { class: 'stat__k' }, ['上涨']), el('div', { class: 'stat__v num up' }, [fmtOrDash(r.advancers, 0)])]),
-            el('div', { class: 'stat' }, [el('div', { class: 'stat__k' }, ['下跌']), el('div', { class: 'stat__v num down' }, [fmtOrDash(r.decliners, 0)])]),
-            el('div', { class: 'stat' }, [el('div', { class: 'stat__k' }, ['涨停']), el('div', { class: 'stat__v num up' }, [fmtOrDash(r.limitUp, 0)])]),
-            el('div', { class: 'stat' }, [el('div', { class: 'stat__k' }, ['赚钱效应']), el('div', { class: 'stat__v num' }, [fmtOrDash(r.moneyEffect, 0, '%')])]),
-          ]);
-        });
-        break;
       case 'capital':
-        await renderSimple(body, '资金监控', async () => {
-          const boards = await api.getBoards('industry');
-          return el('div', { class: 'tbl-wrap' }, [
-            el('table', { class: 'tbl' }, [
-              el('thead', {}, [el('tr', {}, [el('th', {}, ['板块']), el('th', {}, ['主力净流入']), el('th', {}, ['涨跌幅'])])]),
-              el('tbody', {}, [...boards].sort((a, b) => (b.mainNetInflow ?? 0) - (a.mainNetInflow ?? 0)).slice(0, 20).map((b) =>
-                el('tr', {}, [
-                  el('td', {}, [b.name]),
-                  el('td', { class: `num ${(b.mainNetInflow ?? 0) >= 0 ? 'up' : 'down'}` }, [
-                    b.mainNetInflow === null || b.mainNetInflow === undefined
-                      ? '—'
-                      : (b.mainNetInflow / 1e8).toFixed(2) + '亿',
-                  ]),
-                  el('td', { class: `num ${b.pct >= 0 ? 'up' : 'down'}` }, [`${b.pct.toFixed(2)}%`]),
-                ]),
-              )),
-            ]),
-          ]);
-        });
-        break;
       case 'rhythm':
-        await renderSimple(body, '节奏', async () => {
-          const r = await api.getMarketRhythm();
-          return el('div', { class: 'col' }, [
-            el('div', { class: 'stat' }, [el('div', { class: 'stat__k' }, ['涨停 / 跌停']), el('div', { class: 'stat__v num' }, [`${fmtOrDash(r.limitUp, 0)} / ${fmtOrDash(r.limitDown, 0)}`])]),
-            el('div', { class: 'stat' }, [el('div', { class: 'stat__k' }, ['最高连板']), el('div', { class: 'stat__v num up' }, [fmtOrDash(r.maxConsecutive, 0)])]),
-          ]);
-        });
-        break;
       case 'notes':
-        body.replaceChildren(
-          el('div', { class: 'col' }, [
-            el('div', { class: 'page__sub' }, ['复盘笔记']),
-            ...(store.get().notes.slice(0, 20).map((n) =>
-              el('div', { class: 'card', style: { padding: '8px' } }, [
-                el('div', { style: { fontSize: '12px' } }, [n.title || '未命名']),
-                el('div', { class: 'page__sub' }, [(n.content || '').slice(0, 60)]),
-              ]),
-            )),
-          ]),
-        );
+        // 纯数据组件（龙虎榜/资讯/统计/资金/节奏/笔记）的内容已拆到 layout/panes.ts
+        await renderSimplePaneBody(body, node.componentKey);
         break;
       default:
         body.replaceChildren(el('div', { class: 'pane__empty' }, ['空窗格']));
     }
   }
 
-  async function renderSimple(body: HTMLElement, title: string, loader: () => Promise<HTMLElement>): Promise<void> {
-    body.replaceChildren(el('div', { class: 'pane__empty' }, [`加载${title}…`]));
-    try {
-      body.replaceChildren(await loader());
-    } catch (e) {
-      body.replaceChildren(el('div', { class: 'pane__empty' }, [`加载失败：${(e as Error).message}`]));
-    }
-  }
+  /* renderSimple 已拆到 layout/panes.ts（P2-5） */
 
   async function renderKlinePane(
     node: PaneNode,
@@ -746,7 +583,7 @@ export async function render(host: HTMLElement): Promise<() => void> {
       );
       return;
     }
-    const secid = rawSecid;
+    const secid = rawSecid; // 保持单一命名，后续 klt/style/指标逻辑都读 secid
     const klt = Number(args.klt ?? kltSel.value);
     const style = String(args.style ?? styleSel.value) as 'hollow' | 'ohlc' | 'area' | 'hidden';
     const indicatorIds = (args.indicators as string[] | undefined) ?? selectedIndicators();
@@ -772,26 +609,6 @@ export async function render(host: HTMLElement): Promise<() => void> {
     chart.setSpec(buildChartSpec(series.bars, indicatorIds, style, { scripts: store.enabledScripts() }));
 
     markDegradedSource(body, series);
-  }
-
-  /**
-   * 降级数据源标注。
-   * 主通道（东财）被限流时会落到腾讯 / 新浪，两者的**复权口径不同**
-   * （新浪固定不复权），必须让用户看见，否则会误以为看到的是前复权价。
-   */
-  function markDegradedSource(body: HTMLElement, series: KlineSeries): void {
-    if (!series.source) return;
-    const name = series.source === 'sina' ? '新浪' : series.source === 'tencent' ? '腾讯' : series.source === 'tdx' ? '通达信' : series.source;
-    const adj =
-      series.adjust === 'none' ? '不复权' : series.adjust === 'qfq' ? '前复权' : series.adjust === 'hfq' ? '后复权' : '';
-    const head = body.closest('.pane')?.querySelector('.pane__head');
-    if (!head || head.querySelector('.pane__src')) return;
-    const spacer = head.querySelector('.sp');
-    const badge = el('span', { class: 'pane__src', title: '当前使用公开备用通道取数，口径与主通道可能不同' }, [
-      `降级数据源 ${name}${adj ? ` · ${adj}` : ''}`,
-    ]);
-    if (spacer) head.insertBefore(badge, spacer);
-    else head.append(badge);
   }
 
   function selectedIndicators(): string[] {
@@ -997,6 +814,7 @@ export async function render(host: HTMLElement): Promise<() => void> {
   }
 
   /* --------------------------- 树操作 --------------------------- */
+  /* replacePane / removePane / collectPanes 已拆到 layout/panes.ts（P2-5） */
   function setPaneArg(node: PaneNode, key: string, value: unknown): void {
     tree = replacePane(tree, node.id, (p) => ({ ...p, args: { ...(p.args ?? {}), [key]: value } }));
     renderWorkspace();
@@ -1014,25 +832,6 @@ export async function render(host: HTMLElement): Promise<() => void> {
       return { ...p, args: { ...(p.args ?? {}), [key]: value } };
     });
     if (hit) renderWorkspace();
-  }
-
-  function replacePane(root: LayoutNode, id: string, fn: (p: PaneNode) => PaneNode): LayoutNode {
-    if (root.k === 'pane') return root.id === id ? fn(root) : root;
-    return {
-      ...root,
-      first: replacePane(root.first, id, fn),
-      second: replacePane(root.second, id, fn),
-    };
-  }
-
-  function removePane(root: LayoutNode, id: string): LayoutNode {
-    if (root.k === 'pane') return root;
-    const f = removePane(root.first, id);
-    const s = removePane(root.second, id);
-    if (f.k === 'pane' && s.k === 'pane') return f;
-    if (f.k === 'split' && s.k === 'pane') return f;
-    if (f.k === 'pane' && s.k === 'split') return s;
-    return { ...root, first: f, second: s };
   }
 
   /* --------------------------- 画布渲染 --------------------------- */
@@ -1056,7 +855,7 @@ export async function render(host: HTMLElement): Promise<() => void> {
           workspace.querySelectorAll('.pane').forEach((n) => n.classList.remove('is-active'));
           paneEl.classList.add('is-active');
         },
-        ondblclick: () => openComponentPicker(node),
+        ondblclick: () => pickComponentFor(node),
         ondragover: (e: DragEvent) => {
           e.preventDefault();
           paneEl.style.borderColor = 'var(--accent)';
@@ -1078,7 +877,7 @@ export async function render(host: HTMLElement): Promise<() => void> {
           title: paneTitleHint(node),
           onclick: (e: MouseEvent) => {
             e.stopPropagation();
-            if (node.componentKey === 'kline') openSymbolPicker(node);
+            if (node.componentKey === 'kline') pickSymbolFor(node);
           },
         }, [paneTitle(node)]),
         el('span', { class: 'sp' }, [
@@ -1087,7 +886,7 @@ export async function render(host: HTMLElement): Promise<() => void> {
             style: { cursor: 'pointer' },
             onclick: (e: MouseEvent) => {
               e.stopPropagation();
-              openComponentPicker(node);
+              pickComponentFor(node);
             },
           }, ['⟳']),
           el('span', {
@@ -1157,170 +956,42 @@ export async function render(host: HTMLElement): Promise<() => void> {
     }
   }
 
-  function openComponentPicker(node: PaneNode): void {
-    const modal = el('div', { class: 'modal' });
-    const panel = el('div', { class: 'modal__panel' }, [
-      el('h3', { class: 'modal__title' }, ['选择组件']),
-      el('div', { class: 'row' }, PANE_ENTRIES.map((p) =>
-        el('button', {
-          class: 'btn btn--sm',
-          onclick: () => {
-            tree = replacePane(tree, node.id, (n) => ({ ...n, componentKey: p.key }));
-            modal.remove();
-            renderWorkspace();
-          },
-        }, [p.name]),
-      )),
-      el('div', { style: { marginTop: '12px', textAlign: 'right' } }, [
-        el('button', { class: 'btn btn--sm', onclick: () => modal.remove() }, ['关闭']),
-      ]),
-    ]);
-    modal.append(panel);
-    modal.addEventListener('click', (e) => {
-      if (e.target === modal) modal.remove();
+  /* --------------------- 弹窗选择器（P2-5 拆到 layout/pickers.ts） --------------------- */
+  /** 双击窗格换组件：选完落树 + 重绘（落树逻辑留在布局页闭包） */
+  function pickComponentFor(node: PaneNode): void {
+    openComponentPicker(node, (key) => {
+      tree = replacePane(tree, node.id, (n) => ({ ...n, componentKey: key as PaneType }));
+      renderWorkspace();
     });
-    document.body.append(modal);
   }
 
-  /**
-   * 「添加面板」（官网 act「自定义并保存」）。
-   * ------------------------------------------------------------------
-   * 官网流程：工具条 →「添加面板」→ 挑一个组件（热力图 / 相对轮动 / 行情…）
-   * → 新窗格**落在空位上**（把选中的那一格劈成两半），再拖边把它撑满。
-   *
-   * 之前布局页只能「删窗格」不能「加窗格」，用户想多开一格只能换整页预置排法，
-   * 已有的自定义排布会被整个覆盖掉。
-   */
-  function openAddPanePicker(): void {
-    const limit = windowLimit();
-    if (countPanes(tree) >= limit) {
-      toast(
-        limit > 0
-          ? `当前档位最多同时开 ${limit} 个 K 线窗口，升级会员可开更多`
-          : '免费档不提供多窗口布局，升级会员后即可使用',
-        'warn',
-      );
-      return;
-    }
+  /** 工具条「添加面板」：额度校验与落位在 pickers，落树在此 */
+  function addPane(): void {
     const panes = collectPanes(tree);
     const targetId = activePaneId && panes.some((p) => p.id === activePaneId)
       ? activePaneId
       : panes[0]?.id ?? '';
-    const modal = el('div', { class: 'modal' });
-    const panel = el('div', { class: 'modal__panel' }, [
-      el('h3', { class: 'modal__title' }, ['添加面板']),
-      el('div', { class: 'page__sub' }, [
-        targetId ? '新窗格会落在选中窗格旁边（该窗格被劈成两半）' : '当前没有可拆分的窗格',
-      ]),
-      el('div', { class: 'row', style: { marginTop: '10px' } }, PANE_ENTRIES.map((p) =>
-        el('button', {
-          class: 'btn btn--sm',
-          onclick: () => {
-            if (!targetId) {
-              toast('当前没有可拆分的窗格', 'warn');
-              return;
-            }
-            tree = insertPaneBeside(tree, targetId, makePane(p.key, null));
-            modal.remove();
-            renderWorkspace();
-            toast(`已添加「${p.name}」面板`, 'ok');
-          },
-        }, [p.name]),
-      )),
-      el('div', { style: { marginTop: '12px', textAlign: 'right' } }, [
-        el('button', { class: 'btn btn--sm', onclick: () => modal.remove() }, ['关闭']),
-      ]),
-    ]);
-    modal.append(panel);
-    modal.addEventListener('click', (e) => {
-      if (e.target === modal) modal.remove();
-    });
-    document.body.append(modal);
-  }
-
-  /**
-   * K 线窗格的选股弹窗。
-   *
-   * 「选择不了列表K线里的个股」的根因不只是列表交互：
-   * 布局页**根本没有**给单个 K 线窗格换标的的入口 ——
-   * 只能把左轨组件拖进来，标的永远是建树时写死的值。
-   * 这里补上：搜索（代码 / 名称 / 拼音）+ 我的自选快捷列表。
-   */
-  function openSymbolPicker(node: PaneNode): void {
-    const modal = el('div', { class: 'modal' });
-    const input = el('input', {
-      class: 'input',
-      placeholder: '搜索代码 / 名称 / 拼音',
-      oninput: (e: Event) => {
-        void doSearch((e.target as HTMLInputElement).value.trim());
+    openAddPanePicker({
+      count: panes.length,
+      limit: windowLimit(),
+      targetId,
+      onAdd: (key, name) => {
+        tree = insertPaneBeside(tree, targetId, makePane(key as PaneType, null));
+        renderWorkspace();
+        toast(`已添加「${name}」面板`, 'ok');
       },
     });
-    const result = el('div', { class: 'picker__result' });
+  }
 
-    let timer: number | null = null;
-    const doSearch = async (q: string): Promise<void> => {
-      if (timer) window.clearTimeout(timer);
-      if (!q) {
-        result.replaceChildren(watchlistBlock());
-        return;
-      }
-      timer = window.setTimeout(() => {
-        void (async () => {
-          try {
-            const hits = await api.searchSymbols(q, 20);
-            result.replaceChildren(
-              hits.length
-                ? el('div', {}, hits.map((s: Security) => symbolRow(s.secid, s.name, s.code)))
-                : el('div', { class: 'empty' }, ['没有匹配的标的']),
-            );
-          } catch {
-            result.replaceChildren(el('div', { class: 'empty' }, ['搜索失败，请稍后重试']));
-          }
-        })();
-      }, 220);
-    };
-
-    const symbolRow = (secid: string, name: string, code: string): HTMLElement =>
-      el('button', {
-        class: 'picker__row',
-        onclick: () => {
-          setPaneArgById(node.id, 'secid', secid);
-          setPaneArgById(node.id, 'name', name);
-          modal.remove();
-          toast(`已载入「${name}」`, 'ok');
-        },
-      }, [
-        el('span', {}, [name]),
-        el('span', { class: 'tbl__code' }, [code]),
-        el('span', { class: 'page__sub num' }, [displayCode(secid)]),
-      ]);
-
-    const watchlistBlock = (): HTMLElement => {
-      const ids = store.get().watchGroups[0]?.secids ?? [];
-      if (!ids.length) return el('div', { class: 'empty' }, ['还没有自选股，先去「自选」页添加']);
-      const names = new Map<string, string>();
-      for (const [secid, nm] of Object.entries(paneNamesCache)) names.set(secid, nm);
-      return el('div', {}, [
-        el('div', { class: 'page__sub' }, ['我的自选']),
-        ...ids.map((secid) => symbolRow(secid, names.get(secid) ?? displayCode(secid), secid.split('.')[1] ?? secid)),
-      ]);
-    };
-
-    const panel = el('div', { class: 'modal__panel' }, [
-      el('h3', { class: 'modal__title' }, ['选择标的']),
-      input,
-      result,
-      el('div', { style: { marginTop: '12px', textAlign: 'right' } }, [
-        el('button', { class: 'btn btn--sm', onclick: () => modal.remove() }, ['关闭']),
-      ]),
-    ]);
-    modal.append(panel);
-    modal.addEventListener('click', (e) => {
-      if (e.target === modal) modal.remove();
+  /** K 线窗格换标的：选完写到该窗格 args */
+  function pickSymbolFor(node: PaneNode): void {
+    openSymbolPicker({
+      names: paneNamesCache,
+      onPick: (secid, name) => {
+        setPaneArgById(node.id, 'secid', secid);
+        setPaneArgById(node.id, 'name', name);
+      },
     });
-    document.body.append(modal);
-    result.replaceChildren(watchlistBlock());
-    input.focus();
   }
 
   /* --------------------------- 参数联动 --------------------------- */
@@ -1345,11 +1016,6 @@ export async function render(host: HTMLElement): Promise<() => void> {
     }
     renderWorkspace();
   });
-
-  function collectPanes(root: LayoutNode): PaneNode[] {
-    if (root.k === 'pane') return [root];
-    return [...collectPanes(root.first), ...collectPanes(root.second)];
-  }
 
   /* ------------------------------ 装配 ------------------------------ */
   host.style.position = 'relative';

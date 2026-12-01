@@ -3699,37 +3699,6 @@ var init_tierGate = __esm({
   }
 });
 
-// src/layout/defaultSymbols.ts
-function defaultSymbolAt(index) {
-  const n = DEFAULT_PANE_SYMBOLS.length;
-  const i = (index % n + n) % n;
-  return DEFAULT_PANE_SYMBOLS[i];
-}
-var DEFAULT_PANE_SYMBOLS;
-var init_defaultSymbols = __esm({
-  "src/layout/defaultSymbols.ts"() {
-    "use strict";
-    DEFAULT_PANE_SYMBOLS = [
-      { secid: "1.600519", name: "\u8D35\u5DDE\u8305\u53F0" },
-      { secid: "0.300750", name: "\u5B81\u5FB7\u65F6\u4EE3" },
-      { secid: "1.601318", name: "\u4E2D\u56FD\u5E73\u5B89" },
-      { secid: "0.000858", name: "\u4E94\u7CAE\u6DB2" },
-      { secid: "1.688981", name: "\u4E2D\u82AF\u56FD\u9645" },
-      { secid: "0.002594", name: "\u6BD4\u4E9A\u8FEA" },
-      { secid: "1.600036", name: "\u62DB\u5546\u94F6\u884C" },
-      { secid: "0.300059", name: "\u4E1C\u65B9\u8D22\u5BCC" },
-      { secid: "1.601899", name: "\u7D2B\u91D1\u77FF\u4E1A" },
-      { secid: "0.000651", name: "\u683C\u529B\u7535\u5668" },
-      { secid: "1.600276", name: "\u6052\u745E\u533B\u836F" },
-      { secid: "0.002415", name: "\u6D77\u5EB7\u5A01\u89C6" },
-      { secid: "1.601012", name: "\u9686\u57FA\u7EFF\u80FD" },
-      { secid: "0.300760", name: "\u8FC8\u745E\u533B\u7597" },
-      { secid: "1.600887", name: "\u4F0A\u5229\u80A1\u4EFD" },
-      { secid: "0.002714", name: "\u7267\u539F\u80A1\u4EFD" }
-    ];
-  }
-});
-
 // src/chart/stage.ts
 function prefersReducedMotion() {
   try {
@@ -6472,6 +6441,388 @@ var init_scriptPanel = __esm({
   }
 });
 
+// src/layout/defaultSymbols.ts
+function defaultSymbolAt(index) {
+  const n = DEFAULT_PANE_SYMBOLS.length;
+  const i = (index % n + n) % n;
+  return DEFAULT_PANE_SYMBOLS[i];
+}
+var DEFAULT_PANE_SYMBOLS;
+var init_defaultSymbols = __esm({
+  "src/layout/defaultSymbols.ts"() {
+    "use strict";
+    DEFAULT_PANE_SYMBOLS = [
+      { secid: "1.600519", name: "\u8D35\u5DDE\u8305\u53F0" },
+      { secid: "0.300750", name: "\u5B81\u5FB7\u65F6\u4EE3" },
+      { secid: "1.601318", name: "\u4E2D\u56FD\u5E73\u5B89" },
+      { secid: "0.000858", name: "\u4E94\u7CAE\u6DB2" },
+      { secid: "1.688981", name: "\u4E2D\u82AF\u56FD\u9645" },
+      { secid: "0.002594", name: "\u6BD4\u4E9A\u8FEA" },
+      { secid: "1.600036", name: "\u62DB\u5546\u94F6\u884C" },
+      { secid: "0.300059", name: "\u4E1C\u65B9\u8D22\u5BCC" },
+      { secid: "1.601899", name: "\u7D2B\u91D1\u77FF\u4E1A" },
+      { secid: "0.000651", name: "\u683C\u529B\u7535\u5668" },
+      { secid: "1.600276", name: "\u6052\u745E\u533B\u836F" },
+      { secid: "0.002415", name: "\u6D77\u5EB7\u5A01\u89C6" },
+      { secid: "1.601012", name: "\u9686\u57FA\u7EFF\u80FD" },
+      { secid: "0.300760", name: "\u8FC8\u745E\u533B\u7597" },
+      { secid: "1.600887", name: "\u4F0A\u5229\u80A1\u4EFD" },
+      { secid: "0.002714", name: "\u7267\u539F\u80A1\u4EFD" }
+    ];
+  }
+});
+
+// src/layout/panes.ts
+function defaultComponentFor(i) {
+  return DEFAULT_COMPONENTS[i] ?? "kline";
+}
+function buildDefaultTree(arr) {
+  let klineSeq = 0;
+  return buildTree(arr, (i) => {
+    const key = defaultComponentFor(i);
+    if (key !== "kline") return makePane(key, null);
+    const sym = defaultSymbolAt(klineSeq++);
+    return makePane(key, { secid: sym.secid, name: sym.name });
+  });
+}
+function watchlistSecids() {
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const g of store.get().watchGroups) {
+    for (const s of g.secids) {
+      if (seen.has(s)) continue;
+      seen.add(s);
+      out.push(s);
+    }
+  }
+  return out;
+}
+function paneArgs(node) {
+  return node.args ?? {};
+}
+function paneTitle(node) {
+  const args = paneArgs(node);
+  const secid = args.secid ? String(args.secid) : "";
+  const name = args.name ? String(args.name) : "";
+  if (node.componentKey === "kline") {
+    if (name) return name;
+    if (secid) return displayCode(secid);
+    return "K \u7EBF\uFF08\u672A\u9009\u6807\u7684\uFF09";
+  }
+  if (node.componentKey === "listChart") return "\u5217\u8868 K \u7EBF";
+  return PANE_ENTRIES.find((p) => p.key === node.componentKey)?.name ?? node.componentKey;
+}
+function paneTitleHint(node) {
+  const args = paneArgs(node);
+  if (node.componentKey === "kline") {
+    const secid = args.secid ? String(args.secid) : "";
+    const name = args.name ? String(args.name) : "";
+    if (secid) return `${name || "\u672A\u547D\u540D"} ${displayCode(secid)} \xB7 \u70B9\u51FB\u6807\u9898\u53EF\u5207\u6362\u6807\u7684`;
+    return "\u5C1A\u672A\u9009\u62E9\u6807\u7684 \xB7 \u70B9\u51FB\u6807\u9898\u9009\u62E9";
+  }
+  return "";
+}
+function replacePane(root, id, fn) {
+  if (root.k === "pane") return root.id === id ? fn(root) : root;
+  return {
+    ...root,
+    first: replacePane(root.first, id, fn),
+    second: replacePane(root.second, id, fn)
+  };
+}
+function removePane(root, id) {
+  if (root.k === "pane") return root;
+  const f = removePane(root.first, id);
+  const s = removePane(root.second, id);
+  if (f.k === "pane" && s.k === "pane") return f;
+  if (f.k === "split" && s.k === "pane") return f;
+  if (f.k === "pane" && s.k === "split") return s;
+  return { ...root, first: f, second: s };
+}
+function collectPanes(root) {
+  if (root.k === "pane") return [root];
+  return [...collectPanes(root.first), ...collectPanes(root.second)];
+}
+function markDegradedSource(body, series) {
+  if (!series.source) return;
+  const name = series.source === "sina" ? "\u65B0\u6D6A" : series.source === "tencent" ? "\u817E\u8BAF" : series.source === "tdx" ? "\u901A\u8FBE\u4FE1" : series.source;
+  const adj = series.adjust === "none" ? "\u4E0D\u590D\u6743" : series.adjust === "qfq" ? "\u524D\u590D\u6743" : series.adjust === "hfq" ? "\u540E\u590D\u6743" : "";
+  const head = body.closest(".pane")?.querySelector(".pane__head");
+  if (!head || head.querySelector(".pane__src")) return;
+  const spacer = head.querySelector(".sp");
+  const badge = el("span", { class: "pane__src", title: "\u5F53\u524D\u4F7F\u7528\u516C\u5F00\u5907\u7528\u901A\u9053\u53D6\u6570\uFF0C\u53E3\u5F84\u4E0E\u4E3B\u901A\u9053\u53EF\u80FD\u4E0D\u540C" }, [
+    `\u964D\u7EA7\u6570\u636E\u6E90 ${name}${adj ? ` \xB7 ${adj}` : ""}`
+  ]);
+  if (spacer) head.insertBefore(badge, spacer);
+  else head.append(badge);
+}
+async function renderSimple(body, title, loader) {
+  body.replaceChildren(el("div", { class: "pane__empty" }, [`\u52A0\u8F7D${title}\u2026`]));
+  try {
+    body.replaceChildren(await loader());
+  } catch (e) {
+    body.replaceChildren(el("div", { class: "pane__empty" }, [`\u52A0\u8F7D\u5931\u8D25\uFF1A${e.message}`]));
+  }
+}
+async function renderSimplePaneBody(body, key) {
+  switch (key) {
+    case "dragon":
+      await renderSimple(body, "\u9F99\u864E\u699C", async () => {
+        const rows = await api.getDragonTiger();
+        return el("div", { class: "tbl-wrap" }, [
+          el("table", { class: "tbl" }, [
+            el("thead", {}, [el("tr", {}, [el("th", {}, ["\u540D\u79F0"]), el("th", {}, ["\u51C0\u4E70\u5165"]), el("th", {}, ["\u6DA8\u8DCC\u5E45"])])]),
+            el("tbody", {}, rows.slice(0, 40).map(
+              (r) => el("tr", {}, [
+                el("td", {}, [r.name]),
+                el("td", { class: `num ${r.netAmount >= 0 ? "up" : "down"}` }, [(r.netAmount / 1e8).toFixed(2) + "\u4EBF"]),
+                el("td", { class: `num ${r.pct >= 0 ? "up" : "down"}` }, [`${r.pct.toFixed(2)}%`])
+              ])
+            ))
+          ])
+        ]);
+      });
+      return true;
+    case "news":
+      await renderSimple(body, "\u8D44\u8BAF", async () => {
+        const items = await api.getNews(void 0, 20);
+        return el("div", { class: "col" }, items.slice(0, 20).map(
+          (it) => el("div", { style: { padding: "4px 0", borderBottom: "1px solid var(--surface-1)" } }, [
+            el("div", { style: { fontSize: "12px" } }, [it.title]),
+            el("div", { class: "page__sub" }, [it.source])
+          ])
+        ));
+      });
+      return true;
+    case "stats":
+      await renderSimple(body, "\u7EDF\u8BA1", async () => {
+        const r = await api.getMarketRhythm();
+        return el("div", { class: "grid grid--2" }, [
+          el("div", { class: "stat" }, [el("div", { class: "stat__k" }, ["\u4E0A\u6DA8"]), el("div", { class: "stat__v num up" }, [fmtOrDash(r.advancers, 0)])]),
+          el("div", { class: "stat" }, [el("div", { class: "stat__k" }, ["\u4E0B\u8DCC"]), el("div", { class: "stat__v num down" }, [fmtOrDash(r.decliners, 0)])]),
+          el("div", { class: "stat" }, [el("div", { class: "stat__k" }, ["\u6DA8\u505C"]), el("div", { class: "stat__v num up" }, [fmtOrDash(r.limitUp, 0)])]),
+          el("div", { class: "stat" }, [el("div", { class: "stat__k" }, ["\u8D5A\u94B1\u6548\u5E94"]), el("div", { class: "stat__v num" }, [fmtOrDash(r.moneyEffect, 0, "%")])])
+        ]);
+      });
+      return true;
+    case "capital":
+      await renderSimple(body, "\u8D44\u91D1\u76D1\u63A7", async () => {
+        const boards = await api.getBoards("industry");
+        return el("div", { class: "tbl-wrap" }, [
+          el("table", { class: "tbl" }, [
+            el("thead", {}, [el("tr", {}, [el("th", {}, ["\u677F\u5757"]), el("th", {}, ["\u4E3B\u529B\u51C0\u6D41\u5165"]), el("th", {}, ["\u6DA8\u8DCC\u5E45"])])]),
+            el("tbody", {}, [...boards].sort((a, b) => (b.mainNetInflow ?? 0) - (a.mainNetInflow ?? 0)).slice(0, 20).map(
+              (b) => el("tr", {}, [
+                el("td", {}, [b.name]),
+                el("td", { class: `num ${(b.mainNetInflow ?? 0) >= 0 ? "up" : "down"}` }, [
+                  b.mainNetInflow === null || b.mainNetInflow === void 0 ? "\u2014" : (b.mainNetInflow / 1e8).toFixed(2) + "\u4EBF"
+                ]),
+                el("td", { class: `num ${b.pct >= 0 ? "up" : "down"}` }, [`${b.pct.toFixed(2)}%`])
+              ])
+            ))
+          ])
+        ]);
+      });
+      return true;
+    case "rhythm":
+      await renderSimple(body, "\u8282\u594F", async () => {
+        const r = await api.getMarketRhythm();
+        return el("div", { class: "col" }, [
+          el("div", { class: "stat" }, [el("div", { class: "stat__k" }, ["\u6DA8\u505C / \u8DCC\u505C"]), el("div", { class: "stat__v num" }, [`${fmtOrDash(r.limitUp, 0)} / ${fmtOrDash(r.limitDown, 0)}`])]),
+          el("div", { class: "stat" }, [el("div", { class: "stat__k" }, ["\u6700\u9AD8\u8FDE\u677F"]), el("div", { class: "stat__v num up" }, [fmtOrDash(r.maxConsecutive, 0)])])
+        ]);
+      });
+      return true;
+    case "notes":
+      body.replaceChildren(
+        el("div", { class: "col" }, [
+          el("div", { class: "page__sub" }, ["\u590D\u76D8\u7B14\u8BB0"]),
+          ...store.get().notes.slice(0, 20).map(
+            (n) => el("div", { class: "card", style: { padding: "8px" } }, [
+              el("div", { style: { fontSize: "12px" } }, [n.title || "\u672A\u547D\u540D"]),
+              el("div", { class: "page__sub" }, [(n.content || "").slice(0, 60)])
+            ])
+          )
+        ])
+      );
+      return true;
+    default:
+      return false;
+  }
+}
+var PANE_ENTRIES, DEFAULT_COMPONENTS, KLT_OPTIONS;
+var init_panes = __esm({
+  "src/layout/panes.ts"() {
+    "use strict";
+    init_secid();
+    init_store();
+    init_api();
+    init_table();
+    init_tree();
+    init_defaultSymbols();
+    PANE_ENTRIES = [
+      { key: "kline", name: "K\u7EBF" },
+      { key: "listChart", name: "\u5217\u8868K\u7EBF" },
+      { key: "heatmap", name: "\u70ED\u529B\u56FE" },
+      { key: "rrg", name: "\u76F8\u5BF9\u8F6E\u52A8" },
+      { key: "notes", name: "\u7B14\u8BB0" },
+      { key: "stats", name: "\u7EDF\u8BA1" },
+      { key: "dragon", name: "\u9F99\u864E\u699C" },
+      { key: "news", name: "\u65B0\u95FB" },
+      { key: "capital", name: "\u8D44\u91D1\u76D1\u63A7" },
+      { key: "rhythm", name: "\u8282\u594F" }
+    ];
+    DEFAULT_COMPONENTS = ["kline", "kline", "listChart", "heatmap", "rrg"];
+    KLT_OPTIONS = [
+      { v: 1, n: "1\u5206" },
+      { v: 5, n: "5\u5206" },
+      { v: 15, n: "15\u5206" },
+      { v: 30, n: "30\u5206" },
+      { v: 60, n: "60\u5206" },
+      { v: 101, n: "\u65E5" },
+      { v: 102, n: "\u5468" },
+      { v: 103, n: "\u6708" }
+    ];
+  }
+});
+
+// src/layout/pickers.ts
+function openModal(build) {
+  const modal = el("div", { class: "modal" });
+  modal.append(build(modal));
+  modal.addEventListener("click", (e) => {
+    if (e.target === modal) modal.remove();
+  });
+  document.body.append(modal);
+  return modal;
+}
+function openComponentPicker(node, onPick) {
+  openModal(
+    (modal) => el("div", { class: "modal__panel" }, [
+      el("h3", { class: "modal__title" }, ["\u9009\u62E9\u7EC4\u4EF6"]),
+      el("div", { class: "row" }, PANE_ENTRIES.map(
+        (p) => el("button", {
+          class: "btn btn--sm",
+          onclick: () => {
+            onPick(p.key);
+            modal.remove();
+          }
+        }, [p.name])
+      )),
+      el("div", { style: { marginTop: "12px", textAlign: "right" } }, [
+        el("button", { class: "btn btn--sm", onclick: () => modal.remove() }, ["\u5173\u95ED"])
+      ])
+    ])
+  );
+}
+function openAddPanePicker(opts) {
+  const { count, limit, targetId, onAdd } = opts;
+  if (count >= limit) {
+    toast(
+      limit > 0 ? `\u5F53\u524D\u6863\u4F4D\u6700\u591A\u540C\u65F6\u5F00 ${limit} \u4E2A K \u7EBF\u7A97\u53E3\uFF0C\u5347\u7EA7\u4F1A\u5458\u53EF\u5F00\u66F4\u591A` : "\u514D\u8D39\u6863\u4E0D\u63D0\u4F9B\u591A\u7A97\u53E3\u5E03\u5C40\uFF0C\u5347\u7EA7\u4F1A\u5458\u540E\u5373\u53EF\u4F7F\u7528",
+      "warn"
+    );
+    return;
+  }
+  openModal(
+    (modal) => el("div", { class: "modal__panel" }, [
+      el("h3", { class: "modal__title" }, ["\u6DFB\u52A0\u9762\u677F"]),
+      el("div", { class: "page__sub" }, [
+        targetId ? "\u65B0\u7A97\u683C\u4F1A\u843D\u5728\u9009\u4E2D\u7A97\u683C\u65C1\u8FB9\uFF08\u8BE5\u7A97\u683C\u88AB\u5288\u6210\u4E24\u534A\uFF09" : "\u5F53\u524D\u6CA1\u6709\u53EF\u62C6\u5206\u7684\u7A97\u683C"
+      ]),
+      el("div", { class: "row", style: { marginTop: "10px" } }, PANE_ENTRIES.map(
+        (p) => el("button", {
+          class: "btn btn--sm",
+          onclick: () => {
+            if (!targetId) {
+              toast("\u5F53\u524D\u6CA1\u6709\u53EF\u62C6\u5206\u7684\u7A97\u683C", "warn");
+              return;
+            }
+            onAdd(p.key, p.name);
+            modal.remove();
+          }
+        }, [p.name])
+      )),
+      el("div", { style: { marginTop: "12px", textAlign: "right" } }, [
+        el("button", { class: "btn btn--sm", onclick: () => modal.remove() }, ["\u5173\u95ED"])
+      ])
+    ])
+  );
+}
+function openSymbolPicker(opts) {
+  const { names, onPick } = opts;
+  const input = el("input", {
+    class: "input",
+    placeholder: "\u641C\u7D22\u4EE3\u7801 / \u540D\u79F0 / \u62FC\u97F3",
+    oninput: (e) => {
+      void doSearch(e.target.value.trim());
+    }
+  });
+  const result = el("div", { class: "picker__result" });
+  const symbolRow = (secid, name, code) => el("button", {
+    class: "picker__row",
+    onclick: () => {
+      onPick(secid, name);
+      toast(`\u5DF2\u8F7D\u5165\u300C${name}\u300D`, "ok");
+    }
+  }, [
+    el("span", {}, [name]),
+    el("span", { class: "tbl__code" }, [code]),
+    el("span", { class: "page__sub num" }, [displayCode(secid)])
+  ]);
+  const watchlistBlock = () => {
+    const ids = store.get().watchGroups[0]?.secids ?? [];
+    if (!ids.length) return el("div", { class: "empty" }, ["\u8FD8\u6CA1\u6709\u81EA\u9009\u80A1\uFF0C\u5148\u53BB\u300C\u81EA\u9009\u300D\u9875\u6DFB\u52A0"]);
+    const nameMap = /* @__PURE__ */ new Map();
+    for (const [secid, nm] of Object.entries(names)) nameMap.set(secid, nm);
+    return el("div", {}, [
+      el("div", { class: "page__sub" }, ["\u6211\u7684\u81EA\u9009"]),
+      ...ids.map((secid) => symbolRow(secid, nameMap.get(secid) ?? displayCode(secid), secid.split(".")[1] ?? secid))
+    ]);
+  };
+  let timer = null;
+  const doSearch = async (q) => {
+    if (timer) window.clearTimeout(timer);
+    if (!q) {
+      result.replaceChildren(watchlistBlock());
+      return;
+    }
+    timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const hits = await api.searchSymbols(q, 20);
+          result.replaceChildren(
+            hits.length ? el("div", {}, hits.map((s) => symbolRow(s.secid, s.name, s.code))) : el("div", { class: "empty" }, ["\u6CA1\u6709\u5339\u914D\u7684\u6807\u7684"])
+          );
+        } catch {
+          result.replaceChildren(el("div", { class: "empty" }, ["\u641C\u7D22\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5"]));
+        }
+      })();
+    }, 220);
+  };
+  const modal = openModal(
+    () => el("div", { class: "modal__panel" }, [
+      el("h3", { class: "modal__title" }, ["\u9009\u62E9\u6807\u7684"]),
+      input,
+      result,
+      el("div", { style: { marginTop: "12px", textAlign: "right" } }, [
+        el("button", { class: "btn btn--sm", onclick: () => modal.remove() }, ["\u5173\u95ED"])
+      ])
+    ])
+  );
+  result.replaceChildren(watchlistBlock());
+  input.focus();
+}
+var init_pickers = __esm({
+  "src/layout/pickers.ts"() {
+    "use strict";
+    init_store();
+    init_secid();
+    init_api();
+    init_panes();
+  }
+});
+
 // src/market/heatRender.ts
 var heatRender_exports = {};
 __export(heatRender_exports, {
@@ -6947,21 +7298,8 @@ var layoutPage_exports = {};
 __export(layoutPage_exports, {
   ALL_ARRANGEMENT_COUNTS: () => ALL_ARRANGEMENT_COUNTS,
   arrangementsForCount: () => arrangementsForCount,
-  buildDefaultTree: () => buildDefaultTree,
   render: () => render3
 });
-function defaultComponentFor(i) {
-  return DEFAULT_COMPONENTS[i] ?? "kline";
-}
-function buildDefaultTree(arr) {
-  let klineSeq = 0;
-  return buildTree(arr, (i) => {
-    const key = defaultComponentFor(i);
-    if (key !== "kline") return makePane(key, null);
-    const sym = defaultSymbolAt(klineSeq++);
-    return makePane(key, { secid: sym.secid, name: sym.name });
-  });
-}
 async function render3(host) {
   const runtimes = /* @__PURE__ */ new Map();
   const paneNamesCache = {};
@@ -7094,7 +7432,7 @@ async function render3(host) {
     el("button", {
       class: "btn btn--sm",
       title: "\u6DFB\u52A0\u4E00\u4E2A\u7A97\u683C\uFF08\u628A\u9009\u4E2D\u7684\u7A97\u683C\u5288\u6210\u4E24\u534A\uFF0C\u65B0\u683C\u843D\u5728\u65C1\u8FB9\uFF09",
-      onclick: () => openAddPanePicker()
+      onclick: () => addPane()
     }, ["\u6DFB\u52A0\u9762\u677F"]),
     el("span", { class: "page__sub" }, ["\u5468\u671F"]),
     kltSel,
@@ -7142,18 +7480,6 @@ async function render3(host) {
       onclick: () => setPaneFill("listKline")
     }, ["\u5217\u8868K\u7EBF"])
   ]);
-  function watchlistSecids() {
-    const out = [];
-    const seen = /* @__PURE__ */ new Set();
-    for (const g of store.get().watchGroups) {
-      for (const s of g.secids) {
-        if (seen.has(s)) continue;
-        seen.add(s);
-        out.push(s);
-      }
-    }
-    return out;
-  }
   function buildTreeFor(arr) {
     if (paneFill !== "listKline") return buildDefaultTree(arr);
     const secids = watchlistSecids();
@@ -7332,31 +7658,6 @@ async function render3(host) {
     }
     syncWorkspaceTop();
   }
-  function paneArgs(node) {
-    return node.args ?? {};
-  }
-  function paneTitle(node) {
-    const args = paneArgs(node);
-    const secid = args.secid ? String(args.secid) : "";
-    const name = args.name ? String(args.name) : "";
-    if (node.componentKey === "kline") {
-      if (name) return name;
-      if (secid) return displayCode(secid);
-      return "K \u7EBF\uFF08\u672A\u9009\u6807\u7684\uFF09";
-    }
-    if (node.componentKey === "listChart") return "\u5217\u8868 K \u7EBF";
-    return PANE_ENTRIES.find((p) => p.key === node.componentKey)?.name ?? node.componentKey;
-  }
-  function paneTitleHint(node) {
-    const args = paneArgs(node);
-    if (node.componentKey === "kline") {
-      const secid = args.secid ? String(args.secid) : "";
-      const name = args.name ? String(args.name) : "";
-      if (secid) return `${name || "\u672A\u547D\u540D"} ${displayCode(secid)} \xB7 \u70B9\u51FB\u6807\u9898\u53EF\u5207\u6362\u6807\u7684`;
-      return "\u5C1A\u672A\u9009\u62E9\u6807\u7684 \xB7 \u70B9\u51FB\u6807\u9898\u9009\u62E9";
-    }
-    return "";
-  }
   function destroyRuntime(paneId) {
     const rt = runtimes.get(paneId);
     if (!rt) return;
@@ -7387,95 +7688,15 @@ async function render3(host) {
         await renderRrgPane(body, rt);
         break;
       case "dragon":
-        await renderSimple(body, "\u9F99\u864E\u699C", async () => {
-          const rows = await api.getDragonTiger();
-          return el("div", { class: "tbl-wrap" }, [
-            el("table", { class: "tbl" }, [
-              el("thead", {}, [el("tr", {}, [el("th", {}, ["\u540D\u79F0"]), el("th", {}, ["\u51C0\u4E70\u5165"]), el("th", {}, ["\u6DA8\u8DCC\u5E45"])])]),
-              el("tbody", {}, rows.slice(0, 40).map(
-                (r) => el("tr", {}, [
-                  el("td", {}, [r.name]),
-                  el("td", { class: `num ${r.netAmount >= 0 ? "up" : "down"}` }, [(r.netAmount / 1e8).toFixed(2) + "\u4EBF"]),
-                  el("td", { class: `num ${r.pct >= 0 ? "up" : "down"}` }, [`${r.pct.toFixed(2)}%`])
-                ])
-              ))
-            ])
-          ]);
-        });
-        break;
       case "news":
-        await renderSimple(body, "\u8D44\u8BAF", async () => {
-          const items = await api.getNews(void 0, 20);
-          return el("div", { class: "col" }, items.slice(0, 20).map(
-            (it) => el("div", { style: { padding: "4px 0", borderBottom: "1px solid var(--surface-1)" } }, [
-              el("div", { style: { fontSize: "12px" } }, [it.title]),
-              el("div", { class: "page__sub" }, [it.source])
-            ])
-          ));
-        });
-        break;
       case "stats":
-        await renderSimple(body, "\u7EDF\u8BA1", async () => {
-          const r = await api.getMarketRhythm();
-          return el("div", { class: "grid grid--2" }, [
-            el("div", { class: "stat" }, [el("div", { class: "stat__k" }, ["\u4E0A\u6DA8"]), el("div", { class: "stat__v num up" }, [fmtOrDash(r.advancers, 0)])]),
-            el("div", { class: "stat" }, [el("div", { class: "stat__k" }, ["\u4E0B\u8DCC"]), el("div", { class: "stat__v num down" }, [fmtOrDash(r.decliners, 0)])]),
-            el("div", { class: "stat" }, [el("div", { class: "stat__k" }, ["\u6DA8\u505C"]), el("div", { class: "stat__v num up" }, [fmtOrDash(r.limitUp, 0)])]),
-            el("div", { class: "stat" }, [el("div", { class: "stat__k" }, ["\u8D5A\u94B1\u6548\u5E94"]), el("div", { class: "stat__v num" }, [fmtOrDash(r.moneyEffect, 0, "%")])])
-          ]);
-        });
-        break;
       case "capital":
-        await renderSimple(body, "\u8D44\u91D1\u76D1\u63A7", async () => {
-          const boards = await api.getBoards("industry");
-          return el("div", { class: "tbl-wrap" }, [
-            el("table", { class: "tbl" }, [
-              el("thead", {}, [el("tr", {}, [el("th", {}, ["\u677F\u5757"]), el("th", {}, ["\u4E3B\u529B\u51C0\u6D41\u5165"]), el("th", {}, ["\u6DA8\u8DCC\u5E45"])])]),
-              el("tbody", {}, [...boards].sort((a, b) => (b.mainNetInflow ?? 0) - (a.mainNetInflow ?? 0)).slice(0, 20).map(
-                (b) => el("tr", {}, [
-                  el("td", {}, [b.name]),
-                  el("td", { class: `num ${(b.mainNetInflow ?? 0) >= 0 ? "up" : "down"}` }, [
-                    b.mainNetInflow === null || b.mainNetInflow === void 0 ? "\u2014" : (b.mainNetInflow / 1e8).toFixed(2) + "\u4EBF"
-                  ]),
-                  el("td", { class: `num ${b.pct >= 0 ? "up" : "down"}` }, [`${b.pct.toFixed(2)}%`])
-                ])
-              ))
-            ])
-          ]);
-        });
-        break;
       case "rhythm":
-        await renderSimple(body, "\u8282\u594F", async () => {
-          const r = await api.getMarketRhythm();
-          return el("div", { class: "col" }, [
-            el("div", { class: "stat" }, [el("div", { class: "stat__k" }, ["\u6DA8\u505C / \u8DCC\u505C"]), el("div", { class: "stat__v num" }, [`${fmtOrDash(r.limitUp, 0)} / ${fmtOrDash(r.limitDown, 0)}`])]),
-            el("div", { class: "stat" }, [el("div", { class: "stat__k" }, ["\u6700\u9AD8\u8FDE\u677F"]), el("div", { class: "stat__v num up" }, [fmtOrDash(r.maxConsecutive, 0)])])
-          ]);
-        });
-        break;
       case "notes":
-        body.replaceChildren(
-          el("div", { class: "col" }, [
-            el("div", { class: "page__sub" }, ["\u590D\u76D8\u7B14\u8BB0"]),
-            ...store.get().notes.slice(0, 20).map(
-              (n) => el("div", { class: "card", style: { padding: "8px" } }, [
-                el("div", { style: { fontSize: "12px" } }, [n.title || "\u672A\u547D\u540D"]),
-                el("div", { class: "page__sub" }, [(n.content || "").slice(0, 60)])
-              ])
-            )
-          ])
-        );
+        await renderSimplePaneBody(body, node.componentKey);
         break;
       default:
         body.replaceChildren(el("div", { class: "pane__empty" }, ["\u7A7A\u7A97\u683C"]));
-    }
-  }
-  async function renderSimple(body, title, loader) {
-    body.replaceChildren(el("div", { class: "pane__empty" }, [`\u52A0\u8F7D${title}\u2026`]));
-    try {
-      body.replaceChildren(await loader());
-    } catch (e) {
-      body.replaceChildren(el("div", { class: "pane__empty" }, [`\u52A0\u8F7D\u5931\u8D25\uFF1A${e.message}`]));
     }
   }
   async function renderKlinePane(node, body, rt, args) {
@@ -7511,19 +7732,6 @@ async function render3(host) {
     chart.setData(series.bars);
     chart.setSpec(buildChartSpec(series.bars, indicatorIds, style, { scripts: store.enabledScripts() }));
     markDegradedSource(body, series);
-  }
-  function markDegradedSource(body, series) {
-    if (!series.source) return;
-    const name = series.source === "sina" ? "\u65B0\u6D6A" : series.source === "tencent" ? "\u817E\u8BAF" : series.source === "tdx" ? "\u901A\u8FBE\u4FE1" : series.source;
-    const adj = series.adjust === "none" ? "\u4E0D\u590D\u6743" : series.adjust === "qfq" ? "\u524D\u590D\u6743" : series.adjust === "hfq" ? "\u540E\u590D\u6743" : "";
-    const head = body.closest(".pane")?.querySelector(".pane__head");
-    if (!head || head.querySelector(".pane__src")) return;
-    const spacer = head.querySelector(".sp");
-    const badge = el("span", { class: "pane__src", title: "\u5F53\u524D\u4F7F\u7528\u516C\u5F00\u5907\u7528\u901A\u9053\u53D6\u6570\uFF0C\u53E3\u5F84\u4E0E\u4E3B\u901A\u9053\u53EF\u80FD\u4E0D\u540C" }, [
-      `\u964D\u7EA7\u6570\u636E\u6E90 ${name}${adj ? ` \xB7 ${adj}` : ""}`
-    ]);
-    if (spacer) head.insertBefore(badge, spacer);
-    else head.append(badge);
   }
   function selectedIndicators() {
     return indicatorPicker.getSelected();
@@ -7680,23 +7888,6 @@ async function render3(host) {
     });
     if (hit) renderWorkspace();
   }
-  function replacePane(root, id, fn) {
-    if (root.k === "pane") return root.id === id ? fn(root) : root;
-    return {
-      ...root,
-      first: replacePane(root.first, id, fn),
-      second: replacePane(root.second, id, fn)
-    };
-  }
-  function removePane(root, id) {
-    if (root.k === "pane") return root;
-    const f = removePane(root.first, id);
-    const s = removePane(root.second, id);
-    if (f.k === "pane" && s.k === "pane") return f;
-    if (f.k === "split" && s.k === "pane") return f;
-    if (f.k === "pane" && s.k === "split") return s;
-    return { ...root, first: f, second: s };
-  }
   function renderWorkspace() {
     destroyAllRuntimes();
     workspace.replaceChildren();
@@ -7716,7 +7907,7 @@ async function render3(host) {
           workspace.querySelectorAll(".pane").forEach((n) => n.classList.remove("is-active"));
           paneEl.classList.add("is-active");
         },
-        ondblclick: () => openComponentPicker(node),
+        ondblclick: () => pickComponentFor(node),
         ondragover: (e) => {
           e.preventDefault();
           paneEl.style.borderColor = "var(--accent)";
@@ -7737,7 +7928,7 @@ async function render3(host) {
           title: paneTitleHint(node),
           onclick: (e) => {
             e.stopPropagation();
-            if (node.componentKey === "kline") openSymbolPicker(node);
+            if (node.componentKey === "kline") pickSymbolFor(node);
           }
         }, [paneTitle(node)]),
         el("span", { class: "sp" }, [
@@ -7746,7 +7937,7 @@ async function render3(host) {
             style: { cursor: "pointer" },
             onclick: (e) => {
               e.stopPropagation();
-              openComponentPicker(node);
+              pickComponentFor(node);
             }
           }, ["\u27F3"]),
           el("span", {
@@ -7810,140 +8001,34 @@ async function render3(host) {
       renderWorkspace();
     }
   }
-  function openComponentPicker(node) {
-    const modal = el("div", { class: "modal" });
-    const panel = el("div", { class: "modal__panel" }, [
-      el("h3", { class: "modal__title" }, ["\u9009\u62E9\u7EC4\u4EF6"]),
-      el("div", { class: "row" }, PANE_ENTRIES.map(
-        (p) => el("button", {
-          class: "btn btn--sm",
-          onclick: () => {
-            tree = replacePane(tree, node.id, (n) => ({ ...n, componentKey: p.key }));
-            modal.remove();
-            renderWorkspace();
-          }
-        }, [p.name])
-      )),
-      el("div", { style: { marginTop: "12px", textAlign: "right" } }, [
-        el("button", { class: "btn btn--sm", onclick: () => modal.remove() }, ["\u5173\u95ED"])
-      ])
-    ]);
-    modal.append(panel);
-    modal.addEventListener("click", (e) => {
-      if (e.target === modal) modal.remove();
+  function pickComponentFor(node) {
+    openComponentPicker(node, (key) => {
+      tree = replacePane(tree, node.id, (n) => ({ ...n, componentKey: key }));
+      renderWorkspace();
     });
-    document.body.append(modal);
   }
-  function openAddPanePicker() {
-    const limit = windowLimit();
-    if (countPanes(tree) >= limit) {
-      toast(
-        limit > 0 ? `\u5F53\u524D\u6863\u4F4D\u6700\u591A\u540C\u65F6\u5F00 ${limit} \u4E2A K \u7EBF\u7A97\u53E3\uFF0C\u5347\u7EA7\u4F1A\u5458\u53EF\u5F00\u66F4\u591A` : "\u514D\u8D39\u6863\u4E0D\u63D0\u4F9B\u591A\u7A97\u53E3\u5E03\u5C40\uFF0C\u5347\u7EA7\u4F1A\u5458\u540E\u5373\u53EF\u4F7F\u7528",
-        "warn"
-      );
-      return;
-    }
+  function addPane() {
     const panes = collectPanes(tree);
     const targetId = activePaneId && panes.some((p) => p.id === activePaneId) ? activePaneId : panes[0]?.id ?? "";
-    const modal = el("div", { class: "modal" });
-    const panel = el("div", { class: "modal__panel" }, [
-      el("h3", { class: "modal__title" }, ["\u6DFB\u52A0\u9762\u677F"]),
-      el("div", { class: "page__sub" }, [
-        targetId ? "\u65B0\u7A97\u683C\u4F1A\u843D\u5728\u9009\u4E2D\u7A97\u683C\u65C1\u8FB9\uFF08\u8BE5\u7A97\u683C\u88AB\u5288\u6210\u4E24\u534A\uFF09" : "\u5F53\u524D\u6CA1\u6709\u53EF\u62C6\u5206\u7684\u7A97\u683C"
-      ]),
-      el("div", { class: "row", style: { marginTop: "10px" } }, PANE_ENTRIES.map(
-        (p) => el("button", {
-          class: "btn btn--sm",
-          onclick: () => {
-            if (!targetId) {
-              toast("\u5F53\u524D\u6CA1\u6709\u53EF\u62C6\u5206\u7684\u7A97\u683C", "warn");
-              return;
-            }
-            tree = insertPaneBeside(tree, targetId, makePane(p.key, null));
-            modal.remove();
-            renderWorkspace();
-            toast(`\u5DF2\u6DFB\u52A0\u300C${p.name}\u300D\u9762\u677F`, "ok");
-          }
-        }, [p.name])
-      )),
-      el("div", { style: { marginTop: "12px", textAlign: "right" } }, [
-        el("button", { class: "btn btn--sm", onclick: () => modal.remove() }, ["\u5173\u95ED"])
-      ])
-    ]);
-    modal.append(panel);
-    modal.addEventListener("click", (e) => {
-      if (e.target === modal) modal.remove();
+    openAddPanePicker({
+      count: panes.length,
+      limit: windowLimit(),
+      targetId,
+      onAdd: (key, name) => {
+        tree = insertPaneBeside(tree, targetId, makePane(key, null));
+        renderWorkspace();
+        toast(`\u5DF2\u6DFB\u52A0\u300C${name}\u300D\u9762\u677F`, "ok");
+      }
     });
-    document.body.append(modal);
   }
-  function openSymbolPicker(node) {
-    const modal = el("div", { class: "modal" });
-    const input = el("input", {
-      class: "input",
-      placeholder: "\u641C\u7D22\u4EE3\u7801 / \u540D\u79F0 / \u62FC\u97F3",
-      oninput: (e) => {
-        void doSearch(e.target.value.trim());
-      }
-    });
-    const result = el("div", { class: "picker__result" });
-    let timer = null;
-    const doSearch = async (q) => {
-      if (timer) window.clearTimeout(timer);
-      if (!q) {
-        result.replaceChildren(watchlistBlock());
-        return;
-      }
-      timer = window.setTimeout(() => {
-        void (async () => {
-          try {
-            const hits = await api.searchSymbols(q, 20);
-            result.replaceChildren(
-              hits.length ? el("div", {}, hits.map((s) => symbolRow(s.secid, s.name, s.code))) : el("div", { class: "empty" }, ["\u6CA1\u6709\u5339\u914D\u7684\u6807\u7684"])
-            );
-          } catch {
-            result.replaceChildren(el("div", { class: "empty" }, ["\u641C\u7D22\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5"]));
-          }
-        })();
-      }, 220);
-    };
-    const symbolRow = (secid, name, code) => el("button", {
-      class: "picker__row",
-      onclick: () => {
+  function pickSymbolFor(node) {
+    openSymbolPicker({
+      names: paneNamesCache,
+      onPick: (secid, name) => {
         setPaneArgById(node.id, "secid", secid);
         setPaneArgById(node.id, "name", name);
-        modal.remove();
-        toast(`\u5DF2\u8F7D\u5165\u300C${name}\u300D`, "ok");
       }
-    }, [
-      el("span", {}, [name]),
-      el("span", { class: "tbl__code" }, [code]),
-      el("span", { class: "page__sub num" }, [displayCode(secid)])
-    ]);
-    const watchlistBlock = () => {
-      const ids = store.get().watchGroups[0]?.secids ?? [];
-      if (!ids.length) return el("div", { class: "empty" }, ["\u8FD8\u6CA1\u6709\u81EA\u9009\u80A1\uFF0C\u5148\u53BB\u300C\u81EA\u9009\u300D\u9875\u6DFB\u52A0"]);
-      const names = /* @__PURE__ */ new Map();
-      for (const [secid, nm] of Object.entries(paneNamesCache)) names.set(secid, nm);
-      return el("div", {}, [
-        el("div", { class: "page__sub" }, ["\u6211\u7684\u81EA\u9009"]),
-        ...ids.map((secid) => symbolRow(secid, names.get(secid) ?? displayCode(secid), secid.split(".")[1] ?? secid))
-      ]);
-    };
-    const panel = el("div", { class: "modal__panel" }, [
-      el("h3", { class: "modal__title" }, ["\u9009\u62E9\u6807\u7684"]),
-      input,
-      result,
-      el("div", { style: { marginTop: "12px", textAlign: "right" } }, [
-        el("button", { class: "btn btn--sm", onclick: () => modal.remove() }, ["\u5173\u95ED"])
-      ])
-    ]);
-    modal.append(panel);
-    modal.addEventListener("click", (e) => {
-      if (e.target === modal) modal.remove();
     });
-    document.body.append(modal);
-    result.replaceChildren(watchlistBlock());
-    input.focus();
   }
   kltSel.addEventListener("change", () => {
     const klt = Number(kltSel.value);
@@ -7965,10 +8050,6 @@ async function render3(host) {
     }
     renderWorkspace();
   });
-  function collectPanes(root) {
-    if (root.k === "pane") return [root];
-    return [...collectPanes(root.first), ...collectPanes(root.second)];
-  }
   host.style.position = "relative";
   host.style.height = "100%";
   host.style.minHeight = "560px";
@@ -7994,7 +8075,6 @@ async function render3(host) {
     window.removeEventListener("resize", onResize);
   };
 }
-var PANE_ENTRIES, DEFAULT_COMPONENTS, KLT_OPTIONS;
 var init_layoutPage = __esm({
   "src/pages/layoutPage.ts"() {
     "use strict";
@@ -8004,7 +8084,6 @@ var init_layoutPage = __esm({
     init_quota();
     init_tierGate();
     init_nav();
-    init_defaultSymbols();
     init_arrangements();
     init_tree();
     init_templates();
@@ -8014,29 +8093,8 @@ var init_layoutPage = __esm({
     init_multiselect();
     init_scriptPanel();
     init_table();
-    PANE_ENTRIES = [
-      { key: "kline", name: "K\u7EBF" },
-      { key: "listChart", name: "\u5217\u8868K\u7EBF" },
-      { key: "heatmap", name: "\u70ED\u529B\u56FE" },
-      { key: "rrg", name: "\u76F8\u5BF9\u8F6E\u52A8" },
-      { key: "notes", name: "\u7B14\u8BB0" },
-      { key: "stats", name: "\u7EDF\u8BA1" },
-      { key: "dragon", name: "\u9F99\u864E\u699C" },
-      { key: "news", name: "\u65B0\u95FB" },
-      { key: "capital", name: "\u8D44\u91D1\u76D1\u63A7" },
-      { key: "rhythm", name: "\u8282\u594F" }
-    ];
-    DEFAULT_COMPONENTS = ["kline", "kline", "listChart", "heatmap", "rrg"];
-    KLT_OPTIONS = [
-      { v: 1, n: "1\u5206" },
-      { v: 5, n: "5\u5206" },
-      { v: 15, n: "15\u5206" },
-      { v: 30, n: "30\u5206" },
-      { v: 60, n: "60\u5206" },
-      { v: 101, n: "\u65E5" },
-      { v: 102, n: "\u5468" },
-      { v: 103, n: "\u6708" }
-    ];
+    init_panes();
+    init_pickers();
   }
 });
 
