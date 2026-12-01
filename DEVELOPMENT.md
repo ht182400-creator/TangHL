@@ -967,6 +967,20 @@ CROSS_DOWN: CROSS(DEA,DIF);
 
 ---
 
+## DeepThinkCompStock 集成（2026-12-01）
+
+把 `deepthinkcomp_stock`（FastAPI，端口 8899）作为「深度分析」页接入，并放在左轨第一项。
+
+- **为什么走后端代理**：Python 服务没有 CORSMiddleware，浏览器同源策略会拦截；
+  `server/deepthink.mjs` 在 Node 侧 fetch，前端只访问 `/api/deepthink/*`。
+- **secid 映射**：`1.600519 ↔ sh600519`、`0.000858 ↔ sz000858`、`0.4/8 开头 ↔ bj`。
+- **失败处理**：请求超时 8 秒；连续 2 次失败熔断 30 秒，期间直接返回中文错误；
+  HTTP 错误与业务 `{error}` 都统一成可读提示。
+- **生命周期**：`start.bat` 启动主服务前先探测 8899，未监听则启动 Python 引擎；
+  `stop.bat` 停止 8787 / 5178 / 8899。Python 路径用 `DTPYTHON` 环境变量覆盖，不在仓库写死本机路径。
+- **验证**：`npm test` 18/18（含转换、正常/异常/超时/熔断/并发的本地 fake server 用例），
+  `npm run typecheck` 与 `npm run build` 通过；端到端验证 health/search/quote/kline/fundamentals 均返回 200。
+
 ## 本地通达信优先数据源（2026-12-01）
 
 需求：把行情/K 线取数从「东财主通道 + 在线降级」改成 `deepthinkcomp_stock` 的思路——

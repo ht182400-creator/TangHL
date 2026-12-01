@@ -184,6 +184,19 @@ tanghulu-web/
 
 ## 四、数据来源
 
+### DeepThinkCompStock 本地引擎集成（「深度分析」页）
+
+左侧导航**第一项**「深度分析」接入本机 `deepthinkcomp_stock` Python 服务（默认 `127.0.0.1:8899`）：
+
+- Node 后端 `server/deepthink.mjs` 做服务端代理（Python 服务未开 CORS，浏览器不能直接请求），
+  提供 `/api/deepthink/health|search|quote|kline|minute|fundamentals|full|backtest|watchlist`。
+- 页面能力：服务状态探活、标的搜索、实时行情、最近日 K（本地通达信优先）、财务简表、自选股。
+- `start.bat` 会同时启动 Python 引擎（端口 8899）和主服务；`stop.bat` 会一并停止。
+  Python 解释器默认用 PATH 中的 `python`，可用环境变量 `DTPYTHON` 覆盖；
+  引擎目录默认 `..\deepthinkcomp_stock`，可用 `DTROOT` 覆盖（在 start.bat 顶部修改）。
+- 引擎未启动时页面会显示明确提示，其他页面不受影响。
+- 代理层带 8 秒超时与连续失败 2 次的 30 秒熔断，异常统一转成中文提示。
+
 K 线与历史分时以**本地通达信为第一优先级**，在线公开接口由后端代理以规避浏览器跨域。
 完整优先级：`本地通达信 → 腾讯 → 新浪 → 东财（最后兜底）`；报价顺序为
 `东财 → 腾讯 → 新浪 → 本地通达信（最后兜底，带日期标注）`。

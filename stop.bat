@@ -7,11 +7,13 @@ set "ROOT=%~dp0"
 if "%ROOT:~-1%"=="\" set "ROOT=%ROOT:~0,-1%"
 
 echo.
-echo  [停止] 关闭占用 8787 / 5178 端口的进程 ...
+echo  [停止] 关闭占用 8787 / 5178 / 8899 端口的进程 ...
 call :killport 8787
 call :killport 5178
+call :killport 8899
 call :waitfree 8787
 call :waitfree 5178
+call :waitfree 8899
 call :killwrapper
 echo  已停止。
 echo.
@@ -36,7 +38,7 @@ rem 关闭遗留的「糖葫芦服务」控制台窗口
 rem 匹配条件只认本项目专属的 server/index.mjs 与 npm run dev，
 rem 不会碰到其它项目的 node / vite
 :killwrapper
-for /f "usebackq delims=" %%p in (`powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'cmd.exe' -and ($_.CommandLine -like '*server/index.mjs*' -or $_.CommandLine -like '*npm run dev*') } | Select-Object -ExpandProperty ProcessId"`) do (
+for /f "usebackq delims=" %%p in (`powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'cmd.exe' -and ($_.CommandLine -like '*server/index.mjs*' -or $_.CommandLine -like '*npm run dev*' -or $_.CommandLine -like '*server.py --port 8899*') } | Select-Object -ExpandProperty ProcessId"`) do (
   echo     - 关闭残留的服务窗口  PID=%%p
   taskkill /F /PID %%p >nul 2>&1
 )

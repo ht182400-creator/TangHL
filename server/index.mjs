@@ -22,6 +22,7 @@ import * as acc from './accounts.mjs';
 import { runBacktest } from './backtest.mjs';
 import { agentReply, generateTscript } from './agent.mjs';
 import { buildIndustryPanorama, buildRhythm } from './analysis.mjs';
+import * as dt from './deepthink.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -441,6 +442,96 @@ get('/api/research/industry', async (_req, res, _p, url) => {
  * 市场风格不再走后端接口 —— 已在前端用统一引擎计算
  * （见 src/pages/style.ts 与 src/market/style.ts 的说明）。
  */
+
+/* ---------- DeepThinkCompStock 本地引擎（Python 服务代理） ---------- */
+get('/api/deepthink/health', async (_req, res) => {
+  try {
+    json(res, await dt.getStatus());
+  } catch (e) {
+    json(res, { ok: false, message: String(e.message) }, 503);
+  }
+});
+
+get('/api/deepthink/search', async (_req, res, _p, url) => {
+  const q = String(url.searchParams.get('q') || '').trim();
+  if (!q) return json(res, []);
+  try {
+    json(res, await dt.search(q));
+  } catch (e) {
+    json(res, { message: String(e.message) }, 502);
+  }
+});
+
+get('/api/deepthink/quote', async (_req, res, _p, url) => {
+  const secid = url.searchParams.get('secid');
+  if (!secid || !validSecid(secid)) return json(res, { message: `secid 非法：${secid}` }, 400);
+  try {
+    json(res, await dt.getQuote(secid));
+  } catch (e) {
+    json(res, { message: String(e.message) }, 502);
+  }
+});
+
+get('/api/deepthink/kline', async (_req, res, _p, url) => {
+  const secid = url.searchParams.get('secid');
+  if (!secid || !validSecid(secid)) return json(res, { message: `secid 非法：${secid}` }, 400);
+  const limit = parseCount(url.searchParams.get('limit'), { def: 260, min: 1, max: 2000, name: 'limit' });
+  if (!limit.ok) return json(res, { message: limit.message }, 400);
+  try {
+    json(res, await dt.getKline(secid, url.searchParams.get('period') || 'day', limit.value));
+  } catch (e) {
+    json(res, { message: String(e.message) }, 502);
+  }
+});
+
+get('/api/deepthink/minute', async (_req, res, _p, url) => {
+  const secid = url.searchParams.get('secid');
+  if (!secid || !validSecid(secid)) return json(res, { message: `secid 非法：${secid}` }, 400);
+  const date = String(url.searchParams.get('date') || '').replace(/-/g, '');
+  if (date && !/^\d{8}$/.test(date)) return json(res, { message: 'date 必须是 YYYYMMDD' }, 400);
+  try {
+    json(res, await dt.getMinute(secid, date));
+  } catch (e) {
+    json(res, { message: String(e.message) }, 502);
+  }
+});
+
+get('/api/deepthink/fundamentals', async (_req, res, _p, url) => {
+  const secid = url.searchParams.get('secid');
+  if (!secid || !validSecid(secid)) return json(res, { message: `secid 非法：${secid}` }, 400);
+  const price = Number(url.searchParams.get('price') || 0);
+  try {
+    json(res, await dt.getFundamentals(secid, Number.isFinite(price) ? price : 0));
+  } catch (e) {
+    json(res, { message: String(e.message) }, 502);
+  }
+});
+
+get('/api/deepthink/full', async (_req, res, _p, url) => {
+  const secid = url.searchParams.get('secid');
+  if (!secid || !validSecid(secid)) return json(res, { message: `secid 非法：${secid}` }, 400);
+  try {
+    json(res, await dt.getFull(secid));
+  } catch (e) {
+    json(res, { message: String(e.message) }, 502);
+  }
+});
+
+get('/api/deepthink/backtest', async (_req, res) => {
+  try {
+    json(res, await dt.getBacktest());
+  } catch (e) {
+    json(res, { message: String(e.message) }, 502);
+  }
+});
+
+get('/api/deepthink/watchlist', async (_req, res) => {
+  try {
+    json(res, await dt.getWatchlist());
+  } catch (e) {
+    json(res, { message: String(e.message) }, 502);
+  }
+});
 
 /* ---------- 账户 / 会员 ---------- */
 get('/api/tiers', async (_req, res) => json(res, TIERS));

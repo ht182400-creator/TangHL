@@ -17,6 +17,7 @@ export interface ShellHandle {
 }
 
 const NAV_ICONS: Record<string, string> = {
+  deepthink: '◈',
   home: '◎',
   layout: '▦',
   quotes: '≣',

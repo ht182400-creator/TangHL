@@ -1,0 +1,214 @@
+/**
+ * 糖葫芦 Web 版 · DeepThinkCompStock 集成代理
+ * ------------------------------------------------------------------
+ * deepthinkcomp_stock 是本机 FastAPI 服务（默认 8899），没有配置 CORS，
+ * 浏览器不能直接 fetch，因此统一由本模块在服务端代理。
+ *
+ * 职责：
+ *  1) 标的标识转换：糖葫芦 secid（1.600519）↔ deepthink 代码（sh600519）
+ *  2) 统一超时 / 熔断 / 错误口径，任何失败都给用户可读的中文提示
+ *  3) 不把 Python 解释器路径等本机信息暴露给前端
+ */
+
+/** deepthink 服务地址（可用环境变量覆盖，便于换端口 / 远程部署） */
+const DT_BASE = process.env.DEEPTHINK_BASE || 'http://127.0.0.1:8899';
+/** 单次请求超时（毫秒） */
+const DT_TIMEOUT_MS = 8_000;
+/** 连续失败多少次后熔断 */
+const DT_BREAKER_FAILS = 2;
+/** 熔断冷却时间（毫秒） */
+const DT_BREAKER_COOLDOWN_MS = 30_000;
+/** 允许的 K 线周期（与 deepthink 的 _PERIOD_TYPE 一致） */
+const DT_KLINE_PERIODS = new Set(['day', 'week', 'month', 'm1', 'm5', 'm15', 'm30', 'm60']);
+/** K 线默认根数 */
+const DT_KLINE_LIMIT_DEFAULT = 260;
+/** K 线最大根数（防止一次拉回全历史拖慢页面） */
+const DT_KLINE_LIMIT_MAX = 2000;
+
+/** 熔断器状态 */
+const breaker = { fails: 0, until: 0 };
+
+/**
+ * 糖葫芦 secid → deepthink 代码。
+ * 1.600519 → sh600519；0.000858 → sz000858；0.43xxxx / 0.83xxxx → bj43xxxx
+ * @param {string} secid 形如 `1.600519`
+ * @returns {string} 形如 `sh600519`
+ */
+export function toDtCode(secid) {
+  const [market, code] = String(secid ?? '').split('.');
+  if (!code) throw new Error(`缺少标的代码：${secid}`);
+  if (String(market) === '1') return `sh${code}`;
+  if (/^(4|8|92)/.test(code)) return `bj${code}`;
+  return `sz${code}`;
+}
+
+/**
+ * deepthink 代码 → 糖葫芦 secid。
+ * @param {string} code 形如 `sh600519`
+ * @returns {string} 形如 `1.600519`
+ */
+export function fromDtCode(code) {
+  const s = String(code ?? '').trim();
+  const m = s.match(/^(sh|sz|bj)(\d{6})$/i);
+  if (!m) return '';
+  return `${m[1].toLowerCase() === 'sh' ? '1' : '0'}.${m[2]}`;
+}
+
+/**
+ * 调用 deepthink HTTP 接口。
+ * 业务错误（HTTP 200 + `{error}`）与网络错误统一转成中文 Error。
+ * @param {string} path 接口路径，如 `/api/stock/quote`
+ * @param {Record<string, string|number>} params 查询参数
+ * @returns {Promise<any>} 解析后的 JSON
+ */
+async function call(path, params = {}) {
+  if (breaker.until > Date.now()) {
+    const left = Math.ceil((breaker.until - Date.now()) / 1000);
+    throw new Error(`深度分析服务暂时不可用（熔断中，约 ${left} 秒后自动重试）`);
+  }
+  const url = new URL(path, DT_BASE);
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), DT_TIMEOUT_MS);
+  try {
+    const res = await fetch(url.toString(), {
+      signal: ctrl.signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const body = await res.json();
+    if (body && typeof body === 'object' && !Array.isArray(body) && body.error) {
+      throw new Error(String(body.error));
+    }
+    breaker.fails = 0;
+    return body;
+  } catch (e) {
+    breaker.fails += 1;
+    if (breaker.fails >= DT_BREAKER_FAILS) {
+      breaker.until = Date.now() + DT_BREAKER_COOLDOWN_MS;
+      breaker.fails = 0;
+    }
+    console.error('[deepthink] 请求异常: %s\n%s', e.message, e.stack);
+    throw new Error(`深度分析服务请求失败：${e.message}`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * 服务探活：返回 Python 版本与自选股数量。
+ * @returns {Promise<{ok:boolean,python:string,watchlist:string[]}>}
+ */
+export async function getStatus() {
+  const d = await call('/api/sysinfo');
+  return {
+    ok: true,
+    python: String(d?.python ?? ''),
+    watchlist: Array.isArray(d?.watchlist) ? d.watchlist : [],
+  };
+}
+
+/**
+ * 查询标的列表（代码 / 名称 / 拼音）。
+ * @param {string} q 关键词
+ */
+export async function search(q) {
+  const rows = await call('/api/search', { q });
+  if (!Array.isArray(rows)) return [];
+  return rows.map((r) => ({
+    code: fromDtCode(r.code) || String(r.code ?? ''),
+    dtCode: String(r.code ?? ''),
+    name: String(r.name ?? ''),
+    display: String(r.display ?? r.name ?? ''),
+  }));
+}
+
+/**
+ * 个股实时行情（deepthink 的腾讯 / 东财链路）。
+ * @param {string} secid 糖葫芦标的标识
+ */
+export function getQuote(secid) {
+  return call('/api/stock/quote', { code: toDtCode(secid) });
+}
+
+/**
+ * K 线（本地通达信优先，deepthink 自己也会降级）。
+ * @param {string} secid 糖葫芦标的标识
+ * @param {string} period day/week/month/m1/m5/m15/m30/m60
+ * @param {number} limit 最近 N 根
+ */
+export function getKline(secid, period = 'day', limit = DT_KLINE_LIMIT_DEFAULT) {
+  const p = String(period || 'day');
+  if (!DT_KLINE_PERIODS.has(p)) throw new Error(`不支持的周期：${p}`);
+  const n = Math.min(Math.max(Number(limit) || DT_KLINE_LIMIT_DEFAULT, 1), DT_KLINE_LIMIT_MAX);
+  return call('/api/stock/kline', { code: toDtCode(secid), period: p, limit: n });
+}
+
+/**
+ * 分时数据；date 为空取当日，非空取指定交易日（YYYYMMDD）。
+ * @param {string} secid 糖葫芦标的标识
+ * @param {string} date 交易日，可空
+ */
+export function getMinute(secid, date = '') {
+  return call('/api/stock/minute', { code: toDtCode(secid), date });
+}
+
+/**
+ * 财务简表（本地面板优先，失败时 deepthink 会走网络兜底）。
+ * @param {string} secid 糖葫芦标的标识
+ * @param {number} price 现价，用于估值口径
+ */
+export function getFundamentals(secid, price = 0) {
+  return call('/api/stock/fundamentals', { code: toDtCode(secid), price });
+}
+
+/**
+ * 个股聚合详情（行情 + 分时 + 资金 + 财务 + 公告等）。
+ * @param {string} secid 糖葫芦标的标识
+ */
+export function getFull(secid) {
+  return call('/api/stock/full', { code: toDtCode(secid) });
+}
+
+/**
+ * 回测绩效（deepthink 预生成的 JSON，不是实时计算）。
+ */
+export function getBacktest() {
+  return call('/api/backtest');
+}
+
+/**
+ * 自选股清单。
+ */
+export function getWatchlist() {
+  return call('/api/watchlist');
+}
+
+/**
+ * 修改自选股（add / remove / set）。
+ * @param {string} action 操作类型
+ * @param {string[]} items 标的列表
+ */
+export async function setWatchlist(action, items) {
+  if (typeof fetch !== 'function') throw new Error('当前环境不支持 fetch');
+  const url = new URL('/api/watchlist', DT_BASE);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), DT_TIMEOUT_MS);
+  try {
+    const res = await fetch(url.toString(), {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, items }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } catch (e) {
+    console.error('[deepthink] 写自选异常: %s\n%s', e.message, e.stack);
+    throw new Error(`深度分析服务写入失败：${e.message}`);
+  } finally {
+    clearTimeout(timer);
+  }
+}

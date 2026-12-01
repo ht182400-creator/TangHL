@@ -26,6 +26,7 @@ export interface PageDef {
 }
 
 export const PAGES: PageDef[] = [
+  { id: 'deepthink', name: '深度分析', load: () => import('./deepthink') },
   { id: 'home', name: '首页', load: () => import('./home') },
   { id: 'layout', name: '布局', flush: true, load: () => import('./layoutPage') },
   { id: 'quotes', name: '行情', load: () => import('./quotes') },

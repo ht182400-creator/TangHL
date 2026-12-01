@@ -219,6 +219,60 @@ export function getIndustryPanorama(industry: string): Promise<IndustryPanorama>
 }
 
 /* ------------------------------------------------------------------ */
+/* DeepThinkCompStock 本地引擎（Python 服务代理）                         */
+/* ------------------------------------------------------------------ */
+
+/** 本地引擎状态 */
+export interface DtStatus { ok: boolean; python?: string; watchlist?: string[]; message?: string }
+/** 本地引擎搜索结果 */
+export interface DtHit { code: SecId; dtCode: string; name: string; display: string }
+
+/** 本地引擎是否在线 */
+export function getDtHealth(): Promise<DtStatus> {
+  return request('/deepthink/health');
+}
+
+/** 本地引擎标的搜索 */
+export function searchDt(q: string): Promise<DtHit[]> {
+  return request(`/deepthink/search${qs({ q })}`);
+}
+
+/** 本地引擎实时行情（字段以 Python 服务为准） */
+export function getDtQuote(secid: SecId): Promise<Record<string, unknown>> {
+  return request(`/deepthink/quote${qs({ secid })}`);
+}
+
+/** 本地引擎 K 线（本地通达信优先） */
+export function getDtKline(secid: SecId, period = 'day', limit = 260): Promise<unknown[]> {
+  return request(`/deepthink/kline${qs({ secid, period, limit })}`);
+}
+
+/** 本地引擎分时 */
+export function getDtMinute(secid: SecId, date = ''): Promise<unknown> {
+  return request(`/deepthink/minute${qs({ secid, date })}`);
+}
+
+/** 本地引擎财务简表 */
+export function getDtFundamentals(secid: SecId, price = 0): Promise<Record<string, unknown>> {
+  return request(`/deepthink/fundamentals${qs({ secid, price: price || undefined })}`);
+}
+
+/** 本地引擎个股聚合详情 */
+export function getDtFull(secid: SecId): Promise<Record<string, unknown>> {
+  return request(`/deepthink/full${qs({ secid })}`);
+}
+
+/** 本地引擎回测绩效 */
+export function getDtBacktest(): Promise<Record<string, unknown>> {
+  return request('/deepthink/backtest');
+}
+
+/** 本地引擎自选股 */
+export function getDtWatchlist(): Promise<unknown> {
+  return request('/deepthink/watchlist');
+}
+
+/* ------------------------------------------------------------------ */
 /* 账户 / 会员                                                           */
 /* ------------------------------------------------------------------ */
 
