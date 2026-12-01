@@ -91,9 +91,9 @@ after(() => {
   delete process.env.TDX_ROOT;
 });
 
-test('数据源优先级：K 线本地优先，报价只用东财/腾讯/新浪', () => {
+test('数据源优先级：K 线本地优先，报价东财/腾讯/新浪 + 本地兜底', () => {
   assert.deepEqual(SOURCE_CHAINS.kline, ['tdx', 'tencent', 'sina', 'eastmoney']);
-  assert.deepEqual(SOURCE_CHAINS.quote, ['eastmoney', 'tencent', 'sina']);
+  assert.deepEqual(SOURCE_CHAINS.quote, ['eastmoney', 'tencent', 'sina', 'tdx']);
 });
 
 test('readTdxDay 解析价格缩放并剔除无效记录', () => {
@@ -169,6 +169,34 @@ test('fetchTdxKline 异常：缺失文件 / 空文件 / 非法周期 / 板块代
   writeDay('sh600000', dayRows(2));
   assert.throws(() => tdx.fetchTdxKline({ secid: '1.600000', klt: 104 }), /不支持周期/);
   assert.throws(() => tdx.fetchTdxKline({ secid: '90.BK0475', klt: 101 }), /不支持板块/);
+});
+
+test('fetchTdxQuote 日线兜底：昨收标记 stale 与快照日期', () => {
+  writeDay('sh601398', dayRows(4));
+  const q = tdx.fetchTdxQuote('1.601398');
+  assert.equal(q.source, 'tdx');
+  assert.equal(q.stale, true);
+  assert.equal(q.price, 13.5);
+  assert.equal(q.prevClose, q.price);
+  assert.equal(q.quoteDate, '2026-11-05');
+  assert.match(q.note, /离线报价/);
+});
+
+test('fetchTdxQuote 分钟线更新时：末根快照并标注非实时 tick', () => {
+  writeDay('sh600030', dayRows(3));
+  writeMinute('sh600030', [
+    { date: '2026-11-05', time: '14:55', open: 12, high: 12.5, low: 11.9, close: 12.3, vol: 200, amount: 246000 },
+  ]);
+  const q = tdx.fetchTdxQuote('1.600030');
+  assert.equal(q.stale, false);
+  assert.equal(q.price, 12.3);
+  assert.equal(q.prevClose, 12.5);
+  assert.equal(q.change, -0.2);
+  assert.match(q.note, /非实时 tick/);
+});
+
+test('fetchTdxQuote 异常：日线文件缺失时抛出可降级错误', () => {
+  assert.throws(() => tdx.fetchTdxQuote('1.999998'), /文件不可读/);
 });
 
 test('listTdxCodes 扫描本地 lday 目录', () => {

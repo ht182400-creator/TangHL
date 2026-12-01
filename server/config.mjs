@@ -23,13 +23,13 @@ export function getTdxRoot() {
 /**
  * 数据源优先级链。
  * - kline / intraday：本地通达信 → 腾讯 → 新浪 → 东财（东财仅作最后兜底，覆盖板块与极新标的）
- * - quote：东财 → 腾讯 → 新浪。通达信 .day 只有日线收盘价、没有实时 tick，
- *   因此完全不参与报价；在线源全失败时如实报错，不用昨收冒充实时价。
+ * - quote：东财 → 腾讯 → 新浪 → 本地通达信。通达信 vipdoc 只有盘后快照、
+ *   没有实时 tick，因此只作为最后一级离线兜底，并明确标注 quoteDate / 非实时口径。
  */
 export const SOURCE_CHAINS = Object.freeze({
   kline: Object.freeze(['tdx', 'tencent', 'sina', 'eastmoney']),
   intraday: Object.freeze(['tdx', 'tencent', 'sina', 'eastmoney']),
-  quote: Object.freeze(['eastmoney', 'tencent', 'sina']),
+  quote: Object.freeze(['eastmoney', 'tencent', 'sina', 'tdx']),
 });
 
 /** 通达信 .day 单条记录字节数：<iiiiifii = 4*5 + 4 + 4 + 4 = 32 */

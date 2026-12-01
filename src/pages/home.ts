@@ -60,7 +60,7 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
         ]);
       }
       const q = r.value;
-      const src = q.degraded ? (q.source === 'tencent' ? '腾讯' : q.source === 'sina' ? '新浪' : '备用通道') : '';
+      const src = q.degraded ? (q.source === 'tencent' ? '腾讯' : q.source === 'sina' ? '新浪' : q.source === 'tdx' ? '通达信' : '备用通道') : '';
       return el('div', { class: 'card' }, [
         el('div', { class: 'card__title' }, [
           idx.name,

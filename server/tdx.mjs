@@ -6,8 +6,8 @@
  *   - 分钟 vipdoc/{sh,sz,bj}/minline/{mkt}{code}.lc1，每条 32 字节 <HHfffffII>
  * 日/周/月与分钟周期全部从本地文件聚合，无网络依赖。
  *
- * 通达信没有实时 tick，因此本源只承担 K 线 / 历史分时的第一优先级，
- * 不参与实时报价（报价走东财 / 腾讯 / 新浪）。
+ * 通达信 vipdoc 是盘后快照、没有实时 tick：本源承担 K 线 / 历史分时的第一优先级，
+ * 并在在线源全失败时提供带日期标注的离线报价兜底。
  */
 
 import fs from 'node:fs';
@@ -329,6 +329,83 @@ export function fetchTdxKline({ secid, klt = 101, fqt = 1, limit = 1200, beg = '
     if (e instanceof TdxSourceError) throw e;
     console.error('[tdx] 取 K 线异常: %s\n%s', e.message, e.stack);
     throw new TdxSourceError(`本地通达信 K 线不可用：${String(e.message)}`);
+  }
+}
+
+/**
+ * 本地通达信离线报价（报价链最后一级）。
+ * ------------------------------------------------------------------
+ * vipdoc 的 .day/.lc1 是盘后下载的历史行情，不是实时 tick —— 通达信实时行情
+ * 走 TCP 行情服务器，不落盘到 vipdoc。因此这里给的是「最近本地快照」：
+ * - .lc1 末根日期不早于 .day 时，用分钟线末根 close（非实时，但更接近最近成交）；
+ * - 否则用 .day 末根 close，并置 stale=true，界面显示「昨收」。
+ * 任何异常都转成 TdxSourceError，由上层决定如何降级。
+ * @param {string} secid 形如 `1.600519`
+ */
+export function fetchTdxQuote(secid) {
+  try {
+    const symbol = toTxSymbol(secid);
+    const days = readTdxDay(symbol);
+    const lastDay = days.at(-1);
+    if (!lastDay || !(lastDay.close > 0)) {
+      throw new TdxSourceError(`通达信日线无有效收盘价：${secid}`);
+    }
+
+    let price = lastDay.close;
+    let quoteDate = lastDay.date;
+    let fromMinute = false;
+    try {
+      const mins = readTdxMinute(symbol);
+      const lastMin = mins.at(-1);
+      if (lastMin && lastMin.close > 0 && lastMin.date >= quoteDate) {
+        price = lastMin.close;
+        quoteDate = `${lastMin.date} ${lastMin.time}`;
+        fromMinute = true;
+      }
+    } catch {
+      /* 分钟线缺失不影响日线兜底 */
+    }
+
+    const prevClose = lastDay.close;
+    const change = fromMinute ? Number((price - prevClose).toFixed(PRICE_DIGITS)) : 0;
+    const pct =
+      fromMinute && prevClose > 0
+        ? Number((((price - prevClose) / prevClose) * 100).toFixed(PRICE_DIGITS))
+        : 0;
+
+    return {
+      secid,
+      code: symbol.slice(2),
+      name: '',
+      price,
+      change,
+      pct,
+      open: lastDay.open,
+      high: fromMinute ? Math.max(lastDay.high, price) : lastDay.high,
+      low: fromMinute ? Math.min(lastDay.low, price) : lastDay.low,
+      prevClose: fromMinute ? prevClose : price,
+      stale: !fromMinute,
+      volume: lastDay.vol,
+      amount: lastDay.amount,
+      turnover: null,
+      volumeRatio: null,
+      marketCap: null,
+      floatCap: null,
+      pe: null,
+      pb: null,
+      totalShares: null,
+      floatShares: null,
+      source: 'tdx',
+      degraded: true,
+      quoteDate,
+      note: fromMinute
+        ? `本地通达信 ${quoteDate} 分钟线末根快照（非实时 tick）`
+        : `本地通达信离线报价（${quoteDate} 收盘价）`,
+    };
+  } catch (e) {
+    if (e instanceof TdxSourceError) throw e;
+    console.error('[tdx] 取报价异常: %s\n%s', e.message, e.stack);
+    throw new TdxSourceError(`本地通达信报价不可用：${String(e.message)}`);
   }
 }
 

@@ -392,11 +392,21 @@ export async function fetchQuote(secid) {
     };
   } catch (e) {
     /*
-     * 报价数据源链：东财主通道（本函数上半段）→ 腾讯 → 新浪。
-     * 通达信没有实时 tick，不参与报价；在线源全部失败时如实报错，
-     * 绝不用昨收冒充实时价。
+     * 报价数据源链：东财主通道（本函数上半段）→ 腾讯 → 新浪 → 本地通达信。
+     * vipdoc 是盘后快照，没有实时 tick；本地源只在在线源全失败时兜底，
+     * 并在返回体里带 quoteDate / note，绝不冒充实时行情。
      */
-    const out = await fb.fetchQuoteFallback(secid);
+    let out;
+    try {
+      out = await fb.fetchQuoteFallback(secid);
+    } catch (fbErr) {
+      try {
+        out = tdx.fetchTdxQuote(secid);
+      } catch (tdxErr) {
+        console.error('[quote] 全部数据源失败: %s', `${fbErr.message} / ${tdxErr.message}`);
+        throw new UpstreamError(`行情全部数据源失败：${fbErr.message} / ${tdxErr.message}`);
+      }
+    }
     return { ...out, degraded: true, degradedReason: String(e.message) };
   }
 }
