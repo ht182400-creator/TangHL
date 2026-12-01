@@ -224,6 +224,13 @@ export function getIndustryPanorama(industry: string): Promise<IndustryPanorama>
 
 /** 本地引擎状态 */
 export interface DtStatus { ok: boolean; python?: string; watchlist?: string[]; message?: string }
+/** 集成引擎（内部端口 / 托管状态） */
+export interface DtEngineStatus { prefix: string; port: number; root: string; ready: boolean; managed: boolean }
+
+/** 查询集成引擎状态 */
+export function getDtEngine(): Promise<DtEngineStatus> {
+  return request('/dt/engine');
+}
 /** 本地引擎搜索结果 */
 export interface DtHit { code: SecId; dtCode: string; name: string; display: string }
 
@@ -353,6 +360,8 @@ export const api = {
   researchSearch, getIndustryGraph, getIndustryPanorama,
   getTiers, getAccount, getTestAccounts, requestLoginCode, login, logout, subscribe, restorePurchase,
   agentChat, generateTscript, runBacktest, getUserData, putUserData,
+  getDtEngine, getDtHealth, searchDt, getDtQuote, getDtKline, getDtMinute,
+  getDtFundamentals, getDtFull, getDtBacktest, getDtWatchlist,
   invalidateCache,
 };
 

@@ -32,6 +32,12 @@ npm start          # → http://127.0.0.1:8787
 
 浏览器打开 <http://127.0.0.1:5178>（开发）或 <http://127.0.0.1:8787>（生产）。
 
+**深度分析（deepthinkcomp_stock 全集成）**：左侧导航第一项「◈ 深度分析」以 iframe 嵌入完整 Python 工具，
+包含持仓管理、本周推荐、个股详情、历史回测、HTML/MD 报告与下载日志全部 7 个 Tab。
+**只占糖葫芦一个端口**：Node 自动在本机内部端口启动 Python（默认 `127.0.0.1:8899`，不对外），
+通过 `/dt/*` 反向代理并重写 `/static`、`/api`、`/report` 绝对路径。
+左侧导航宽度可拖动右边缘调整（56–240px，本地持久化，≥92px 自动切换为图标+文字横排）。
+
 **演示环境**：手机号登录的验证码固定为 `8888`（任意 11 位手机号即可注册/登录）。
 
 ### 测试会员（脱机测试会员门控）
@@ -184,18 +190,20 @@ tanghulu-web/
 
 ## 四、数据来源
 
-### DeepThinkCompStock 本地引擎集成（「深度分析」页）
+### DeepThinkCompStock 全集成（单端口）
 
-左侧导航**第一项**「深度分析」接入本机 `deepthinkcomp_stock` Python 服务（默认 `127.0.0.1:8899`）：
+左侧导航**第一项**「深度分析」= deepthinkcomp_stock 的完整前端（7 个 Tab + 个股详情 10 个子视图）：
 
-- Node 后端 `server/deepthink.mjs` 做服务端代理（Python 服务未开 CORS，浏览器不能直接请求），
-  提供 `/api/deepthink/health|search|quote|kline|minute|fundamentals|full|backtest|watchlist`。
-- 页面能力：服务状态探活、标的搜索、实时行情、最近日 K（本地通达信优先）、财务简表、自选股。
-- `start.bat` 会同时启动 Python 引擎（端口 8899）和主服务；`stop.bat` 会一并停止。
-  Python 解释器默认用 PATH 中的 `python`，可用环境变量 `DTPYTHON` 覆盖；
-  引擎目录默认 `..\deepthinkcomp_stock`，可用 `DTROOT` 覆盖（在 start.bat 顶部修改）。
-- 引擎未启动时页面会显示明确提示，其他页面不受影响。
-- 代理层带 8 秒超时与连续失败 2 次的 30 秒熔断，异常统一转成中文提示。
+- **单端口**：Node 服务（8787）启动时自动 spawn Python 子进程（内部 `127.0.0.1:8899`，不对外），
+  进程退出时自动回收。`start.bat` / `stop.bat` 不再单独管理 Python。
+- **整站代理**：`server/dt-proxy.mjs` 把 `/dt/*` 原样转发到 Python，并对 HTML/JS/CSS 文本做
+  `/static` → `/dt/static`、`/api` → `/dt/api`、`/report` → `/dt/report` 重写（覆盖模板字符串
+  `` `${API}/api/...` `` 与 CSS `url()`）。SSE 进度接口流式透传，长耗时接口独立超时。
+- **接口级代理**：`server/deepthink.mjs` 仍提供 `/api/deepthink/*` 细粒度接口（状态、搜索、行情、
+  K 线、分时、财务、聚合详情、回测、自选），供其它页面按需调用。
+- **可配置**：`DTPYTHON` 解释器、`DTROOT` 引擎目录、`DT_PORT` 内部端口；默认分别为 PATH 中的
+  `python`、与本项目同级的 `deepthinkcomp_stock`、`8899`。
+- 引擎未就绪时 `/dt/*` 返回 503 中文提示，其它页面不受影响。
 
 K 线与历史分时以**本地通达信为第一优先级**，在线公开接口由后端代理以规避浏览器跨域。
 完整优先级：`本地通达信 → 腾讯 → 新浪 → 东财（最后兜底）`；报价顺序为

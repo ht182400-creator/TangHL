@@ -23,6 +23,7 @@ import { runBacktest } from './backtest.mjs';
 import { agentReply, generateTscript } from './agent.mjs';
 import { buildIndustryPanorama, buildRhythm } from './analysis.mjs';
 import * as dt from './deepthink.mjs';
+import * as dtProxy from './dt-proxy.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -752,6 +753,9 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname;
 
+  /* DeepThinkCompStock 整站：/dt/* → 内部 Python（单端口，路径重写） */
+  if (await dtProxy.handleProxy(req, res, pathname, url)) return;
+
   if (pathname.startsWith('/api/')) {
     /*
      * 方法语义（RFC 9110 §15.5）：
@@ -793,9 +797,21 @@ const server = http.createServer(async (req, res) => {
   );
 });
 
+/**
+ * 深度分析引擎状态（供前端显示真实状态，而不是猜）。
+ */
+get('/api/dt/engine', async (_req, res) => json(res, dtProxy.engineStatus()));
+
 server.listen(PORT, () => {
   console.log(`[tanghulu-web] API 已启动 → http://127.0.0.1:${PORT}`);
   if (SERVE_DIST) console.log(`[tanghulu-web] 静态托管 dist/ → http://127.0.0.1:${PORT}`);
+  // 后台启动 Python 引擎（内部端口），不阻塞主服务就绪
+  void dtProxy.startEngine();
 });
+
+/** 进程退出时一并停止 Python 子进程，避免残留 */
+for (const sig of ['SIGINT', 'SIGTERM', 'exit']) {
+  process.on(sig, () => dtProxy.stopEngine());
+}
 
 export { server, freeTier };

@@ -1,0 +1,272 @@
+/**
+ * 糖葫芦 Web 版 · DeepThinkCompStock 整站集成代理（单端口）
+ * ------------------------------------------------------------------
+ * 目标：用户只访问糖葫芦的 8787 端口，deepthink 的全部页面与 API 通过
+ * `/dt/*` 前缀接入；Python FastAPI 在本机内部端口（默认 8899）运行，
+ * 不对外暴露，也不需要浏览器直连（它本身没有 CORS）。
+ *
+ * 关键难点：deepthink 前端所有资源/API 都是根绝对路径（/static、/api、
+ * /report），所以在代理层对 HTML / JS / CSS 文本做前缀重写：
+ *   /static/... → /dt/static/...
+ *   /api/...    → /dt/api/...
+ *   /report/... → /dt/report/...
+ * 二进制（图片/字体/echarts）不改内容，只改请求路径。
+ *
+ * SSE（/api/analyze/events）与长耗时接口（holdings 重建 dashboard 可达 120s）
+ * 必须流式透传且不能套用普通超时。
+ */
+
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PROJECT_ROOT = path.resolve(__dirname, '..');
+
+/** 内部 Python 端口（仅 127.0.0.1，不对外） */
+const DT_PORT = Number(process.env.DT_PORT || 8899);
+/** 内部服务基址 */
+const DT_ORIGIN = `http://127.0.0.1:${DT_PORT}`;
+/** 对外前缀 */
+export const DT_PREFIX = '/dt';
+/** Python 项目根目录（默认与 tanghulu 同级目录） */
+const DT_ROOT = process.env.DTROOT || path.resolve(PROJECT_ROOT, '..', 'deepthinkcomp_stock');
+/** Python 解释器（可用 DTPYTHON 覆盖；默认从 PATH 找 python） */
+const DT_PYTHON = process.env.DTPYTHON || 'python';
+/** 普通接口超时（毫秒） */
+const DT_TIMEOUT_MS = 30_000;
+/** 长耗时接口超时（毫秒）：holdings 重建 / stock/full */
+const DT_LONG_TIMEOUT_MS = 150_000;
+/** 启动探活超时（毫秒）：Python 导入 pandas 可能较慢 */
+const DT_BOOT_TIMEOUT_MS = 60_000;
+/** 探活轮询间隔（毫秒） */
+const DT_POLL_MS = 400;
+
+/** 需要更长超时的路径前缀 */
+const LONG_PATHS = ['/api/holdings', '/api/stock/full', '/api/analyze'];
+/** SSE 路径 */
+const SSE_PATH = '/api/analyze/events';
+/** 文本类型（需要路径重写） */
+const TEXT_TYPES = ['text/html', 'text/css', 'text/javascript', 'application/javascript', 'text/plain'];
+
+let child = null;
+let ready = false;
+
+/**
+ * 文本响应里的根绝对路径加上 /dt 前缀。
+ * 只匹配以引号 / 括号 / 等号等边界开头的绝对路径，避免误伤业务数据里的普通字符串。
+ * @param {string} text 原始文本
+ * @returns {string} 重写后的文本
+ */
+export function rewritePaths(text) {
+  /* 边界：引号 / 反引号 / 括号 / 等号 / 冒号 / 模板插值结尾 `}` / 字符串开头 */
+  const boundary = '(?:["\'`(=:]|\\})';
+  return String(text)
+    .replace(new RegExp(`(${boundary}\\s*)(\\/static\\/)`, 'g'), `$1${DT_PREFIX}/static/`)
+    .replace(new RegExp(`(${boundary}\\s*)(\\/api\\/)`, 'g'), `$1${DT_PREFIX}/api/`)
+    .replace(new RegExp(`(${boundary}\\s*)(\\/report\\/)`, 'g'), `$1${DT_PREFIX}/report/`)
+    // HTML 标签属性里的 href/src 没有引号前缀边界时单独处理
+    .replace(/(href=|src=)(\/static\/|\/api\/|\/report\/)/g, `$1${DT_PREFIX}$2`);
+}
+
+/**
+ * 判断路径是否属于长耗时接口。
+ * @param {string} p Python 侧路径（已去掉 /dt 前缀）
+ */
+function isLongPath(p) {
+  return LONG_PATHS.some((x) => p.startsWith(x));
+}
+
+/**
+ * 探测 Python 内部服务是否就绪。
+ * @returns {Promise<boolean>}
+ */
+async function probe() {
+  try {
+    const c = new AbortController();
+    const t = setTimeout(() => c.abort(), 1500);
+    try {
+      const r = await fetch(`${DT_ORIGIN}/api/sysinfo`, { signal: c.signal });
+      return r.ok;
+    } finally {
+      clearTimeout(t);
+    }
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 启动 Python 子进程（若外部已经在 8899 提供服务则不重复启动）。
+ * 进程随 Node 退出而终止。
+ * @returns {Promise<boolean>} 是否已就绪
+ */
+export async function startEngine() {
+  if (ready || await probe()) {
+    ready = true;
+    return true;
+  }
+  if (!fs.existsSync(path.join(DT_ROOT, 'server.py'))) {
+    console.warn(`[dt-proxy] 未找到 ${path.join(DT_ROOT, 'server.py')}，深度分析模块不可用`);
+    return false;
+  }
+  try {
+    child = spawn(DT_PYTHON, ['server.py', '--port', String(DT_PORT), '--host', '127.0.0.1'], {
+      cwd: DT_ROOT,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    child.stdout?.on('data', (b) => {
+      const s = String(b).trim();
+      if (s) console.log(`[dt-engine] ${s}`);
+    });
+    child.stderr?.on('data', (b) => {
+      const s = String(b).trim();
+      if (s) console.error(`[dt-engine] ${s}`);
+    });
+    child.on('exit', (code) => {
+      ready = false;
+      console.warn(`[dt-proxy] Python 引擎退出（code=${code}）`);
+    });
+    const deadline = Date.now() + DT_BOOT_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+      if (await probe()) {
+        ready = true;
+        console.log(`[dt-proxy] Python 引擎已就绪 → ${DT_ORIGIN}（内部端口，不对外）`);
+        return true;
+      }
+      await new Promise((r) => setTimeout(r, DT_POLL_MS));
+    }
+    console.error('[dt-proxy] Python 引擎启动超时');
+    return false;
+  } catch (e) {
+    console.error('[dt-proxy] 启动 Python 引擎异常: %s\n%s', e.message, e.stack);
+    return false;
+  }
+}
+
+/** 停止 Python 子进程 */
+export function stopEngine() {
+  if (child && !child.killed) {
+    try {
+      child.kill();
+    } catch {
+      /* 退出时忽略 */
+    }
+  }
+  child = null;
+  ready = false;
+}
+
+/** 引擎状态 */
+export function engineStatus() {
+  return { prefix: DT_PREFIX, port: DT_PORT, root: DT_ROOT, ready, managed: !!child };
+}
+
+/**
+ * 处理 `/dt/*` 请求。返回 true 表示已处理。
+ * @param {import('node:http').IncomingMessage} req
+ * @param {import('node:http').ServerResponse} res
+ * @param {string} pathname 完整路径（含 /dt 前缀）
+ * @param {URL} url 请求 URL
+ */
+export async function handleProxy(req, res, pathname, url) {
+  if (pathname !== DT_PREFIX && !pathname.startsWith(`${DT_PREFIX}/`)) return false;
+
+  const sub = pathname.slice(DT_PREFIX.length) || '/';
+  const target = `${DT_ORIGIN}${sub}${url.search}`;
+  const isSse = sub === SSE_PATH;
+
+  if (!ready && !(await probe())) {
+    res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ message: '深度分析引擎尚未就绪，请稍后刷新' }));
+    return true;
+  }
+
+  /* 读取请求体（原始字节，不解析，避免改变 body 语义） */
+  const chunks = [];
+  try {
+    for await (const c of req) chunks.push(c);
+  } catch (e) {
+    if (!res.headersSent) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ message: `读取请求体失败：${e.message}` }));
+    }
+    return true;
+  }
+  const body = Buffer.concat(chunks);
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), isSse ? 0 : isLongPath(sub) ? DT_LONG_TIMEOUT_MS : DT_TIMEOUT_MS);
+
+  try {
+    const headers = { ...req.headers };
+    delete headers.host;
+    delete headers['content-length'];
+    if (body.length) headers['content-length'] = String(body.length);
+
+    const upstream = await fetch(target, {
+      method: req.method,
+      headers,
+      body: ['GET', 'HEAD'].includes(req.method) ? undefined : body,
+      signal: ctrl.signal,
+      redirect: 'manual',
+    });
+
+    const ct = String(upstream.headers.get('content-type') || '');
+    const outHeaders = {};
+    for (const [k, v] of upstream.headers.entries()) {
+      if (['content-length', 'content-encoding', 'transfer-encoding', 'connection'].includes(k)) continue;
+      outHeaders[k] = v;
+    }
+    outHeaders['Cache-Control'] = 'no-store';
+    // iframe 同源嵌入：允许被自身站点嵌套，不继承宿主的严格 CSP
+    outHeaders['X-Frame-Options'] = 'SAMEORIGIN';
+    outHeaders['Content-Security-Policy'] =
+      "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+      "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'";
+
+    const isText = TEXT_TYPES.some((t) => ct.includes(t));
+    if (isSse) {
+      res.writeHead(upstream.status, { ...outHeaders, 'Content-Type': 'text/event-stream; charset=utf-8' });
+      if (upstream.body) {
+        const reader = upstream.body.getReader();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          res.write(Buffer.from(value));
+        }
+      }
+      res.end();
+      return true;
+    }
+
+    if (isText && upstream.body) {
+      const raw = await upstream.text();
+      const payload = rewritePaths(raw);
+      outHeaders['Content-Type'] = ct || 'text/plain; charset=utf-8';
+      outHeaders['Content-Length'] = String(Buffer.byteLength(payload));
+      res.writeHead(upstream.status, outHeaders);
+      res.end(req.method === 'HEAD' ? undefined : payload);
+      return true;
+    }
+
+    const buf = upstream.body ? Buffer.from(await upstream.arrayBuffer()) : Buffer.alloc(0);
+    outHeaders['Content-Length'] = String(buf.length);
+    res.writeHead(upstream.status, outHeaders);
+    res.end(req.method === 'HEAD' ? undefined : buf);
+    return true;
+  } catch (e) {
+    if (!res.headersSent) {
+      res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ message: `深度分析服务请求失败：${e.message}` }));
+    } else if (!res.writableEnded) {
+      res.end();
+    }
+    console.error('[dt-proxy] 代理异常: %s\n%s', e.message, e.stack);
+    return true;
+  } finally {
+    clearTimeout(timer);
+  }
+}

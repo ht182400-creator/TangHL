@@ -354,6 +354,83 @@ textarea {
   background: var(--bg-0);
 }
 
+/* ---------- 可拖拽的左轨宽度手柄 ---------- */
+.shl__rail-resize {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 30;
+  touch-action: none;
+}
+.shl__rail-resize::after {
+  content: '';
+  position: absolute;
+  inset: 0 2px;
+  background: transparent;
+  transition: background var(--dur) var(--ease);
+}
+.shl__rail-resize:hover::after,
+.shl__rail-resize.is-dragging::after {
+  background: var(--accent);
+}
+body.is-resizing-rail {
+  cursor: col-resize;
+  user-select: none;
+}
+/* 宽轨模式：图标与文字横向排布，避免标签竖排 */
+.shl.is-wide .shl__tile {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 10px;
+}
+.shl.is-wide .shl__lb {
+  font-size: 12px;
+}
+
+/* ---------- 深度分析整站嵌入 ---------- */
+.dt-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  background: var(--surface-dim);
+  border-bottom: 1px solid var(--outline);
+}
+.dt-bar__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.dt-bar__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: var(--shadow-accent);
+}
+.dt-bar__tools {
+  display: flex;
+  gap: 6px;
+}
+.dt-frame {
+  display: block;
+  width: 100%;
+  height: calc(100vh - var(--top-h) - 36px);
+  min-height: 480px;
+  border: 0;
+  background: #f0f2f5;
+}
+
 /* ============================ 页面骨架 ============================ */
 
 .page {

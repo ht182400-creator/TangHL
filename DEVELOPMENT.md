@@ -967,19 +967,26 @@ CROSS_DOWN: CROSS(DEA,DIF);
 
 ---
 
-## DeepThinkCompStock 集成（2026-12-01）
+## DeepThinkCompStock 全集成 · 单端口（2026-12-01）
 
-把 `deepthinkcomp_stock`（FastAPI，端口 8899）作为「深度分析」页接入，并放在左轨第一项。
+把 `deepthinkcomp_stock` 的**全部 7 个 Tab + 个股详情**作为左轨第一项「深度分析」接入，
+对外仍然只有糖葫芦一个端口（8787）。
 
-- **为什么走后端代理**：Python 服务没有 CORSMiddleware，浏览器同源策略会拦截；
-  `server/deepthink.mjs` 在 Node 侧 fetch，前端只访问 `/api/deepthink/*`。
-- **secid 映射**：`1.600519 ↔ sh600519`、`0.000858 ↔ sz000858`、`0.4/8 开头 ↔ bj`。
-- **失败处理**：请求超时 8 秒；连续 2 次失败熔断 30 秒，期间直接返回中文错误；
-  HTTP 错误与业务 `{error}` 都统一成可读提示。
-- **生命周期**：`start.bat` 启动主服务前先探测 8899，未监听则启动 Python 引擎；
-  `stop.bat` 停止 8787 / 5178 / 8899。Python 路径用 `DTPYTHON` 环境变量覆盖，不在仓库写死本机路径。
-- **验证**：`npm test` 18/18（含转换、正常/异常/超时/熔断/并发的本地 fake server 用例），
-  `npm run typecheck` 与 `npm run build` 通过；端到端验证 health/search/quote/kline/fundamentals 均返回 200。
+- **架构**：Node `server/dt-proxy.mjs` 在启动时 spawn Python（`server.py --port 8899 --host 127.0.0.1`），
+  `/dt/*` 整站反向代理；Python 只监听回环地址，浏览器不可见。
+- **路径重写（最关键）**：deepthink 前端全是根绝对路径，直接复制 `static/` 到宿主会 404。
+  代理对 HTML/JS/CSS 文本做前缀注入，正则边界覆盖引号、反引号、`(`、`}`（模板字符串
+  `` `${API}/api/...` ``）。踩坑：最初漏了 `}` 边界导致 app.js 请求打回糖葫芦 404；
+  修复后 `rewrittenApi=true`。
+- **流式与长耗时**：`/api/analyze/events` 是 SSE（最长 5 分钟），必须逐块透传且不套读超时；
+  `/api/holdings*` 内部会跑 `build_dashboard.py`（最长 120s），单独给 150s 超时。
+- **iframe 同源嵌入**：代理响应设置 `X-Frame-Options: SAMEORIGIN` 与带 `frame-src 'self'` 的 CSP，
+  覆盖宿主的严格 CSP；hash 路由在 iframe 内独立，不影响宿主。
+- **左轨宽度可调**：`--rail-w` CSS 变量由拖拽手柄驱动，localStorage 持久化；
+  ≥92px 自动切换为图标+文字横排（窄轨时文字竖排是用户截图里的痛点）。
+- **生命周期**：Node 退出时 `stopEngine()` 回收 Python 子进程；`start.bat` 不再单独启动 Python。
+- **验证**：`npm test` 22/22（新增 4 个路径重写用例），typecheck/build 通过；
+  端到端 9 条 URL 全部 200（首页/静态/API/报告/引擎状态），`rewrittenStatic=true`、`rewrittenApi=true`。
 
 ## 本地通达信优先数据源（2026-12-01）
 

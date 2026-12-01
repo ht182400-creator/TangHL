@@ -170,10 +170,52 @@ export function mountShell(root: HTMLElement): ShellHandle {
 
   /* ------------------------------ 左轨 ------------------------------ */
   const navList = el('div', { class: 'shl__navlist' });
-  const rail = el('div', { class: 'shl__rail' }, [navList]);
+  const railResize = el('div', { class: 'shl__rail-resize', title: '拖动调整导航宽度' });
+  const rail = el('div', { class: 'shl__rail' }, [navList, railResize]);
 
   const pageHost = el('div', { class: 'shl__page' });
   shl.append(top, rail, pageHost);
+
+  /* 左轨宽度：本地持久化，刷新后保持；宽轨自动切换为横向标签布局 */
+  const RAIL_W_KEY = 'tanghulu.railWidth.v1';
+  const RAIL_MIN = 56;
+  const RAIL_MAX = 240;
+  const WIDE_AT = 92;
+  /** 应用宽度到 CSS 变量与布局类 */
+  function applyRailWidth(px: number): void {
+    const w = Math.max(RAIL_MIN, Math.min(RAIL_MAX, Math.round(px)));
+    document.documentElement.style.setProperty('--rail-w', `${w}px`);
+    shl.classList.toggle('is-wide', w >= WIDE_AT);
+    try {
+      localStorage.setItem(RAIL_W_KEY, String(w));
+    } catch {
+      /* 隐私模式下 localStorage 不可写，忽略 */
+    }
+  }
+  try {
+    const saved = Number(localStorage.getItem(RAIL_W_KEY));
+    if (Number.isFinite(saved) && saved >= RAIL_MIN) applyRailWidth(saved);
+  } catch {
+    /* 忽略读取失败 */
+  }
+  railResize.addEventListener('pointerdown', (e: PointerEvent) => {
+    e.preventDefault();
+    railResize.setPointerCapture(e.pointerId);
+    railResize.classList.add('is-dragging');
+    document.body.classList.add('is-resizing-rail');
+  });
+  railResize.addEventListener('pointermove', (e: PointerEvent) => {
+    if (!railResize.hasPointerCapture(e.pointerId)) return;
+    applyRailWidth(e.clientX);
+  });
+  const endResize = (e: PointerEvent): void => {
+    if (!railResize.hasPointerCapture(e.pointerId)) return;
+    railResize.releasePointerCapture(e.pointerId);
+    railResize.classList.remove('is-dragging');
+    document.body.classList.remove('is-resizing-rail');
+  };
+  railResize.addEventListener('pointerup', endResize);
+  railResize.addEventListener('pointercancel', endResize);
 
   /* --------------------------- 标签页管理 --------------------------- */
   interface OpenTab {

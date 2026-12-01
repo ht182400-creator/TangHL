@@ -12,9 +12,9 @@ set "DEVPORT=5178"
 set "MODE=prod"
 set "FORCEBUILD=0"
 
-rem 深度分析引擎（deepthinkcomp_stock）：默认与本项目同级的目录，Python 可用 DTPYTHON 覆盖
+rem 深度分析引擎（deepthinkcomp_stock）由 Node 服务内部托管（仅内部端口，不对外）
+rem 可用 DTPYTHON 指定解释器、DTROOT 指定引擎目录、DT_PORT 指定内部端口
 set "DTROOT=%~dp0..\deepthinkcomp_stock"
-set "DTPORT=8899"
 if "%DTPYTHON%"=="" set "DTPYTHON=python"
 
 rem ==================== 参数解析 ====================
@@ -89,20 +89,7 @@ echo.
 rem ==================== 3. 启动服务 ====================
 echo  [3/4] 启动服务 ...
 
-rem 3a. 深度分析引擎（Python FastAPI，供「深度分析」页使用）
-if exist "%DTROOT%\server.py" (
-  netstat -ano -p tcp | findstr /C:":%DTPORT% " | findstr /C:"LISTENING" >nul
-  if errorlevel 1 (
-    echo     - 启动深度分析引擎（端口 %DTPORT%）...
-    start "深度分析引擎" cmd /k "cd /d ""%DTROOT%"" && ""%DTPYTHON%"" server.py --port %DTPORT%"
-  ) else (
-    echo     - 深度分析引擎端口 %DTPORT% 已被占用，跳过启动
-  )
-) else (
-  echo     - [提示] 未找到 %DTROOT%，跳过深度分析引擎（可在 start.bat 顶部修改 DTROOT）
-)
-
-rem 3b. 主服务
+rem 3. 主服务（Node 会自动托管 Python 引擎，无需单独启动）
 if "%MODE%"=="dev" (
   start "糖葫芦服务" cmd /k "cd /d ""%ROOT%"" && npm run dev"
 ) else (
