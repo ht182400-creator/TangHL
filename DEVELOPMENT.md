@@ -985,6 +985,13 @@ CROSS_DOWN: CROSS(DEA,DIF);
 - **左轨宽度可调**：`--rail-w` CSS 变量由拖拽手柄驱动，localStorage 持久化；
   ≥92px 自动切换为图标+文字横排（窄轨时文字竖排是用户截图里的痛点）。
 - **生命周期**：Node 退出时 `stopEngine()` 回收 Python 子进程；`start.bat` 不再单独启动 Python。
+- **浏览器实测（playwright-cli，1440×900）**：首页左轨「深度分析」置顶且高亮；点击后 iframe 内
+  deepthink 完整渲染（持仓录入、7 个 Tab、风险提示、页脚）；切到「个股详情」后行情概况/五档/
+  分时/资金/财务等区块均加载；引擎状态显示「在线 · 内部端口 8899 · 由糖葫芦托管」。
+- **踩坑（左轨拖拽一开始无效）**：`.shl__rail` 设 `overflow-y:auto` 时浏览器把 `overflow-x`
+  也算成 `auto`，把手柄（`right:-3px`）裁掉，`elementFromPoint` 返回 rail 而非手柄。
+  修复：rail 改 `overflow:visible`，滚动移到 `.shl__navlist`（`flex:1; min-height:0; overflow-y:auto`）。
+  修复后拖拽 56→160px、localStorage 持久化、刷新后保持、`is-wide` 横排模式自动开启。
 - **验证**：`npm test` 22/22（新增 4 个路径重写用例），typecheck/build 通过；
   端到端 9 条 URL 全部 200（首页/静态/API/报告/引擎状态），`rewrittenStatic=true`、`rewrittenApi=true`。
 
