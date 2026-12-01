@@ -1,0 +1,100 @@
+/**
+ * 资金监控页 —— 全市场主力净流入排行 + 个股资金流明细。
+ */
+
+import { api } from '../core/api';
+import { el } from '../core/store';
+import { fmtAmount, fmtPct, pctClass } from './table';
+
+export async function render(host: HTMLElement): Promise<() => void> {
+  const body = el('div');
+  let timer: number | null = null;
+
+  async function load(): Promise<void> {
+    body.replaceChildren(el('div', { class: 'empty' }, ['加载中…']));
+    try {
+      // 用行业板块的主力净流入排行近似全市场资金流向（板块接口自带主力净流入）
+      const boards = await api.getBoards('industry');
+      // 上游降级时拿不到板块主力净流入：这时不能把 null 当 0 排序，
+      // 也不能继续叫「主力净流入排行」——改为按成交额排序并如实标注。
+      const hasFlow = boards.some((b) => b.mainNetInflow !== null && b.mainNetInflow !== undefined);
+      const sorted = hasFlow
+        ? [...boards].sort((a, b) => (b.mainNetInflow ?? 0) - (a.mainNetInflow ?? 0))
+        : [...boards].sort((a, b) => b.amount - a.amount);
+      const top = sorted.slice(0, 20);
+      const bottom = [...sorted].reverse().slice(0, 10);
+
+      const boardTable = (rows: typeof boards, title: string) =>
+        el('div', { class: 'card' }, [
+          el('div', { class: 'card__title' }, [title]),
+          el('div', { class: 'tbl-wrap' }, [
+            el('table', { class: 'tbl' }, [
+              el('thead', {}, [
+                el('tr', {}, [
+                  el('th', {}, ['板块']),
+                  el('th', {}, ['涨跌幅']),
+                  el('th', {}, ['主力净流入']),
+                  el('th', {}, ['成交额']),
+                  el('th', {}, ['涨/跌家数']),
+                  el('th', {}, ['领涨股']),
+                ]),
+              ]),
+              el(
+                'tbody',
+                {},
+                rows.map((b) =>
+                  el('tr', {}, [
+                    el('td', {}, [b.name]),
+                    el('td', { class: `num ${pctClass(b.pct)}` }, [fmtPct(b.pct)]),
+                    el('td', { class: `num ${(b.mainNetInflow ?? 0) >= 0 ? 'up' : 'down'}` }, [
+                      b.mainNetInflow === null || b.mainNetInflow === undefined
+                        ? '—'
+                        : fmtAmount(b.mainNetInflow),
+                    ]),
+                    el('td', { class: 'num' }, [fmtAmount(b.amount)]),
+                    el('td', { class: 'num' }, [`${b.upCount}/${b.downCount}`]),
+                    el('td', {}, [`${b.leaderName} ${fmtPct(b.leaderPct)}`]),
+                  ]),
+                ),
+              ),
+            ]),
+          ]),
+        ]);
+
+      const children: HTMLElement[] = [];
+      if (!hasFlow) {
+        children.push(
+          el('div', { class: 'page__sub', style: { marginBottom: '10px' } }, [
+            '当前上游未提供板块主力净流入，榜单已改为按成交额排序，「主力净流入」列显示「—」。',
+          ]),
+        );
+      }
+      children.push(
+        el('div', { class: 'grid grid--2' }, [
+          boardTable(top, hasFlow ? '主力净流入前列板块' : '成交额前列板块'),
+          boardTable(bottom, hasFlow ? '主力净流出前列板块' : '成交额靠后板块'),
+        ]),
+      );
+      body.replaceChildren(...children);
+    } catch (e) {
+      body.replaceChildren(el('div', { class: 'empty' }, [`加载失败：${(e as Error).message}`]));
+    }
+  }
+
+  host.append(
+    el('div', { class: 'page__head' }, [
+      el('h2', { class: 'page__title' }, ['资金监控']),
+      el('span', { class: 'page__sub' }, ['按板块统计的主力资金净流入 / 净流出排行']),
+      el('div', { class: 'page__tools' }, [
+        el('button', { class: 'btn btn--sm', onclick: () => void load() }, ['刷新']),
+      ]),
+    ]),
+    body,
+  );
+
+  await load();
+  timer = window.setInterval(() => void load(), 60_000);
+  return () => {
+    if (timer) window.clearInterval(timer);
+  };
+}

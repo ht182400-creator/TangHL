@@ -1,0 +1,175 @@
+/* ==================================================================
+   糖葫芦 Web 版 · 设计令牌
+   取自原版 tanghuluai.com 引擎调色板（深色为主，另补一套亮色）
+   A 股习惯：红涨绿跌
+   ================================================================== */
+
+:root {
+  /*
+   * color-scheme：让**原生控件**（下拉弹层、滚动条、日期选择器）跟随主题。
+   * 不设它的话，Windows 上原生下拉列表框固定是白底，而选项文字继承我们
+   * 深色主题的浅色 —— 展开就是「白底浅字」，完全看不清。
+   */
+  color-scheme: dark;
+
+  /* 背景层 */
+  --bg-0: #010512;
+  --bg-1: #06133d;
+  --stage-bg: #080d1a;
+  --surface-1: rgba(255, 255, 255, 0.03);
+  --surface-2: rgba(255, 255, 255, 0.055);
+  --surface-solid: #0e1218;
+  --surface-low: #151a22;
+  --surface-high: #1b2027;
+  --surface-highest: #202730;
+  --surface-lowest: #0b0e14;
+  --surface-dim: #05070b;
+
+  /* 描边 */
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(95, 146, 255, 0.35);
+  --outline: #2d343d;
+
+  /* 文字 */
+  --text-1: #e9eef8;
+  --text-2: #9fb0cc;
+  /*
+   * 三级文字（次要说明 / 表头 / 统计标签）。
+   * 原为 #6b7c99 —— 在卡片底 #0e1218 上只有 **4.44:1**，差 0.06 达不到
+   * WCAG 2.2 AA 的 4.5:1（1.4.3 对比度最低）。改为 #7a8cb0：5.55:1，
+   * 蓝色调不变，只提亮一档，视觉层级基本不变。
+   */
+  --text-3: #7a8cb0;
+  --ink: #eef1f5;
+  --ink-2: #b6bfc9;
+
+  /* 主色 */
+  --accent: #5f92ff;
+  /*
+   * 主色**作为文字**时用的值。
+   *
+   * `--accent` 是填充色（按钮底、选中条、边框），在浅色底上做文字不够 contrast
+   * （#5f92ff 在白底上只有 2.98:1），所以文字场景另给一个更深的一档。
+   * 深色主题下两者同值（#5f92ff 在深色底上 6.83:1，本来就够）。
+   */
+  --accent-ink: #5f92ff;
+  --accent-soft: rgba(95, 146, 255, 0.16);
+  --accent-soft-2: rgba(95, 146, 255, 0.08);
+  --on-accent: #04102b;
+
+  /* 涨跌 */
+  --rise: #f23645;
+  /* 悬停态的红底：白字压在上面要 ≥ 4.5:1（#f23645 只有 3.90:1） */
+  --rise-hover: #d92a3a;
+  --rise-soft: rgba(242, 54, 69, 0.14);
+  --fall: #089981;
+  --fall-soft: rgba(8, 153, 129, 0.14);
+  --flat: #9ca3af;
+
+  /* 强调色 */
+  --mark: #e3a63c;
+  --l1: #fbbf24;
+  --l2: #60a5fa;
+  --l3: #a78bfa;
+  --vp: #3da5ff;
+
+  /* 网格与坐标轴 */
+  --grid: rgba(255, 255, 255, 0.055);
+  --axis: rgba(255, 255, 255, 0.1);
+
+  /* 间距 */
+  --sp-4: 4px;
+  --sp-8: 8px;
+  --sp-12: 12px;
+  --sp-16: 16px;
+  --sp-20: 20px;
+  --sp-24: 24px;
+  --sp-32: 32px;
+  --sp-40: 40px;
+
+  /* 圆角 */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 20px;
+  --r-pill: 999px;
+
+  /* 阴影 */
+  --shadow-1: 0 2px 8px rgba(0, 0, 0, 0.2);
+  --shadow-2: 0 18px 54px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(45, 52, 61, 0.55);
+  --shadow-accent: inset 0 0 16px rgba(95, 146, 255, 0.45);
+
+  /* 尺寸 */
+  --top-h: 40px;
+  --rail-w: 56px;
+  --tile-h: 52px;
+  --tab-w: 176px;
+  --tab-min-w: 64px;
+
+  /* 动效 */
+  --dur: 0.18s;
+  --ease: cubic-bezier(0.2, 0.8, 0.3, 1);
+
+  --font-sans: system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC',
+    sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+html[data-theme='light'] {
+  /* 亮色主题下原生控件回到浅色方案 */
+  color-scheme: light;
+
+  --bg-0: #f2f4f8;
+  --bg-1: #ffffff;
+  --stage-bg: #eef1f6;
+  --surface-1: rgba(15, 23, 42, 0.03);
+  --surface-2: rgba(15, 23, 42, 0.06);
+  --surface-solid: #ffffff;
+  --surface-low: #f6f8fb;
+  --surface-high: #eceff5;
+  --surface-highest: #e4e8f0;
+  --surface-lowest: #fbfcfe;
+  /*
+   * 顶栏 / 左轨底色。
+   * 原为 #dfe4ec：左轨图标与标签（--text-3 / --accent-ink）压在上面只有
+   * 4.10 / 4.29:1，达不到 AA 的 4.5:1 —— 浅色主题下左轨几乎读不出来。
+   * 改 #eef1f6 后为 4.63 / 4.84:1。
+   */
+  --surface-dim: #eef1f6;
+
+  --border: rgba(15, 23, 42, 0.1);
+  --border-strong: rgba(95, 146, 255, 0.5);
+  --outline: #c8d0dc;
+
+  --text-1: #10182a;
+  --text-2: #4a5872;
+  /* 浅色底上的三级文字必须比深色底**更暗**才够 4.5:1：#7b8798 在白底上只有 3.65:1 */
+  --text-3: #646d7a;
+  --ink: #16203a;
+  --ink-2: #46536b;
+
+  --accent-soft: rgba(95, 146, 255, 0.14);
+  --accent-soft-2: rgba(95, 146, 255, 0.07);
+  /*
+   * 主色作为文字：#5f92ff 在白底上只有 2.98:1（WCAG AA 要 4.5:1），
+   * 选中项（左侧轨当前页、chip、表头排序标记、悬停标题）都会因此看不清，
+   * 改为 #2a63d4 —— 白底 5.48:1、页面底 #f2f4f8 4.97:1、卡片底 5.15:1。
+   */
+  --accent-ink: #2a63d4;
+
+  /* 涨：白底 5.53:1（原 #d92c3c 只有 4.80:1，落在 --surface-2 上会掉到 4.22） */
+  --rise: #c9243a;
+  /* 跌绿：白底 5.60:1 */
+  --fall: #06765b;
+  /* 强调色（文字）：白底 5.92:1（原 #e3a63c 只有 2.15:1） */
+  --mark: #8a5a0b;
+  /*
+   * 「平」色：#9ca3af 在浅色底上只有 2.31:1 —— 「平 128」这种统计文字
+   * 在白底上几乎读不出来。浅色主题改用 #5b6470（页面底 5.33:1 / 卡片底 5.80:1）。
+   */
+  --flat: #5b6470;
+  --rise-soft: rgba(201, 36, 58, 0.1);
+  --fall-soft: rgba(6, 118, 91, 0.1);
+
+  --grid: rgba(15, 23, 42, 0.08);
+  --axis: rgba(15, 23, 42, 0.14);
+}

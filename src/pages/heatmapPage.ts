@@ -1,0 +1,415 @@
+/**
+ * 全市场热力图页
+ * ------------------------------------------------------------------
+ * 全屏 Treemap：分组维度（行业 / 概念 / 全部）、面积指标（成交额 / 成交量）、
+ * 分组权重模式（raw / avg / sqrt / logn / equal）；hover 显示个股摘要，
+ * 点击方块在下方展开详情。
+ */
+
+import { api } from '../core/api';
+import { el, toast } from '../core/store';
+import { openStock } from '../core/nav';
+import { fmtAmount, fmtPct, pctClass } from './table';
+import {
+  buildHeatGroups,
+  heatLegendStops,
+  heatStats,
+  pctToRgb,
+  type HeatItem,
+  type HeatLayout,
+  type HeatWeightMode,
+} from '../market/heatmap';
+import { createHeatRenderer, type HeatRenderer } from '../market/heatRender';
+import type { Quote } from '../core/types';
+
+/** 分组维度 */
+type GroupMode = 'industry' | 'concept' | 'all';
+
+/** 面积指标 */
+type MetricMode = 'amount' | 'volume';
+
+const GROUP_MODES: { id: GroupMode; name: string }[] = [
+  { id: 'industry', name: '行业' },
+  { id: 'concept', name: '概念' },
+  { id: 'all', name: '全部' },
+];
+
+const METRIC_MODES: { id: MetricMode; name: string }[] = [
+  { id: 'amount', name: '成交额' },
+  { id: 'volume', name: '成交量' },
+];
+
+const WEIGHT_MODES: { id: HeatWeightMode; name: string }[] = [
+  { id: 'raw', name: '合计' },
+  { id: 'avg', name: '均值' },
+  { id: 'sqrt', name: '平方根' },
+  { id: 'logn', name: '对数' },
+  { id: 'equal', name: '等权' },
+];
+
+/** 单页拉取上限（后端 /api/list 单页最多 500 条，这里分页取全市场） */
+const MARKET_LIMIT = 2500;
+const PAGE_SIZE = 500;
+
+export async function render(host: HTMLElement, _params: Record<string, unknown>): Promise<() => void> {
+  let groupMode: GroupMode = 'industry';
+  let metricMode: MetricMode = 'amount';
+  let weightMode: HeatWeightMode = 'avg';
+
+  let quotes: Quote[] = [];
+  let codeMap = new Map<string, Quote>();
+  let conceptMap = new Map<string, string>();
+  let boardMap = new Map<string, { pct: number; upCount: number; downCount: number }>();
+  let layout: HeatLayout = { groups: [], rects: [] };
+  let items: HeatItem[] = [];
+
+  /* ------------------------------ 顶部工具 ------------------------------ */
+
+  const segGroup = el('div', { class: 'seg' });
+  const segMetric = el('div', { class: 'seg' });
+  const segWeight = el('div', { class: 'seg' });
+
+  function fillSeg(seg: HTMLElement, list: { id: string; name: string }[], current: string, onPick: (id: string) => void): void {
+    seg.replaceChildren();
+    for (const it of list) {
+      seg.append(
+        el('button', {
+          class: 'btn btn--sm' + (it.id === current ? ' is-on' : ''),
+          style: { border: 'none', borderRadius: '0', height: '26px' },
+          onclick: () => {
+            onPick(it.id);
+            syncSegs();
+            void redraw();
+          },
+        }, [it.name]),
+      );
+    }
+  }
+
+  function syncSegs(): void {
+    fillSeg(segGroup, GROUP_MODES, groupMode, (id) => { groupMode = id as GroupMode; });
+    fillSeg(segMetric, METRIC_MODES, metricMode, (id) => { metricMode = id as MetricMode; });
+    fillSeg(segWeight, WEIGHT_MODES, weightMode, (id) => { weightMode = id as HeatWeightMode; });
+  }
+
+  /* ------------------------------ 画布区 ------------------------------ */
+
+  /**
+   * 热力图画布宿主。
+   * 渲染由 `market/heatRender.ts` 负责（两层 canvas：静态 treemap + 动画层），
+   * 这样「全市场热力图页」与「布局页热力图窗格」共用同一套渲染逻辑，
+   * 不会出现「页面上有分组和名字、窗格里只有一堆色块」的割裂。
+   */
+  const canvasHost = el('div', {
+    style: { position: 'relative', flex: '1', minHeight: '0', overflow: 'hidden' },
+  });
+
+  const tooltip = el('div', {
+    class: 'card',
+    style: {
+      position: 'absolute',
+      pointerEvents: 'none',
+      display: 'none',
+      padding: '6px 8px',
+      zIndex: '20',
+      fontSize: '12px',
+      lineHeight: '1.6',
+      whiteSpace: 'nowrap',
+    },
+  });
+
+  const canvasArea = canvasHost;
+
+  /* ------------------------------ 图例与统计 ------------------------------ */
+
+  const legendCanvas = el('canvas', {
+    style: { width: '100%', height: '8px', display: 'block' },
+  }) as HTMLCanvasElement;
+
+  const statLine = el('div', { class: 'row' });
+
+  const legendBar = el('div', {
+    style: { padding: '6px 14px', borderTop: '1px solid var(--border)', background: 'var(--surface-solid)' },
+  }, [
+    el('div', { class: 'heat-legend', style: { background: 'none', padding: '0' } }, [legendCanvas]),
+    el('div', { class: 'row', style: { justifyContent: 'space-between', marginTop: '4px' } }, [
+      el('div', { class: 'legend' }, [
+        el('span', {}, [el('i', { style: { background: 'rgb(8,153,129)' } }), '跌']),
+        el('span', {}, [el('i', { style: { background: 'rgb(156,163,175)' } }), '平']),
+        el('span', {}, [el('i', { style: { background: 'rgb(242,54,69)' } }), '涨']),
+      ]),
+      statLine,
+    ]),
+  ]);
+
+  /* ------------------------------ 详情区 ------------------------------ */
+
+  const detail = el('div', {
+    style: {
+      padding: '8px 14px',
+      borderTop: '1px solid var(--border)',
+      background: 'var(--surface-solid)',
+      minHeight: '56px',
+    },
+  }, [el('div', { class: 'page__sub' }, ['点击任意色块查看个股详情'])]);
+
+  /* ------------------------------ 数据加载 ------------------------------ */
+
+  async function fetchMarket(): Promise<Quote[]> {
+    const out: Quote[] = [];
+    let page = 1;
+    while (out.length < MARKET_LIMIT && page <= 10) {
+      const data = await api.getList('all', { sort: 'amount', page, size: PAGE_SIZE });
+      if (!data.items.length) break;
+      out.push(...data.items);
+      if (out.length >= data.total) break;
+      page++;
+    }
+    return out;
+  }
+
+  async function buildConceptMap(): Promise<Map<string, string>> {
+    const map = new Map<string, string>();
+    try {
+      const boards = await api.getBoards('concept');
+      const top = boards
+        .slice()
+        .sort((a, b) => b.amount - a.amount)
+        .slice(0, 24);
+      await Promise.all(
+        top.map(async (b) => {
+          try {
+            const members = await api.getBoardMembers(b.secid, 120);
+            for (const m of members) if (!map.has(m.secid)) map.set(m.secid, b.name);
+          } catch {
+            /* 单个概念板块失败不影响整体 */
+          }
+        }),
+      );
+    } catch {
+      /* 概念板块不可用时退化为按行业分组 */
+    }
+    return map;
+  }
+
+  async function load(): Promise<void> {
+    canvasArea.style.opacity = '0.5';
+    try {
+      const [list, boards] = await Promise.all([
+        fetchMarket(),
+        api.getBoards('industry').catch(() => []),
+      ]);
+      quotes = list;
+      codeMap = new Map(list.map((q) => [q.code, q]));
+      boardMap = new Map<string, { pct: number; upCount: number; downCount: number }>(
+        boards.map((b): [string, { pct: number; upCount: number; downCount: number }] => [
+          b.name,
+          { pct: b.pct, upCount: b.upCount, downCount: b.downCount },
+        ]),
+      );
+      conceptMap = await buildConceptMap();
+    } catch (e) {
+      toast(`全市场行情加载失败：${(e as Error).message}`, 'warn');
+    }
+    canvasArea.style.opacity = '1';
+    redraw();
+  }
+
+  /**
+   * 按当前维度构造分组。
+   *
+   * 面积指标的兜底链：**成交额 → 成交量 → 总市值**。
+   * 盘前（未开盘）当日成交额与成交量都是 0，若只用成交额做过滤，
+   * 全市场会被清空 —— 热力图就是一片空白，用户看到的是「页面坏了」。
+   * 而总市值在任何时候都有值，且同样是「体量」的度量，
+   * 所以用它兜底能让热力图在盘前依然按体量正确铺开。
+   */
+  function buildItems(): HeatItem[] {
+    const out: HeatItem[] = [];
+    for (const q of quotes) {
+      const primary = metricMode === 'amount' ? q.amount : q.volume;
+      const value = primary > 0 ? primary : (q.marketCap ?? 0);
+      if (!(value > 0)) continue;
+      let group = '全部';
+      if (groupMode === 'industry') group = q.industry || '其他';
+      else if (groupMode === 'concept') group = conceptMap.get(q.secid) || '其他';
+      out.push({
+        code: q.code,
+        name: q.name,
+        value,
+        pct: q.pct,
+        group,
+        groupName: group,
+      });
+    }
+    return out;
+  }
+
+  /* ------------------------------ 绘制 ------------------------------ */
+
+  function drawLegend(): void {
+    const stops = heatLegendStops();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = legendCanvas.clientWidth || 600;
+    const h = 8;
+    legendCanvas.width = Math.round(w * dpr);
+    legendCanvas.height = Math.round(h * dpr);
+    const ctx = legendCanvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const segW = w / stops.length;
+    for (let i = 0; i < stops.length; i++) {
+      const [r, g, b] = pctToRgb(stops[i]);
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(i * segW, 0, Math.ceil(segW), h);
+    }
+  }
+
+  /**
+   * 重绘。
+   *
+   * 组头涨跌幅用 `boardMap`（板块实时涨跌），拿不到时退回组内均值；
+   * 这一点原来是在页面里画组头时处理的，现在交给共享渲染器，
+   * 通过 `groupPct` 回调把外部数据喂进去 —— 渲染器不关心数据来源。
+   */
+  function redraw(): void {
+    items = buildItems();
+    const groups = buildHeatGroups(items, weightMode);
+
+    layout = { groups: [], rects: [] };
+    renderer.setData(groups, items);
+
+    // 统计条
+    const st = heatStats(items);
+    statLine.replaceChildren(
+      el('span', { class: 'page__sub num' }, [`共 ${st.total}`]),
+      el('span', { class: 'num up' }, [`涨 ${st.up}`]),
+      el('span', { class: 'num down' }, [`跌 ${st.down}`]),
+      el('span', { class: 'num flat' }, [`平 ${st.flat}`]),
+      el('span', { class: 'page__sub num' }, [`分组 ${groups.length}`]),
+    );
+
+    drawLegend();
+  }
+
+  /* ------------------------------ 交互 ------------------------------ */
+  /*
+   * 命中测试、悬浮高亮、点击描边全部交给共享渲染器，
+   * 这里只负责把结果翻译成「提示框」和「详情面板」。
+   */
+
+  function onHover(item: HeatItem | null, x: number, y: number): void {
+    if (!item) {
+      tooltip.style.display = 'none';
+      return;
+    }
+    const q = codeMap.get(item.code);
+    tooltip.replaceChildren(
+      el('div', { style: { fontWeight: '600' } }, [item.name]),
+      el('div', { class: `num ${pctClass(item.pct)}` }, [fmtPct(item.pct)]),
+      el('div', { class: 'page__sub num' }, [
+        metricMode === 'amount' ? `成交额 ${fmtAmount(q?.amount ?? 0)}` : `成交量 ${fmtAmount(q?.volume ?? 0)}`,
+      ]),
+    );
+    tooltip.style.display = 'block';
+    const rect = canvasArea.getBoundingClientRect();
+    const tx = Math.min(x + 12, rect.width - 170);
+    tooltip.style.left = `${Math.max(0, tx)}px`;
+    tooltip.style.top = `${Math.max(0, y + 12)}px`;
+  }
+
+  function onSelect(item: HeatItem | null): void {
+    if (!item) return;
+    const q = codeMap.get(item.code);
+    if (!q) return;
+    const stat = (k: string, v: string, cls = ''): HTMLElement =>
+      el('div', { class: 'stat' }, [
+        el('div', { class: 'stat__k' }, [k]),
+        el('div', { class: `stat__v num ${cls}` }, [v]),
+      ]);
+    detail.replaceChildren(
+      el('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'center' } }, [
+        el('div', { class: 'row' }, [
+          el('b', {}, [q.name]),
+          el('span', { class: 'tbl__code' }, [q.code]),
+          el('span', { class: 'tag' }, [q.industry ?? '—']),
+        ]),
+        el('div', { class: 'row' }, [
+          el('span', { class: `num ${pctClass(q.pct)}` }, [fmtPct(q.pct)]),
+          el('span', { class: 'num' }, [q.price.toFixed(2)]),
+          // 打开该股的 K 线详情（官网行为：热力图点方块 → 看个股）
+          el('button', {
+            class: 'btn btn--sm',
+            onclick: () => openStock(q.secid),
+          }, ['打开详情']),
+        ]),
+      ]),
+      el('div', { class: 'grid grid--4', style: { marginTop: '6px' } }, [
+        stat('成交额', fmtAmount(q.amount)),
+        stat('成交量', fmtAmount(q.volume)),
+        stat('换手率', q.turnover === null || q.turnover === undefined ? '—' : `${q.turnover.toFixed(2)}%`),
+        stat('量比', q.volumeRatio === null || q.volumeRatio === undefined ? '—' : q.volumeRatio.toFixed(2)),
+        stat('总市值', fmtAmount(q.marketCap)),
+        stat('市盈率', q.pe ? q.pe.toFixed(2) : '—'),
+        stat('市净率', q.pb ? q.pb.toFixed(2) : '—'),
+        stat('今开 / 最高 / 最低', `${q.open.toFixed(2)} / ${q.high.toFixed(2)} / ${q.low.toFixed(2)}`),
+      ]),
+    );
+  }
+
+  /* ------------------------------ 装配 ------------------------------ */
+
+  /**
+   * 共享热力图渲染器。
+   * 组头涨跌幅取板块实时数据（boardMap），取不到时由渲染器退回组内均值。
+   */
+  const renderer: HeatRenderer = createHeatRenderer(canvasHost, {
+    groupPct: (name) => {
+      const b = boardMap.get(name);
+      return b ? b.pct : null;
+    },
+    onHover,
+    onSelect,
+  });
+  canvasHost.append(tooltip);
+
+  const root = el('div', {
+    style: { position: 'absolute', inset: '0', display: 'flex', flexDirection: 'column' },
+  }, [
+    el('div', {
+      style: { padding: '8px 14px', borderBottom: '1px solid var(--border)', background: 'var(--surface-solid)' },
+    }, [
+      el('div', { class: 'row' }, [
+        el('b', {}, ['全市场热力图']),
+        el('span', { class: 'page__sub' }, ['面积=成交额，色深=涨跌幅，极值块呼吸提示']),
+        el('span', { style: { flex: '1' } }),
+        el('span', { class: 'page__sub' }, ['分组']), segGroup,
+        el('span', { class: 'page__sub' }, ['面积']), segMetric,
+        el('span', { class: 'page__sub' }, ['权重']), segWeight,
+        el('button', { class: 'btn btn--sm', onclick: () => void load() }, ['刷新']),
+      ]),
+    ]),
+    canvasArea,
+    legendBar,
+    detail,
+  ]);
+
+  host.style.position = 'relative';
+  host.style.height = '100%';
+  host.append(root);
+
+  syncSegs();
+  await load();
+
+  const onResize = () => {
+    renderer.resize();
+    redraw();
+  };
+  window.addEventListener('resize', onResize);
+
+  return () => {
+    window.removeEventListener('resize', onResize);
+    renderer.destroy();
+  };
+}

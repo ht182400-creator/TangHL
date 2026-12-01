@@ -1,0 +1,50 @@
+/**
+ * 糖葫芦 Web 版 · 页面注册表
+ * ------------------------------------------------------------------
+ * 左侧导航 16 项 + 绘图，与原版 app_shell.js 的导航顺序一致。
+ */
+
+export interface PageDef {
+  id: string;
+  name: string;
+  /** 需要的会员能力；为空表示免费可用 */
+  feature?: string;
+  /** 是否从左轨隐藏（如「绘图」） */
+  hiddenInRail?: boolean;
+  /** 整页铺满（无内边距） */
+  flush?: boolean;
+  /**
+   * 懒加载渲染器。
+   * render 可同步返回清理函数，也可异步返回（清理函数 | void）。
+   */
+  load: () => Promise<{
+    render(
+      host: HTMLElement,
+      params: Record<string, unknown>,
+    ): void | (() => void) | Promise<void | (() => void)>;
+  }>;
+}
+
+export const PAGES: PageDef[] = [
+  { id: 'home', name: '首页', load: () => import('./home') },
+  { id: 'layout', name: '布局', flush: true, load: () => import('./layoutPage') },
+  { id: 'quotes', name: '行情', load: () => import('./quotes') },
+  { id: 'screener', name: '筛选器', feature: 'screener', load: () => import('./screener') },
+  { id: 'watchlist', name: '自选', load: () => import('./watchlist') },
+  { id: 'alerts', name: '警报', load: () => import('./alerts') },
+  { id: 'heatmap', name: '热力图', flush: true, load: () => import('./heatmapPage') },
+  { id: 'rrg', name: '相对轮动', feature: 'rrg', flush: true, load: () => import('./rrgPage') },
+  { id: 'capital', name: '资金监控', feature: 'capital', load: () => import('./capital') },
+  { id: 'rhythm', name: '节奏', load: () => import('./rhythm') },
+  { id: 'dragon', name: '龙虎榜', load: () => import('./dragon') },
+  { id: 'notes', name: '笔记', load: () => import('./notes') },
+  { id: 'news', name: '资讯', load: () => import('./news') },
+  { id: 'research', name: '投研', load: () => import('./research') },
+  { id: 'style', name: '市场风格', feature: 'style', load: () => import('./style') },
+  { id: 'backtest', name: '回测', feature: 'backtest', load: () => import('./backtest') },
+  { id: 'stats', name: '统计', load: () => import('./stats') },
+  { id: 'me', name: '我的', load: () => import('./me') },
+  // 个股详情：不在左轨（从任意列表点进去），但必须是正式页面而不是占位
+  { id: 'stock', name: '个股详情', hiddenInRail: true, flush: true, load: () => import('./stock') },
+  { id: 'drawing', name: '绘图工具', hiddenInRail: true, load: () => import('./drawing') },
+];

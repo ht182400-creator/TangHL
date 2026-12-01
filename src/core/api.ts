@@ -1,0 +1,306 @@
+/**
+ * 糖葫芦 Web 版 · 前端 API 客户端（唯一数据入口）
+ * ------------------------------------------------------------------
+ * 所有页面/模块必须通过本文件访问后端，禁止直接 fetch 上游（存在跨域）。
+ * 后端路由清单见 server/routes.mjs，与本文件一一对应。
+ */
+
+import type {
+  AccountState, AlertCondition, BacktestConfig, BacktestResult, Board, CapitalFlowSummary,
+  DragonTigerRow, Fundamentals, IndustryGraph, IndustryPanorama, Klt, KlineSeries, MarketRhythm,
+  NewsItem, Note, Quote, QuoteListResult, ResearchDoc, SecId, Security, TestAccount, Tier, TierId, AgentMessage, AgentContext, AgentFilter,
+} from './types';
+
+const BASE = '/api';
+
+/**
+ * 当前会话令牌。
+ * 后端所有账户相关接口都走 `Authorization: Bearer <token>` 鉴权，
+ * 因此这里保存一份令牌副本，由 store 在登录/登出时同步过来
+ * （避免 api.ts ↔ store.ts 循环依赖）。
+ */
+let authToken: string | null = null;
+
+/** 设置（或清除）会话令牌 */
+export function setAuthToken(token: string | null | undefined): void {
+  authToken = token ? String(token) : null;
+}
+
+/** 当前会话令牌 */
+export function getAuthToken(): string | null {
+  return authToken;
+}
+
+/* ------------------------------------------------------------------ */
+/* 基础请求                                                             */
+/* ------------------------------------------------------------------ */
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status?: number, readonly path?: string) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        ...(init?.headers ?? {}),
+      },
+    });
+  } catch (e) {
+    throw new ApiError(`网络请求失败：${(e as Error).message}`, 0, path);
+  }
+  const text = await res.text();
+  let body: any = null;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    throw new ApiError(`响应解析失败（${res.status}）`, res.status, path);
+  }
+  if (!res.ok) {
+    throw new ApiError(body?.message || body?.error || `HTTP ${res.status}`, res.status, path);
+  }
+  return body as T;
+}
+
+function qs(params: Record<string, unknown> = {}): string {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v === undefined || v === null || v === '') continue;
+    sp.set(k, String(v));
+  }
+  const s = sp.toString();
+  return s ? `?${s}` : '';
+}
+
+/* ------------------------------------------------------------------ */
+/* 轻量内存缓存（行情类请求）                                            */
+/* ------------------------------------------------------------------ */
+
+const cache = new Map<string, { at: number; data: unknown }>();
+const CACHE_TTL = 8_000;
+
+function cached<T>(key: string, loader: () => Promise<T>, ttl = CACHE_TTL): Promise<T> {
+  const hit = cache.get(key);
+  const now = Date.now();
+  if (hit && now - hit.at < ttl) return Promise.resolve(hit.data as T);
+  return loader().then((data) => {
+    cache.set(key, { at: Date.now(), data });
+    return data;
+  }).catch((err) => {
+    if (hit) return hit.data as T;
+    throw err;
+  });
+}
+
+export function invalidateCache(prefix?: string): void {
+  if (!prefix) return cache.clear();
+  for (const k of Array.from(cache.keys())) if (k.includes(prefix)) cache.delete(k);
+}
+
+/* ------------------------------------------------------------------ */
+/* 行情 / 基础数据                                                       */
+/* ------------------------------------------------------------------ */
+
+/** 批量行情。secids 形如 `1.600519,0.000001` */
+export function getQuotes(secids: string[]): Promise<Quote[]> {
+  if (!secids.length) return Promise.resolve([]);
+  return cached(`quotes:${secids.join(',')}`, () =>
+    request<Quote[]>(`/quotes${qs({ secids: secids.join(',') })}`));
+}
+
+/** 单只标的行情 */
+export function getQuote(secid: SecId): Promise<Quote> {
+  return cached(`quote:${secid}`, () => request<Quote>(`/quote${qs({ secid })}`));
+}
+
+/** K 线序列 */
+export function getKline(secid: SecId, klt: Klt = 101, fqt = 1, limit = 1200): Promise<KlineSeries> {
+  return cached(`kline:${secid}:${klt}:${fqt}:${limit}`, () =>
+    request<KlineSeries>(`/kline${qs({ secid, klt, fqt, limit })}`), 15_000);
+}
+
+/**
+ * 某一交易日的**分钟线**（用于「双击历史日K → 日K详情」里的当日分时）。
+ * ------------------------------------------------------------------
+ * 默认 K 线接口只给「最近 limit 根」，历史某天的分时取不到，
+ * 所以这里带上 beg / end 让上游按区间回溯。
+ *
+ * @param day `YYYY-MM-DD` 或 `YYYYMMDD`
+ */
+export function getIntraday(secid: SecId, day: string, fqt = 1): Promise<KlineSeries> {
+  const d = day.replace(/-/g, '');
+  return cached(`intraday:${secid}:${d}:${fqt}`, () =>
+    request<KlineSeries>(`/kline${qs({ secid, klt: 5, fqt, beg: d, end: d, limit: 240 })}`), 60_000);
+}
+
+/** 行情列表。board: all|sh|sz|cyb|kcb|hs|zj|etf */
+export function getList(
+  board: string,
+  opts: { sort?: string; page?: number; size?: number; asc?: boolean } = {},
+): Promise<QuoteListResult> {
+  const { sort = 'pct', page = 1, size = 50, asc = false } = opts;
+  return cached(`list:${board}:${sort}:${page}:${size}:${asc}`, async () => {
+    // asc 必须传 '1' / '0'：
+    // 服务端按 `asc === '1'` 解析，而 qs() 会把布尔值序列化成 'true' / 'false'，
+    // 于是升序参数一直是「假」的 —— 跌幅榜、涨幅榜拿到的是同一份数据。
+    const data = await request<QuoteListResult>(`/list${qs({ board, sort, page, size, asc: asc ? '1' : '0' })}`);
+    if (!data.degraded) return data;
+    // 把列表级降级标记打到每一行上：screener / watchlist 等页面直接拿 rows 渲染，
+    // 不经过 list 响应体，只靠列表级标记会漏掉口径提示。
+    return {
+      ...data,
+      items: data.items.map((q) => ({ ...q, degraded: true, source: data.source })),
+    };
+  });
+}
+
+/** 搜索标的（代码 / 名称 / 拼音） */
+export function searchSymbols(q: string, limit = 20): Promise<Security[]> {
+  return request(`/search${qs({ q, limit })}`);
+}
+
+/** 板块列表（行业 / 概念 / 地域） */
+export function getBoards(type: 'industry' | 'concept' | 'region' = 'industry'): Promise<Board[]> {
+  return cached(`boards:${type}`, () => request(`/boards${qs({ type })}`), 30_000);
+}
+
+/** 板块成分股 */
+export function getBoardMembers(secid: SecId, limit = 100): Promise<Quote[]> {
+  return cached(`members:${secid}:${limit}`, () =>
+    request(`/board-members${qs({ secid, limit })}`), 20_000);
+}
+
+/* ------------------------------------------------------------------ */
+/* 市场广度 / 情绪 / 龙虎榜 / 资金                                       */
+/* ------------------------------------------------------------------ */
+
+export function getMarketRhythm(): Promise<MarketRhythm> {
+  return cached('rhythm', () => request('/market-rhythm'), 30_000);
+}
+
+export function getDragonTiger(date?: string): Promise<DragonTigerRow[]> {
+  return request(`/dragon-tiger${qs({ date })}`);
+}
+
+export function getCapitalFlow(secid: SecId): Promise<CapitalFlowSummary> {
+  return cached(`flow:${secid}`, () => request(`/capital-flow${qs({ secid })}`), 20_000);
+}
+
+/* ------------------------------------------------------------------ */
+/* 财报 / F10 / 资讯 / 投研                                              */
+/* ------------------------------------------------------------------ */
+
+export function getFundamentals(secid: SecId): Promise<Fundamentals> {
+  return cached(`fund:${secid}`, () => request(`/fundamentals${qs({ secid })}`), 300_000);
+}
+
+export function getNews(secid?: SecId, size = 30): Promise<NewsItem[]> {
+  return request(`/news${qs({ secid, size })}`);
+}
+
+export function researchSearch(q: string, size = 12): Promise<ResearchDoc[]> {
+  return request(`/research/search${qs({ q, size })}`);
+}
+
+export function getIndustryGraph(): Promise<IndustryGraph> {
+  return cached('industry-graph', () => request('/research/industry-graph'), 60_000);
+}
+
+export function getIndustryPanorama(industry: string): Promise<IndustryPanorama> {
+  return request(`/research/industry${qs({ industry })}`);
+}
+
+/* ------------------------------------------------------------------ */
+/* 账户 / 会员                                                           */
+/* ------------------------------------------------------------------ */
+
+export function getTiers(): Promise<Tier[]> {
+  return cached('tiers', () => request('/tiers'), 600_000);
+}
+
+export function getAccount(): Promise<AccountState> {
+  return request('/account');
+}
+
+/** 内置测试会员账号清单（本地演示用） */
+export function getTestAccounts(): Promise<TestAccount[]> {
+  return cached('test-accounts', () => request('/test-accounts'), 600_000);
+}
+
+export function requestLoginCode(phone: string): Promise<{ ok: boolean; message: string }> {
+  return request('/auth/code', { method: 'POST', body: JSON.stringify({ phone }) });
+}
+
+export function login(phone: string, code: string): Promise<AccountState> {
+  return request('/auth/login', { method: 'POST', body: JSON.stringify({ phone, code }) });
+}
+
+export function logout(): Promise<{ ok: boolean }> {
+  return request('/auth/logout', { method: 'POST' });
+}
+
+export function subscribe(tier: TierId, cycle: 'monthly' | 'quarterly' | 'yearly'): Promise<{ orderId: string; user: unknown }> {
+  return request('/subscribe', { method: 'POST', body: JSON.stringify({ tier, cycle }) });
+}
+
+/** 模拟「恢复购买」 */
+export function restorePurchase(): Promise<{ ok: boolean; user: unknown }> {
+  return request('/subscribe/restore', { method: 'POST' });
+}
+
+/* ------------------------------------------------------------------ */
+/* Agent / AI 写指标                                                     */
+/* ------------------------------------------------------------------ */
+
+export function agentChat(messages: AgentMessage[], context?: AgentContext): Promise<{ reply: string; tools: string[]; filters?: AgentFilter[] }> {
+  return request('/agent/chat', { method: 'POST', body: JSON.stringify({ messages, context }) });
+}
+
+/** 自然语言 → TScript 指标 / 策略代码 */
+export function generateTscript(prompt: string, kind: 'indicator' | 'strategy' = 'indicator'): Promise<{ code: string; explanation: string }> {
+  return request('/agent/tscript', { method: 'POST', body: JSON.stringify({ prompt, kind }) });
+}
+
+/* ------------------------------------------------------------------ */
+/* 回测                                                                  */
+/* ------------------------------------------------------------------ */
+
+export function runBacktest(config: BacktestConfig): Promise<BacktestResult> {
+  return request('/backtest', { method: 'POST', body: JSON.stringify(config) });
+}
+
+/* ------------------------------------------------------------------ */
+/* 用户本地数据（自选 / 布局 / 笔记 / 提醒），走后端做「账号同步」                        */
+/* ------------------------------------------------------------------ */
+
+export function getUserData<T>(key: string): Promise<T | null> {
+  return request(`/user-data/${encodeURIComponent(key)}`);
+}
+
+export function putUserData<T>(key: string, value: T): Promise<{ ok: boolean }> {
+  return request(`/user-data/${encodeURIComponent(key)}`, { method: 'PUT', body: JSON.stringify(value) });
+}
+
+/* ------------------------------------------------------------------ */
+/* 便捷导出                                                              */
+/* ------------------------------------------------------------------ */
+
+export const api = {
+  getQuotes, getQuote, getKline, getIntraday, getList, searchSymbols, getBoards, getBoardMembers,
+  getMarketRhythm, getDragonTiger, getCapitalFlow, getFundamentals, getNews,
+  researchSearch, getIndustryGraph, getIndustryPanorama,
+  getTiers, getAccount, getTestAccounts, requestLoginCode, login, logout, subscribe, restorePurchase,
+  agentChat, generateTscript, runBacktest, getUserData, putUserData,
+  invalidateCache,
+};
+
+export type Api = typeof api;
+export type { AlertCondition, Note, BacktestConfig, BacktestResult };

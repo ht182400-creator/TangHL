@@ -1,0 +1,24 @@
+{
+  "name": "tanghulu-web",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "糖葫芦 Tanghulu · A 股行情分析软件 Web 版（1:1 功能复刻）",
+  "scripts": {
+    "dev": "concurrently -k -n WEB,API -c cyan,magenta \"vite\" \"node server/index.mjs\"",
+    "dev:web": "vite",
+    "dev:api": "node server/index.mjs",
+    "build": "tsc --noEmit && vite build",
+    "preview": "node server/index.mjs --serve-dist",
+    "start": "node server/index.mjs --serve-dist",
+    "typecheck": "tsc --noEmit",
+    "selftest": "node tools/selftest.mjs",
+    "test": "node --test tools/*.test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vite": "^5.4.10",
+    "concurrently": "^9.1.0",
+    "@types/node": "^22.9.0"
+  }
+}
