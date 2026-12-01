@@ -159,9 +159,29 @@ export function stopEngine() {
   ready = false;
 }
 
-/** 引擎状态 */
+/**
+ * 引擎状态。
+ * 不返回本机绝对路径（README / 接口响应都属于对外可见信息），
+ * 只给相对目录名用于排障识别。
+ */
 export function engineStatus() {
-  return { prefix: DT_PREFIX, port: DT_PORT, root: DT_ROOT, ready, managed: !!child };
+  return {
+    prefix: DT_PREFIX,
+    port: DT_PORT,
+    rootName: path.basename(DT_ROOT),
+    ready,
+    managed: !!child,
+  };
+}
+
+/* 访问计数：仅用于排障「请求风暴」，不记录业务数据 */
+const accessStats = new Map();
+
+/** 读取并清零代理访问计数（排障用） */
+export function drainStats() {
+  const out = Object.fromEntries([...accessStats.entries()].sort((a, b) => b[1] - a[1]));
+  accessStats.clear();
+  return out;
 }
 
 /**
@@ -175,6 +195,7 @@ export async function handleProxy(req, res, pathname, url) {
   if (pathname !== DT_PREFIX && !pathname.startsWith(`${DT_PREFIX}/`)) return false;
 
   const sub = pathname.slice(DT_PREFIX.length) || '/';
+  accessStats.set(sub, (accessStats.get(sub) || 0) + 1);
   const target = `${DT_ORIGIN}${sub}${url.search}`;
   const isSse = sub === SSE_PATH;
 

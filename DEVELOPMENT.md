@@ -995,6 +995,21 @@ CROSS_DOWN: CROSS(DEA,DIF);
 - **验证**：`npm test` 22/22（新增 4 个路径重写用例），typecheck/build 通过；
   端到端 9 条 URL 全部 200（首页/静态/API/报告/引擎状态），`rewrittenStatic=true`、`rewrittenApi=true`。
 
+## 进入模块即请求风暴（2026-12-01）
+
+截图里进入「深度分析」模块后 20 秒内 3006 次请求，其中 `/api/dt/engine` 反复出现。
+
+根因：`deepthink.ts` 原来每 1.5s 轮询引擎状态，文案在「在线/不可用/未就绪」间抖动时
+每次都调用 `frame.contentWindow.location.reload()`；iframe 每重载一次就重新发起约 11 个请求，
+形成正反馈风暴。
+
+修复：状态只在进入页面时查询一次，移除自动轮询与自动 reload；刷新只由用户点「↻ 刷新」触发。
+另外 `engineStatus()` 不再返回本机绝对路径（改为 `rootName` 相对目录名），避免对外泄露。
+
+验证：新增 `/api/dt/stats` 访问计数端点（排障用，读后清零）；浏览器实测进入模块 6 秒后
+代理请求总数 **11 次、每项恰好 1 次**（此前 3006 次）。截图中的 `root: E:\AI_Studio\...`
+正是旧版状态接口返回的字段，已移除。
+
 ## SSE 代理 bug：200 次请求 + 进度条卡住（2026-12-01）
 
 现象：截图里「保存并分析」后进度条停在低位、DevTools 显示约 200 次 `api/analyze/events` 请求。

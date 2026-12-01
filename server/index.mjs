@@ -802,6 +802,9 @@ const server = http.createServer(async (req, res) => {
  */
 get('/api/dt/engine', async (_req, res) => json(res, dtProxy.engineStatus()));
 
+/** 代理访问计数（排障用，读后清零） */
+get('/api/dt/stats', async (_req, res) => json(res, dtProxy.drainStats()));
+
 server.listen(PORT, () => {
   console.log(`[tanghulu-web] API 已启动 → http://127.0.0.1:${PORT}`);
   if (SERVE_DIST) console.log(`[tanghulu-web] 静态托管 dist/ → http://127.0.0.1:${PORT}`);

@@ -4,21 +4,17 @@
  * 通过同源 /dt/* 反向代理把 Python FastAPI 的全部页面嵌进 iframe：
  * 持仓管理 / 本周推荐 / 个股详情 / 历史回测 / HTML 报告 / MD 报告 / 日志。
  * 用户只访问糖葫芦的端口；Python 只在内部端口运行，浏览器不可见。
+ *
+ * 重要：不要在此页做定时 reload。早期版本每 1.5s 轮询引擎状态，
+ * 状态文案在「在线/不可用」间抖动时每次都会重载 iframe，
+ * 而 iframe 每次重载会发起几十个 API 请求 —— 形成请求风暴
+ * （实测 20 秒内 3006 次请求）。状态只在进入时查询一次，刷新只由用户手动触发。
  */
 
 import { api } from '../core/api';
 import { el } from '../core/store';
 
-/** 引擎探活轮询间隔（毫秒） */
-const POLL_MS = 1500;
-/** iframe 重载间隔下限（毫秒），防止误触 */
-const RELOAD_GUARD_MS = 600;
-
 export async function render(host: HTMLElement): Promise<() => void> {
-  let timer: number | null = null;
-  let destroyed = false;
-  let lastReload = 0;
-
   const status = el('span', { class: 'page__sub num' }, ['检测引擎…']);
   const frame = el('iframe', {
     class: 'dt-frame',
@@ -26,19 +22,15 @@ export async function render(host: HTMLElement): Promise<() => void> {
     src: '/dt/',
   }) as HTMLIFrameElement;
 
-  /** 重新加载 iframe（带防抖） */
+  /** 手动重载 iframe（用户点击「刷新」时） */
   function reload(): void {
-    const now = Date.now();
-    if (now - lastReload < RELOAD_GUARD_MS) return;
-    lastReload = now;
     try {
       frame.contentWindow?.location.reload();
     } catch {
-      /* 跨域/未就绪时忽略 */
+      /* 未就绪时忽略 */
     }
   }
 
-  /** 新标签打开完整界面（便于大屏或打印） */
   function openStandalone(): void {
     window.open('/dt/', '_blank', 'noopener');
   }
@@ -58,33 +50,15 @@ export async function render(host: HTMLElement): Promise<() => void> {
   host.classList.add('page--flush');
   host.append(bar, frame);
 
-  /** 轮询引擎状态；只在状态发生变化时更新文案 */
-  let lastText = '';
-  async function poll(): Promise<void> {
-    if (destroyed) return;
-    try {
-      const s = await api.getDtEngine();
-      const text = s.ready
-        ? `引擎在线 · 内部端口 ${s.port}${s.managed ? ' · 由糖葫芦托管' : ''}`
-        : '引擎未就绪（请确认已安装 Python 并配置 DTROOT）';
-      if (text !== lastText) {
-        lastText = text;
-        status.textContent = text;
-        if (s.ready) reload();
-      }
-    } catch {
-      if (lastText !== '引擎不可用') {
-        lastText = '引擎不可用';
-        status.textContent = lastText;
-      }
-    } finally {
-      if (!destroyed) timer = window.setTimeout(() => void poll(), POLL_MS);
-    }
+  // 只查询一次引擎状态用于展示；绝不因为状态变化自动重载 iframe
+  try {
+    const s = await api.getDtEngine();
+    status.textContent = s.ready
+      ? `引擎在线 · 内部端口 ${s.port}${s.managed ? ' · 由糖葫芦托管' : ''}`
+      : '引擎未就绪（请确认已安装 Python 并配置 DTROOT）';
+  } catch {
+    status.textContent = '引擎状态不可用';
   }
-  void poll();
 
-  return () => {
-    destroyed = true;
-    if (timer !== null) window.clearTimeout(timer);
-  };
+  return () => undefined;
 }
