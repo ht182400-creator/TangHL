@@ -67,9 +67,10 @@ for (const m of MODULES) {
     continue;
   }
 
-  const r = fn();
+  const r = await fn();
   const details = r.details ?? [];
-  const bad = details.filter((d) => /FAIL|✗|失败/i.test(d));
+  // 只认行首的 FAIL 标记：检查名里含「失败」字样的 PASS 行不该被误判（如「失败回落旧缓存」）
+  const bad = details.filter((d) => /^FAIL|^✗/.test(d.trim()));
   console.log(`[${m.name}] ok=${r.ok} checks=${details.length} failed=${bad.length}`);
   if (bad.length) {
     for (const b of bad.slice(0, 12)) console.log(`  ${b}`);

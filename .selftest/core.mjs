@@ -13746,6 +13746,9 @@ init_alerts();
 init_quota();
 init_screenerRule();
 init_tscript();
+init_tierGate();
+init_api();
+init_polling();
 
 // server/screenerRule.mjs
 var SCREENER_FIELD_MIN2 = {
@@ -13968,7 +13971,7 @@ var TIERS = [
 var freeTier = TIERS[0];
 
 // src/core/selftest.ts
-function runCoreSelfTest() {
+async function runCoreSelfTest() {
   const details = [];
   let failed = 0;
   const check = (name, ok, extra = "") => {
@@ -14340,6 +14343,178 @@ function runCoreSelfTest() {
       })(),
       "Agent \u751F\u6210\u7684 20 \u6761\u8BED\u53E5\u5168\u90E8\u65E0\u9519"
     );
+  }
+  {
+    const stockDef2 = PAGES.find((p) => p.id === "stock");
+    const drawingDef = PAGES.find((p) => p.id === "drawing");
+    check("\u4E2A\u80A1\u8BE6\u60C5\u95E8\u63A7 feature=stockDetail", stockDef2?.feature === "stockDetail", String(stockDef2?.feature));
+    check("\u7ED8\u56FE\u5DE5\u5177\u95E8\u63A7 feature=drawing", drawingDef?.feature === "drawing", String(drawingDef?.feature));
+    check(
+      "\u7ED8\u56FE\u5DE5\u5177\u5728\u5DE6\u8F68\u7F6E\u5E95\u663E\u793A\u4E14\u4E0D\u9690\u85CF\uFF08\u7EDF\u4E00\u95E8\u63A7\u5165\u53E3\uFF09",
+      drawingDef?.dockBottom === true && drawingDef.hiddenInRail !== true,
+      `dockBottom=${String(drawingDef?.dockBottom)} hiddenInRail=${String(drawingDef?.hiddenInRail)}`
+    );
+    check(
+      "stockDetail \u6700\u4F4E\u53EF\u7528\u6863\u4F4D\u662F Pro\uFF08\u514D\u8D39/Lite \u4E0D\u542B\uFF09",
+      tierNameForFeature("stockDetail", TIERS) === "Pro",
+      String(tierNameForFeature("stockDetail", TIERS))
+    );
+    check(
+      "drawing \u6700\u4F4E\u53EF\u7528\u6863\u4F4D\u662F Pro",
+      tierNameForFeature("drawing", TIERS) === "Pro",
+      String(tierNameForFeature("drawing", TIERS))
+    );
+    check(
+      "\u514D\u8D39\u6863\u4E0D\u542B stockDetail / drawing",
+      !freeTier.quota.features.includes("stockDetail") && !freeTier.quota.features.includes("drawing")
+    );
+    for (const p of PAGES) {
+      if (!p.feature) continue;
+      check(
+        `\u9875\u9762 ${p.id} \u7684 feature \u80FD\u63A8\u5BFC\u51FA\u6863\u4F4D`,
+        tierNameForFeature(p.feature, TIERS) !== null,
+        String(p.feature)
+      );
+    }
+    const ids = PAGES.map((p) => p.id);
+    check("\u9875\u9762 id \u65E0\u91CD\u590D", new Set(ids).size === ids.length, ids.join(","));
+  }
+  {
+    const origFetch = globalThis.fetch;
+    const origNow = Date.now;
+    let failNext = false;
+    const calls = [];
+    globalThis.fetch = async (url) => {
+      calls.push(String(url));
+      if (failNext) throw new TypeError("simulated network down");
+      return new Response(JSON.stringify([{ secid: "1.600519", name: "\u8D35\u5DDE\u8305\u53F0" }]), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    };
+    let clockOffset = 0;
+    Date.now = () => origNow.call(Date) + clockOffset;
+    try {
+      invalidateCache();
+      const first = await getQuotes(["1.600519"]);
+      check("API \u7F13\u5B58\uFF1A\u9996\u6B21\u8BF7\u6C42\u771F\u5B9E\u53D1\u8D77", calls.length === 1, String(calls.length));
+      check("API \u7F13\u5B58\uFF1A\u8FD4\u56DE\u6570\u636E\u53EF\u7528", Array.isArray(first) && first[0]?.secid === "1.600519");
+      await getQuotes(["1.600519"]);
+      check("API \u7F13\u5B58\uFF1ATTL \u5185\u547D\u4E2D\u4E0D\u53D1\u7B2C\u4E8C\u6B21\u8BF7\u6C42", calls.length === 1, String(calls.length));
+      clockOffset = 1e4;
+      failNext = true;
+      const degraded = await getQuotes(["1.600519"]);
+      check(
+        "API \u7F13\u5B58\uFF1A\u8FC7\u671F\u540E\u4E0A\u6E38\u5931\u8D25\u56DE\u843D\u65E7\u7F13\u5B58\uFF08\u4E0D\u629B\u9519\uFF09",
+        Array.isArray(degraded) && degraded[0]?.secid === "1.600519",
+        JSON.stringify(degraded)?.slice(0, 60)
+      );
+      invalidateCache("quotes");
+      let threw = null;
+      try {
+        await getQuotes(["1.600519"]);
+      } catch (e) {
+        threw = e;
+      }
+      check(
+        "API \u7F13\u5B58\uFF1A\u65E0\u65E7\u7F13\u5B58\u65F6\u4E0A\u6E38\u5931\u8D25\u5982\u5B9E\u629B ApiError",
+        threw instanceof ApiError,
+        threw instanceof Error ? threw.message : String(threw)
+      );
+    } finally {
+      globalThis.fetch = origFetch;
+      Date.now = origNow;
+    }
+  }
+  {
+    const origWindow = globalThis.window;
+    const origDoc = globalThis.document;
+    const origErr = console.error;
+    const handlers = /* @__PURE__ */ new Map();
+    let nextTimerId = 1;
+    globalThis.window = {
+      setInterval: (fn) => {
+        const id = nextTimerId++;
+        handlers.set(id, fn);
+        return id;
+      },
+      clearInterval: (id) => {
+        handlers.delete(id);
+      }
+    };
+    globalThis.document = {
+      hidden: false,
+      addEventListener: () => {
+      },
+      removeEventListener: () => {
+      }
+    };
+    console.error = () => {
+    };
+    try {
+      let calls = 0;
+      const stop2 = startPolling(() => {
+        calls += 1;
+        return void 0;
+      }, 6e4, "selftest");
+      const timerId = nextTimerId - 1;
+      const nextTick = () => new Promise((r) => setTimeout(r, 0));
+      handlers.get(timerId)?.();
+      await nextTick();
+      handlers.get(timerId)?.();
+      await nextTick();
+      check("\u8F6E\u8BE2\uFF1A\u6BCF\u8F6E\u89E6\u53D1\u90FD\u6267\u884C\u56DE\u8C03", calls === 2, String(calls));
+      let afterError = 0;
+      const stopErr = startPolling(() => {
+        afterError += 1;
+        if (afterError <= 2) throw new Error("simulated tick failure");
+        return void 0;
+      }, 6e4, "selftest-err");
+      const errTimerId = nextTimerId - 1;
+      for (let i = 0; i < 4; i++) {
+        handlers.get(errTimerId)?.();
+        await nextTick();
+      }
+      check("\u8F6E\u8BE2\uFF1A\u56DE\u8C03\u629B\u9519\u4E0D\u4E2D\u65AD\u540E\u7EED\u8F6E\u8BE2", afterError === 4, String(afterError));
+      stopErr();
+      let failCalls = 0;
+      const stopFail = startPolling(() => {
+        failCalls += 1;
+        throw new Error("always failing");
+      }, 6e4, "selftest-fail");
+      const failTimerId = nextTimerId - 1;
+      for (let i = 0; i < 6; i++) {
+        handlers.get(failTimerId)?.();
+        await nextTick();
+      }
+      check("\u8F6E\u8BE2\uFF1A\u8FDE\u7EED 5 \u8F6E\u5931\u8D25\u81EA\u52A8\u7194\u65AD\u505C\u8868", failCalls === 5, String(failCalls));
+      stopFail();
+      let slowCalls = 0;
+      const slowGate = { release: null };
+      const stopSlow = startPolling(() => {
+        slowCalls += 1;
+        return new Promise((resolve) => {
+          slowGate.release = resolve;
+        });
+      }, 6e4, "selftest-slow");
+      const slowTimerId = nextTimerId - 1;
+      handlers.get(slowTimerId)?.();
+      handlers.get(slowTimerId)?.();
+      check("\u8F6E\u8BE2\uFF1A\u4E0A\u4E00\u8F6E\u672A\u5B8C\u6210\u65F6\u8DF3\u8FC7\u672C\u8F6E\uFF08\u9632\u91CD\u5165\uFF09", slowCalls === 1, String(slowCalls));
+      slowGate.release?.();
+      await new Promise((r) => setTimeout(r, 0));
+      handlers.get(slowTimerId)?.();
+      check("\u8F6E\u8BE2\uFF1A\u4E0A\u4E00\u8F6E\u5B8C\u6210\u540E\u6062\u590D\u6267\u884C", slowCalls === 2, String(slowCalls));
+      stopSlow();
+      stop2();
+      const callsAtStop = calls;
+      handlers.get(timerId)?.();
+      check("\u8F6E\u8BE2\uFF1Astop \u540E\u4E0D\u518D\u6267\u884C", calls === callsAtStop, `${callsAtStop} \u2192 ${calls}`);
+    } finally {
+      console.error = origErr;
+      globalThis.window = origWindow;
+      globalThis.document = origDoc;
+    }
   }
   return { ok: failed === 0, details, failed };
 }

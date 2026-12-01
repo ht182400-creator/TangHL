@@ -42,6 +42,9 @@ import {
 import { quotaRows } from './quota';
 import { matchQuote, SCREENER_FIELD_MIN } from './screenerRule';
 import { evalTscript } from './tscript';
+import { tierNameForFeature } from './tierGate';
+import { ApiError, getQuotes, invalidateCache } from './api';
+import { startPolling } from './polling';
 import {
   SCREENER_FIELD_MIN as SERVER_SCREENER_FIELD_MIN,
   screenerHit as serverScreenerHit,
@@ -57,7 +60,7 @@ export interface SelfTestResult {
   failed: number;
 }
 
-export function runCoreSelfTest(): SelfTestResult {
+export async function runCoreSelfTest(): Promise<SelfTestResult> {
   const details: string[] = [];
   let failed = 0;
 
@@ -526,6 +529,218 @@ export function runCoreSelfTest(): SelfTestResult {
       })(),
       'Agent 生成的 20 条语句全部无错',
     );
+  }
+
+  /* ---------------- 10. 页面注册 × 会员门控一致性 ---------------- */
+  /*
+   * 2026-12-01 把个股详情/绘图工具改成 Pro 及以上开放后，门控关系多了三层：
+   *   页面 registry（feature 字段）↔ 服务端档位表（quota.features）↔ 中文标签。
+   * 任何一环漏配，界面的表现都是「需要 更高档位 会员」这类失真文案，
+   * 或者某个 feature 推导不出档位 → 锁页文案退化成「暂未开放」。
+   */
+  {
+    const stockDef = PAGES.find((p) => p.id === 'stock');
+    const drawingDef = PAGES.find((p) => p.id === 'drawing');
+    check('个股详情门控 feature=stockDetail', stockDef?.feature === 'stockDetail', String(stockDef?.feature));
+    check('绘图工具门控 feature=drawing', drawingDef?.feature === 'drawing', String(drawingDef?.feature));
+    check(
+      '绘图工具在左轨置底显示且不隐藏（统一门控入口）',
+      drawingDef?.dockBottom === true && drawingDef.hiddenInRail !== true,
+      `dockBottom=${String(drawingDef?.dockBottom)} hiddenInRail=${String(drawingDef?.hiddenInRail)}`,
+    );
+    check(
+      'stockDetail 最低可用档位是 Pro（免费/Lite 不含）',
+      tierNameForFeature('stockDetail', SERVER_TIERS) === 'Pro',
+      String(tierNameForFeature('stockDetail', SERVER_TIERS)),
+    );
+    check(
+      'drawing 最低可用档位是 Pro',
+      tierNameForFeature('drawing', SERVER_TIERS) === 'Pro',
+      String(tierNameForFeature('drawing', SERVER_TIERS)),
+    );
+    check(
+      '免费档不含 stockDetail / drawing',
+      !SERVER_FREE.quota.features.includes('stockDetail') &&
+        !SERVER_FREE.quota.features.includes('drawing'),
+    );
+    // 所有页面声明的 feature 都必须能推导出档位，否则锁页文案是「暂未开放」死文案
+    for (const p of PAGES) {
+      if (!p.feature) continue;
+      check(
+        `页面 ${p.id} 的 feature 能推导出档位`,
+        tierNameForFeature(p.feature, SERVER_TIERS) !== null,
+        String(p.feature),
+      );
+    }
+    // 页面 id 必须唯一（左轨 tile 用 data-page 查找，重 id 会导致锁标串页）
+    const ids = PAGES.map((p) => p.id);
+    check('页面 id 无重复', new Set(ids).size === ids.length, ids.join(','));
+  }
+
+  /* ---------------- 11. API 内存缓存（命中 / 失败回落） ---------------- */
+  /*
+   * cached() 是「失败回落旧缓存」的唯一实现点：上游抖一下就把页面打白，
+   * 曾经是行情页最恶心的体验。这里用可控假 fetch 验证四条契约：
+   * 命中不发请求 / TTL 过期后重新拉 / 拉取失败回落旧值 / 无旧缓存时如实抛错。
+   */
+  {
+    const origFetch = globalThis.fetch;
+    const origNow = Date.now;
+    let failNext = false;
+    const calls: string[] = [];
+    (globalThis as unknown as { fetch: unknown }).fetch = async (url: string | URL) => {
+      calls.push(String(url));
+      if (failNext) throw new TypeError('simulated network down');
+      return new Response(JSON.stringify([{ secid: '1.600519', name: '贵州茅台' }]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    };
+    // 可控时钟：cached() 内部用 Date.now 判 TTL，平移时钟即可让缓存过期
+    let clockOffset = 0;
+    (Date as unknown as { now: () => number }).now = () => origNow.call(Date) + clockOffset;
+
+    try {
+      invalidateCache();
+      const first = await getQuotes(['1.600519']);
+      check('API 缓存：首次请求真实发起', calls.length === 1, String(calls.length));
+      check('API 缓存：返回数据可用', Array.isArray(first) && first[0]?.secid === '1.600519');
+      await getQuotes(['1.600519']);
+      check('API 缓存：TTL 内命中不发第二次请求', calls.length === 1, String(calls.length));
+
+      // 时钟平移 10s（TTL 8s）→ 缓存过期；此时上游断网 → 必须回落旧值而不是抛错
+      clockOffset = 10_000;
+      failNext = true;
+      const degraded = await getQuotes(['1.600519']);
+      check(
+        'API 缓存：过期后上游失败回落旧缓存（不抛错）',
+        Array.isArray(degraded) && degraded[0]?.secid === '1.600519',
+        JSON.stringify(degraded)?.slice(0, 60),
+      );
+
+      // 清掉缓存再失败 → 无旧缓存可回落，如实抛 ApiError（宁可报错不可给假数据）
+      invalidateCache('quotes');
+      let threw: unknown = null;
+      try {
+        await getQuotes(['1.600519']);
+      } catch (e) {
+        threw = e;
+      }
+      check(
+        'API 缓存：无旧缓存时上游失败如实抛 ApiError',
+        threw instanceof ApiError,
+        threw instanceof Error ? threw.message : String(threw),
+      );
+    } finally {
+      globalThis.fetch = origFetch;
+      (Date as unknown as { now: () => number }).now = origNow;
+    }
+  }
+
+  /* ---------------- 12. 统一轮询管理器（polling.ts） ---------------- */
+  /*
+   * 7 个页面的数据刷新都收敛到 startPolling，它一旦坏掉就是全站数据不刷新。
+   * 用可控假 timer 验证：异常隔离 / 防重入 / 连续失败熔断 / 注销。
+   * （页面隐藏暂停依赖 document.hidden，这里只验核心语义。）
+   */
+  {
+    const origWindow = (globalThis as unknown as { window?: unknown }).window;
+    const origDoc = (globalThis as unknown as { document?: unknown }).document;
+    const origErr = console.error;
+    const handlers = new Map<number, () => void>();
+    let nextTimerId = 1;
+    (globalThis as unknown as { window?: unknown }).window = {
+      setInterval: (fn: () => void) => {
+        const id = nextTimerId++;
+        handlers.set(id, fn);
+        return id;
+      },
+      clearInterval: (id: number) => {
+        handlers.delete(id);
+      },
+    };
+    (globalThis as unknown as { document?: unknown }).document = {
+      hidden: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    // 熔断路径会 console.error 告警，测试里静音避免污染自检输出
+    console.error = () => {};
+
+    try {
+      let calls = 0;
+      const stop = startPolling(() => {
+        calls += 1;
+        return undefined;
+      }, 60_000, 'selftest');
+      const timerId = nextTimerId - 1;
+      // tick 的 busy 在 await 边界后的微任务里释放，两轮触发之间必须让出事件循环
+      const nextTick = () => new Promise((r) => setTimeout(r, 0));
+      handlers.get(timerId)?.();
+      await nextTick();
+      handlers.get(timerId)?.();
+      await nextTick();
+      check('轮询：每轮触发都执行回调', calls === 2, String(calls));
+
+      // 异常隔离：回调抛错后，下一轮仍然执行（手写 setInterval 最常见的静默死法）
+      let afterError = 0;
+      const stopErr = startPolling(() => {
+        afterError += 1;
+        if (afterError <= 2) throw new Error('simulated tick failure');
+        return undefined;
+      }, 60_000, 'selftest-err');
+      const errTimerId = nextTimerId - 1;
+      for (let i = 0; i < 4; i++) {
+        handlers.get(errTimerId)?.();
+        await nextTick();
+      }
+      check('轮询：回调抛错不中断后续轮询', afterError === 4, String(afterError));
+      stopErr();
+
+      // 连续失败熔断：连错 5 轮自动停表，第 6 次触发不再执行
+      let failCalls = 0;
+      const stopFail = startPolling(() => {
+        failCalls += 1;
+        throw new Error('always failing');
+      }, 60_000, 'selftest-fail');
+      const failTimerId = nextTimerId - 1;
+      for (let i = 0; i < 6; i++) {
+        handlers.get(failTimerId)?.();
+        await nextTick();
+      }
+      check('轮询：连续 5 轮失败自动熔断停表', failCalls === 5, String(failCalls));
+      stopFail();
+
+      // 防重入：上一轮异步未完成时跳过本轮，不叠罗汉
+      // （release 用容器对象：TS 对「闭包内赋值的 let 局部变量」会窄化成 null，直接调用报错）
+      let slowCalls = 0;
+      const slowGate: { release: (() => void) | null } = { release: null };
+      const stopSlow = startPolling(() => {
+        slowCalls += 1;
+        return new Promise<void>((resolve) => {
+          slowGate.release = resolve;
+        });
+      }, 60_000, 'selftest-slow');
+      const slowTimerId = nextTimerId - 1;
+      handlers.get(slowTimerId)?.();
+      handlers.get(slowTimerId)?.();
+      check('轮询：上一轮未完成时跳过本轮（防重入）', slowCalls === 1, String(slowCalls));
+      slowGate.release?.();
+      await new Promise((r) => setTimeout(r, 0));
+      handlers.get(slowTimerId)?.();
+      check('轮询：上一轮完成后恢复执行', slowCalls === 2, String(slowCalls));
+      stopSlow();
+
+      // 注销：stop 之后触发句柄不再执行
+      stop();
+      const callsAtStop = calls;
+      handlers.get(timerId)?.();
+      check('轮询：stop 后不再执行', calls === callsAtStop, `${callsAtStop} → ${calls}`);
+    } finally {
+      console.error = origErr;
+      (globalThis as unknown as { window?: unknown }).window = origWindow;
+      (globalThis as unknown as { document?: unknown }).document = origDoc;
+    }
   }
 
   return { ok: failed === 0, details, failed };
