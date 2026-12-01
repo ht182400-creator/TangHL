@@ -106,14 +106,86 @@ html[data-dt-theme="dark"] .warn { background: rgba(92,43,43,0.35); }
 </style>
 <script id="dt-host-sync">
 (function () {
+  var current = 'light';
   var apply = function () {
     try {
       var t = (parent.document.documentElement.dataset && parent.document.documentElement.dataset.theme) || 'light';
-      document.documentElement.dataset.dtTheme = t === 'dark' ? 'dark' : 'light';
+      if (t !== current) {
+        current = t === 'dark' ? 'dark' : 'light';
+        document.documentElement.dataset.dtTheme = current;
+        if (window.__dtRepaintCharts) window.__dtRepaintCharts();
+      } else {
+        document.documentElement.dataset.dtTheme = current;
+      }
     } catch (e) { /* 非同源打开（独立窗口直连 8899 场景已不存在，兜底忽略） */ }
   };
   apply();
   setInterval(apply, 1000);
+
+  /* ---------- echarts 暗色适配（P2-1 收尾） ----------
+   * 与上游 modules/stock.js 的 patchEchartsTooltip 同一套猴子补丁模式
+   * （架构铁律：不改 single-app.js，上游升级会覆盖）。本脚本在 </body> 前、
+   * 上游补丁之后运行，init 链自然叠加。
+   *  - registerTheme('dt-dark')：轴/文字/tooltip 暗色（option 显式值仍优先）；
+   *  - patch init：暗色时套用主题，并记录实例供主题切换后重绘；
+   *  - patch setOption：每次调用按当前主题补 backgroundColor（transparent，
+   *    露出容器底色），重绘语义让主题切换在下次数据刷新时自然生效；
+   *  - __dtRepaintCharts：主题变化瞬间用 getOption→setOption 强制重着色。
+   */
+  var repaint = function () {};
+  try {
+    var ec = window.echarts;
+    if (ec && typeof ec.registerTheme === 'function') {
+      ec.registerTheme('dt-dark', {
+        backgroundColor: 'transparent',
+        textStyle: { color: '#cfd4dd' },
+        title: { textStyle: { color: '#e6e8ee' } },
+        legend: { textStyle: { color: '#cfd4dd' } },
+        xAxis: {
+          axisLine: { lineStyle: { color: '#3a4356' } },
+          axisTick: { lineStyle: { color: '#3a4356' } },
+          axisLabel: { color: '#8b93a3' },
+          splitLine: { lineStyle: { color: '#1c2330' } },
+        },
+        yAxis: {
+          axisLine: { lineStyle: { color: '#3a4356' } },
+          axisLabel: { color: '#8b93a3' },
+          splitLine: { lineStyle: { color: '#1c2330' } },
+        },
+        tooltip: { backgroundColor: '#1a212e', borderColor: '#2e3644', textStyle: { color: '#e6e8ee' } },
+      });
+      var tracked = [];
+      var isDark = function () { return current === 'dark'; };
+      var origInit = ec.init;
+      ec.init = function (dom, theme, opts) {
+        /* 暗色时套用注册好的 dt-dark 主题（option 显式值仍优先于主题） */
+        if (isDark() && !theme) theme = 'dt-dark';
+        var inst = origInit.call(this, dom, theme, opts);
+        if (!inst) return inst;
+        tracked.push(inst);
+        if (tracked.length > 200) tracked.shift();
+        var origSet = inst.setOption.bind(inst);
+        inst.setOption = function (opt) {
+          var rest = Array.prototype.slice.call(arguments, 1);
+          if (isDark()) {
+            opt = Object.assign({}, opt, { backgroundColor: 'transparent' });
+          }
+          return origSet(opt, rest[0], rest[1]);
+        };
+        return inst;
+      };
+      repaint = function () {
+        for (var i = 0; i < tracked.length; i++) {
+          try {
+            var inst = tracked[i];
+            if (!inst || inst.isDisposed || inst.isDisposed()) continue;
+            inst.setOption(inst.getOption());
+          } catch (e) { /* 容器已移除等场景忽略 */ }
+        }
+      };
+    }
+  } catch (e) { /* echarts 未加载时跳过（仅影响图表配色） */ }
+  window.__dtRepaintCharts = repaint;
 })();
 </script>`;
 
