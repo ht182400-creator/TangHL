@@ -49,6 +49,21 @@ const num = (v, d = 2) => {
   return d === 0 ? Math.round(n) : Number(n.toFixed(d));
 };
 
+/**
+ * 宽容数值解析：腾讯快照对指数 / 缺失字段给出的是**空串**（不是 0）。
+ * 直接用 num() 会把空串解析成 0（Number('') === 0），界面就把指数市值显示成「0 元」，
+ * 等于凭空编造了一条真实结论；这里必须解析不出就回 null，让页面如实显示「—」。
+ * @param {unknown} v 快照字段原始值
+ * @returns {number|null} 数值或 null（缺失/非法）
+ */
+const numOrNull = (v) => {
+  if (v === undefined || v === null) return null;
+  const s = String(v).trim();
+  if (s === '' || s === '-') return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+};
+
 /** 退避等待（失败重试用） */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -604,8 +619,18 @@ async function txSnapshots(symbols) {
   }
 }
 
-/** 腾讯快照行 → Quote */
-function txSnapshotToQuote(f, secid, name) {
+/**
+ * 腾讯快照行 → Quote。
+ * 导出原因：单元测试需要直接构造快照数组验证字段映射（不打真实网络）。
+ * @param {string[]} f 快照字段数组
+ * @param {string} secid 标的标识
+ * @param {string} name 名称覆盖（空串则取快照里的）
+ * @param {'stock'|'index'} kind 标的类型。
+ *   **必须显式区分**：腾讯指数快照在 f[38]/f[44]/f[45]/f[46] 等位置的字段语义
+ *   与个股完全不同（实测上证指数会带出 pb=0、marketCap=64 万亿这类错误结论），
+ *   指数一律不解析个股属性字段，如实置 null。
+ */
+export function txSnapshotToQuote(f, secid, name, kind = 'stock') {
   const rawPrice = num(f[3]);
   const prevClose = num(f[4]);
   // 盘前腾讯快照的当日成交价也是 0：回退昨收并标记 stale
@@ -624,6 +649,42 @@ function txSnapshotToQuote(f, secid, name) {
   const derivedChange = prevClose > 0 ? Number((price - prevClose).toFixed(2)) : num(f[31]);
   const derivedPct =
     prevClose > 0 ? Number((((price - prevClose) / prevClose) * 100).toFixed(2)) : num(f[32]);
+  /*
+   * 腾讯快照的个股静态属性字段（协议索引，仅 kind='stock' 时解析）：
+   *   f[38]=换手率(%)  f[49]=量比  f[52]=市盈率(动)  f[46]=市净率
+   *   f[44]=流通市值(亿)  f[45]=总市值(亿)
+   * 指数快照在对应位置是空串，numOrNull 自然解析成 null，指数行为与旧版一致。
+   * 市值腾讯口径为「亿」，服务端/前端口径为「元」（东财 f116 直接是元），×1e8 换算。
+   * 全部不能用 0 冒充空值——0 会被读成「这家公司市值 0」这种真实结论，
+   * 显示「—」（null）才是对「降级通道拿不到」的如实表达。
+   */
+  const stockAttrs =
+    kind === 'stock'
+      ? {
+          turnover: numOrNull(f[38]),
+          volumeRatio: numOrNull(f[49]),
+          pe: numOrNull(f[52]),
+          pb: numOrNull(f[46]),
+          floatCapYi: numOrNull(f[44]),
+          marketCapYi: numOrNull(f[45]),
+        }
+      : {
+          turnover: null,
+          volumeRatio: null,
+          pe: null,
+          pb: null,
+          floatCapYi: null,
+          marketCapYi: null,
+        };
+  // 股本可由「市值 ÷ 价格」反推（停牌 stale 时 price 是昨收，反推结果仍近似正确）
+  const totalShares =
+    stockAttrs.marketCapYi !== null && price > 0
+      ? Math.round((stockAttrs.marketCapYi * 1e8) / price)
+      : null;
+  const floatShares =
+    stockAttrs.floatCapYi !== null && price > 0
+      ? Math.round((stockAttrs.floatCapYi * 1e8) / price)
+      : null;
   return {
     secid,
     code: String(f[2] ?? ''),
@@ -639,16 +700,16 @@ function txSnapshotToQuote(f, secid, name) {
     stale,
     volume: num(f[36], 0), // 手
     amount: num(f[37], 0) * 10000, // 万元 → 元
-    // 指数没有「换手率 / 总市值 / 市盈率」这类个股属性，如实置 null（页面显示「—」）。
-    // 不能用 0 冒充——0 会被读成「这家公司市值 0」这种真实结论。
-    turnover: null,
-    volumeRatio: null,
-    marketCap: null,
-    floatCap: null,
-    pe: null,
-    pb: null,
-    totalShares: null,
-    floatShares: null,
+    turnover: stockAttrs.turnover,
+    volumeRatio: stockAttrs.volumeRatio,
+    marketCap: stockAttrs.marketCapYi !== null ? Math.round(stockAttrs.marketCapYi * 1e8) : null,
+    floatCap: stockAttrs.floatCapYi !== null ? Math.round(stockAttrs.floatCapYi * 1e8) : null,
+    /** 腾讯 f[52] = 市盈率(动)，与东财主通道 f162 口径一致；拿不到就 null，不用 TTM 冒充动态 */
+    pe: stockAttrs.pe,
+    peCaliber: stockAttrs.pe !== null ? 'dynamic' : undefined,
+    pb: stockAttrs.pb,
+    totalShares,
+    floatShares,
     amplitude: prevClose > 0 ? num(((high - low) / prevClose) * 100) : 0,
     source: 'tencent',
     degraded: true,
@@ -662,7 +723,7 @@ export async function fetchIndexFallback(secid) {
   const f = map.get(symbol);
   if (!f) throw new Error(`指数通道查无此标的：${secid}`);
   const known = INDEX_UNIVERSE.find((i) => i.secid === secid);
-  return txSnapshotToQuote(f, secid, known?.name);
+  return txSnapshotToQuote(f, secid, known?.name, 'index');
 }
 
 /** 降级通道的指数清单（一次请求批量取回） */
@@ -672,7 +733,7 @@ export async function fetchIndexListFallback() {
   const items = [];
   for (const idx of INDEX_UNIVERSE) {
     const f = map.get(toTxSymbol(idx.secid));
-    if (f) items.push(txSnapshotToQuote(f, idx.secid, idx.name));
+    if (f) items.push(txSnapshotToQuote(f, idx.secid, idx.name, 'index'));
   }
   return { total: items.length, items, source: 'tencent' };
 }
