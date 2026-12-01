@@ -83,9 +83,13 @@ curl -X POST http://127.0.0.1:8787/api/auth/login \
 ```
 tanghulu-web/
 ├─ server/                  后端（零依赖 Node HTTP 服务）
-│  ├─ index.mjs             路由 / 静态托管 / 会话
+│  ├─ index.mjs             路由 / 静态托管 / 会话 / 行情 SSE 端点
 │  ├─ upstream.mjs          东方财富公开行情、财报、龙虎榜、研报适配器（主通道 + 自动降级）
 │  ├─ fallback.mjs          降级数据通道：新浪清单 / 东财 F10 板块宇宙 / K 线四级串联（东财→腾讯→新浪）
+│  ├─ tdx.mjs               本地通达信 vipdoc 数据源（.day/.lc1，K 线与报价的本地兜底）
+│  ├─ quotes-sse.mjs        行情报价 SSE 聚合推送（按 secid 并集拉上游、按订阅集过滤下发）
+│  ├─ dt-proxy.mjs          DeepThink 整站反向代理（/dt/*，路径重写 + 主题跟随注入）
+│  ├─ deepthink.mjs         DeepThink 细粒度接口级代理（/api/deepthink/*）
 │  ├─ tiers.mjs             Lite / Pro / Pro+ / Ultra 权益、配额与内置测试账号
 │  ├─ accounts.mjs          账户落盘：会员档位与云端数据（重启不丢）
 │  ├─ agent.mjs             原生 Agent：意图 → 软件能力调用；自然语言 → TScript
@@ -93,14 +97,14 @@ tanghulu-web/
 │  ├─ analysis.mjs          市场节奏、行业全景聚合
 │  └─ *.selftest.mjs        后端自检（回测 / 降级通道 / API 路由 / 会员权益表）
 ├─ src/
-│  ├─ core/                 types / api 客户端 / 全局状态 / secid 展示代码换算 / 配额 / 会员口径
-│  ├─ shell/                应用外壳（左轨 17 项 + 绘图工具、顶栏标签、档位徽标、会员门控）
-│  ├─ layout/               布局引擎：39 种排法、二叉分割树、槽位反解、模板
+│  ├─ core/                 types / api 客户端 / 全局状态 / secid 换算 / 配额 / 会员口径 / 轮询管理 / SSE 订阅
+│  ├─ shell/                应用外壳（左轨 20 项、顶栏标签、档位徽标、会员门控）
+│  ├─ layout/               布局引擎：39 种排法、二叉分割树、窗格语义（panes）、弹窗选择器（pickers）、模板
 │  ├─ chart/                图表引擎：DPR 舞台、四种 K 线样式、坐标轴、十字光标、绘图层
 │  ├─ indicators/           指标库：MA/EMA/MACD/BOLL/ATR/RSI/KDJ/VOL/超级趋势/聪明钱/量分布
 │  ├─ chan/                 缠论引擎：包含合并/分型/笔/线段/中枢/买卖点/多空隧道
 │  ├─ market/               RRG 相对轮动、全市场热力图、市场风格
-│  ├─ pages/                18 个页面（17 项导航 + 绘图工具）
+│  ├─ pages/                21 个页面（19 项导航 + 个股详情、绘图工具）
 │  ├─ ui/                   自绘控件（多选下拉 / 脚本库面板）
 │  └─ styles/               设计令牌与样式
 ├─ reference/official-engine/  官网公开引擎源码快照（1:1 复刻的对照基线，非运行时依赖）
@@ -145,6 +149,7 @@ tanghulu-web/
 | AI 写策略 | 自然语言 → 策略参数识别 → 回测页运行并回显实际参数 | `server/agent.mjs`、`server/backtest.mjs` |
 | 会员四档 | Lite / Pro / Pro+ / Ultra，权益与配额与官网一致，按月/季 9 折/年 8 折 | `server/tiers.mjs`、`src/pages/me.ts` |
 | 五端同步 | 账号绑定后自选、笔记、提醒、布局模板跨端同步（本实现为 Web + 服务端账户） | `server/index.mjs` |
+| 行情实时推送 | `/api/stream/quotes` SSE 聚合推送（服务端按 secid 并集拉上游、5s 节流、心跳、无订阅停表）；前端 `quoteStream` 单连接多订阅，失败自动回退轮询；自选页已接入 | `server/quotes-sse.mjs`、`src/core/quoteStream.ts` |
 
 ### 代码展示口径
 
@@ -166,7 +171,8 @@ tanghulu-web/
 | Ultra | 100000 | 16 | 300 | 50 | 500 | 200 / 100 | 100 |
 
 缠论系与多空隧道需 **Pro** 及以上；回测与 AI 写策略需 **Pro** 及以上；相对轮动、资金监控、
-市场风格需 **Pro+** 及以上；筛选器需 **Lite** 及以上。以上门控逐项对齐官网权益表的锁定标记。
+市场风格需 **Pro+** 及以上；筛选器需 **Lite** 及以上；**个股详情与绘图工具需 Pro 及以上**
+（2026-12-01 起，全站入口统一门控）。以上门控逐项对齐官网权益表的锁定标记。
 
 > **Ultra 与 Pro+ 的功能开关完全相同**（与官网权益表一致），差别只在 8 项额度。
 > 因此 Web 版在**四处**把差异显性化，而不是靠「解锁了哪个功能」来区分：
@@ -203,6 +209,8 @@ tanghulu-web/
   K 线、分时、财务、聚合详情、回测、自选），供其它页面按需调用。
 - **可配置**：`DTPYTHON` 解释器、`DTROOT` 引擎目录、`DT_PORT` 内部端口；默认分别为 PATH 中的
   `python`、与本项目同级的 `deepthinkcomp_stock`、`8899`。
+- **主题跟随**：`dt-proxy` 对完整 HTML 文档注入主题同步片段（同源 iframe 读取外壳
+  `data-theme` 同步为 `data-dt-theme`，暗色变量覆盖页面/卡片/表单；echarts 画布暂不适配）。
 - 引擎未就绪时 `/dt/*` 返回 503 中文提示，其它页面不受影响。
 
 K 线与历史分时以**本地通达信为第一优先级**，在线公开接口由后端代理以规避浏览器跨域。
