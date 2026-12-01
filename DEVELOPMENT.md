@@ -995,6 +995,22 @@ CROSS_DOWN: CROSS(DEA,DIF);
 - **验证**：`npm test` 22/22（新增 4 个路径重写用例），typecheck/build 通过；
   端到端 9 条 URL 全部 200（首页/静态/API/报告/引擎状态），`rewrittenStatic=true`、`rewrittenApi=true`。
 
+## 分析进度条停在 5% 不动（2026-12-01）
+
+现象：「保存并分析」后进度条长期停在「构建宇宙 (读取通达信 .day 前复权)... 5%」。
+
+两层原因：
+1. 用户截图那次（21:58:05 提交）正好赶上我重启服务，`stop.bat` 杀了 Python 子进程，
+   分析线程随之被杀，日志里那次提交后再无完成记录 —— 这是操作导致的真卡死。
+2. 正常情况 `current_candidates()` 首次要读全市场 .day + gbbq 前复权，约 20 秒，
+   但这是同步阻塞调用，期间 `ANALYSIS` 不更新，SSE 每 0.5s 都推 5%，看起来像死机。
+
+修复（在 deepthinkcomp_stock 的 `modules/analysis/analysis.py`）：
+增加 `_progress_heartbeat` 守护线程，在阻塞期间按估计时间推进 5%→52% 并明示已耗时/首次约需 20-30s；
+`current_candidates` 返回后由 `finally` 里的 `stop_event.set()` 收回，绝不覆盖后续真实进度。
+
+浏览器实测：`9% → 14% → 20% → 27% → 33% → 40% → 44% → 100% 分析完成`，每 3 秒都在动。
+
 ## 进入模块即请求风暴（2026-12-01）
 
 截图里进入「深度分析」模块后 20 秒内 3006 次请求，其中 `/api/dt/engine` 反复出现。
