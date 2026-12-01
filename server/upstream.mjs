@@ -392,20 +392,11 @@ export async function fetchQuote(secid) {
     };
   } catch (e) {
     /*
-     * 报价数据源链：腾讯 → 新浪（fb.fetchQuoteFallback 内部顺序）→ 本地通达信昨收。
-     * 本地 .day 没有实时 tick，因此只作为离线兜底，绝不冒充实时价。
+     * 报价数据源链：东财主通道（本函数上半段）→ 腾讯 → 新浪。
+     * 通达信没有实时 tick，不参与报价；在线源全部失败时如实报错，
+     * 绝不用昨收冒充实时价。
      */
-    let out;
-    try {
-      out = await fb.fetchQuoteFallback(secid);
-    } catch (fbErr) {
-      try {
-        out = tdx.fetchTdxQuote(secid);
-      } catch (tdxErr) {
-        console.error('[quote] 全部数据源失败: %s', `${fbErr.message} / ${tdxErr.message}`);
-        throw new UpstreamError(`行情全部数据源失败：${fbErr.message} / ${tdxErr.message}`);
-      }
-    }
+    const out = await fb.fetchQuoteFallback(secid);
     return { ...out, degraded: true, degradedReason: String(e.message) };
   }
 }

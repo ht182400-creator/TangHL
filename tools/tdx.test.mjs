@@ -2,7 +2,7 @@
  * 本地通达信数据源测试（node:test）
  * ------------------------------------------------------------------
  * 覆盖：.day / .lc1 二进制解析、周月与分钟聚合、区间过滤、limit、
- * 无效记录剔除、文件缺失/空文件、非法周期、板块代码拒绝、离线报价与代码扫描。
+ * 无效记录剔除、文件缺失/空文件、非法周期、板块代码拒绝、新鲜度守卫与代码扫描。
  * 全部使用临时目录构造二进制夹具，不依赖本机真实通达信数据。
  */
 
@@ -91,9 +91,9 @@ after(() => {
   delete process.env.TDX_ROOT;
 });
 
-test('数据源优先级：K 线本地优先，报价腾讯优先、本地兜底', () => {
+test('数据源优先级：K 线本地优先，报价只用东财/腾讯/新浪', () => {
   assert.deepEqual(SOURCE_CHAINS.kline, ['tdx', 'tencent', 'sina', 'eastmoney']);
-  assert.deepEqual(SOURCE_CHAINS.quote, ['tencent', 'sina', 'tdx', 'eastmoney']);
+  assert.deepEqual(SOURCE_CHAINS.quote, ['eastmoney', 'tencent', 'sina']);
 });
 
 test('readTdxDay 解析价格缩放并剔除无效记录', () => {
@@ -169,16 +169,6 @@ test('fetchTdxKline 异常：缺失文件 / 空文件 / 非法周期 / 板块代
   writeDay('sh600000', dayRows(2));
   assert.throws(() => tdx.fetchTdxKline({ secid: '1.600000', klt: 104 }), /不支持周期/);
   assert.throws(() => tdx.fetchTdxKline({ secid: '90.BK0475', klt: 101 }), /不支持板块/);
-});
-
-test('fetchTdxQuote 离线报价：昨收兜底并标记 stale', () => {
-  writeDay('sh600519', dayRows(5));
-  const q = tdx.fetchTdxQuote('1.600519');
-  assert.equal(q.source, 'tdx');
-  assert.equal(q.stale, true);
-  assert.equal(q.price, 14.5);
-  assert.equal(q.prevClose, q.price);
-  assert.equal(q.pe, null);
 });
 
 test('listTdxCodes 扫描本地 lday 目录', () => {

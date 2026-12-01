@@ -7,7 +7,7 @@
  * 日/周/月与分钟周期全部从本地文件聚合，无网络依赖。
  *
  * 通达信没有实时 tick，因此本源只承担 K 线 / 历史分时的第一优先级，
- * 以及在线源全部失效时的「昨收」离线报价兜底。
+ * 不参与实时报价（报价走东财 / 腾讯 / 新浪）。
  */
 
 import fs from 'node:fs';
@@ -329,50 +329,6 @@ export function fetchTdxKline({ secid, klt = 101, fqt = 1, limit = 1200, beg = '
     if (e instanceof TdxSourceError) throw e;
     console.error('[tdx] 取 K 线异常: %s\n%s', e.message, e.stack);
     throw new TdxSourceError(`本地通达信 K 线不可用：${String(e.message)}`);
-  }
-}
-
-/**
- * 本地通达信离线报价兜底（数据源链报价级最后一级）。
- * 用最后一个交易日收盘价作为 price，并置 stale=true，界面显示「昨收」。
- * @param {string} secid 形如 `1.600519`
- */
-export function fetchTdxQuote(secid) {
-  try {
-    const symbol = toTxSymbol(secid);
-    const rows = readTdxDay(symbol);
-    const last = rows[rows.length - 1];
-    const px = last.close;
-    return {
-      secid,
-      code: symbol.slice(2),
-      name: '',
-      price: px,
-      change: 0,
-      pct: 0,
-      open: last.open,
-      high: last.high,
-      low: last.low,
-      prevClose: px,
-      stale: true,
-      volume: last.vol,
-      amount: last.amount,
-      turnover: null,
-      volumeRatio: null,
-      marketCap: null,
-      floatCap: null,
-      pe: null,
-      pb: null,
-      totalShares: null,
-      floatShares: null,
-      source: 'tdx',
-      degraded: true,
-      note: `本地通达信离线报价（${last.date} 收盘价）`,
-    };
-  } catch (e) {
-    if (e instanceof TdxSourceError) throw e;
-    console.error('[tdx] 取报价异常: %s\n%s', e.message, e.stack);
-    throw new TdxSourceError(`本地通达信报价不可用：${String(e.message)}`);
   }
 }
 

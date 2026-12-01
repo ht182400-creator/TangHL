@@ -186,11 +186,11 @@ tanghulu-web/
 
 K 线与历史分时以**本地通达信为第一优先级**，在线公开接口由后端代理以规避浏览器跨域。
 完整优先级：`本地通达信 → 腾讯 → 新浪 → 东财（最后兜底）`；报价因通达信无实时 tick，
-顺序为 `腾讯 → 新浪 → 本地通达信昨收 → 东财`。
+完全不参与报价，顺序为 `东财 → 腾讯 → 新浪`。
 
 | 能力 | 接口 |
 | --- | --- |
-| 实时行情 | `qt.gtimg.cn`（腾讯）→ 新浪清单 → 本地通达信昨收 → `push2.eastmoney.com/api/qt/stock/get` |
+| 实时行情 | `push2.eastmoney.com/api/qt/stock/get` → `qt.gtimg.cn`（腾讯）→ 新浪清单 |
 | K 线（日/周/月/分钟） | 本地通达信 `vipdoc/{sh,sz,bj}/lday/*.day`、`minline/*.lc1` → 腾讯 → 新浪 → `push2his.eastmoney.com/api/qt/stock/kline/get` |
 | 资金流向 | `push2his.eastmoney.com/api/qt/stock/fflow/kline/get` |
 | 涨停/跌停/炸板池 | `push2ex.eastmoney.com/getTopicZTPool` 等 |
@@ -233,8 +233,8 @@ K 线与历史分时以**本地通达信为第一优先级**，在线公开接�
   接近则除以 100 转成「手」；`.lc1` 的 vol 恒按「股」转「手」。
 - **新鲜度守卫**：`.lc1` 常落后 `.day` 数月。请求「最近 N 根」分钟线时若本地分钟末日期早于日线末日期，
   主动降级到腾讯/新浪，避免拿几个月前的分时冒充最近分时；显式指定 `beg/end` 的历史回溯不受此限制。
-- **报价**：通达信没有实时 tick，`getQuote` 只在腾讯、新浪都失效时返回最后一个交易日收盘价，
-  并置 `stale: true`、显示「昨收」，绝不冒充实时价。
+- **报价**：通达信没有实时 tick，完全不参与报价。报价链为 `东财 → 腾讯 → 新浪`；
+  在线源全部失败时如实报错，不用昨收冒充实时价。
 - **演练开关**：`TANGHULU_FORCE_FALLBACK=1` 会跳过本地源，专门验证在线降级链。
 
 `npm test` 运行 `tools/tdx.test.mjs`（10 个用例，覆盖二进制解析、聚合、区间过滤、
