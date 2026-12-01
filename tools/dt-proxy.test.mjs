@@ -8,7 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { rewritePaths } = await import('../server/dt-proxy.mjs');
+const { rewritePaths, injectThemeSync } = await import('../server/dt-proxy.mjs');
 
 test('重写 HTML 属性中的根绝对路径', () => {
   const html = '<link href="/static/css/style.css"><script src="/static/js/app.js"></script>';
@@ -36,4 +36,21 @@ test('不重复加前缀，也不误伤相对路径 / 普通文本', () => {
   assert.equal(rewritePaths('./static/a.js'), './static/a.js');
   assert.equal(rewritePaths('API_BASE = "/api2/v1"'), 'API_BASE = "/api2/v1"');
   assert.equal(rewritePaths(''), '');
+});
+
+test('主题同步注入：完整 HTML 在 </body> 前注入且只注入一次', () => {
+  const html = '<html><body><div>持仓</div></body></html>';
+  const got = injectThemeSync(html);
+  assert.ok(got.includes('id="dt-host-theme"'));
+  assert.ok(got.includes('id="dt-host-sync"'));
+  assert.ok(got.endsWith('</body></html>'), '注入片段必须在 </body> 之前');
+  assert.equal(got.split('id="dt-host-sync"').length - 1, 1, '只注入一次');
+});
+
+test('主题同步注入：非完整文档原样返回', () => {
+  assert.equal(injectThemeSync('<div>片段</div>'), '<div>片段</div>');
+  assert.equal(injectThemeSync(''), '');
+  // 注入内容里不引入需要重写的根绝对路径（避免被 rewritePaths 二次改写破坏脚本）
+  const got = injectThemeSync('<html><body></body></html>');
+  assert.ok(!got.match(/(?<!dt)\/static\//), '注入片段不含未加前缀的 /static/');
 });

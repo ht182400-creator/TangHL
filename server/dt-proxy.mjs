@@ -71,6 +71,64 @@ export function rewritePaths(text) {
 }
 
 /**
+ * 主题跟随外壳的注入片段（P2-1：深度分析 iframe 亮色页面与暗色外壳割裂）。
+ * ------------------------------------------------------------------
+ * iframe 与宿主同源（/dt/ 走同一端口），因此注入的脚本可以直接读
+ * `parent.document.documentElement.dataset.theme`（外壳 applyTheme 写入的
+ * dark|light），同步给本文档的 `data-dt-theme`；配套 CSS 在 deepthink 的
+ * CSS 变量与硬编码亮色上做暗色覆盖（echarts 画布暂不适配，卡片底色已随暗色）。
+ * 同步用 1s 轮询：跨文档 MutationObserver 监听 parent 属性更「正确」，
+ * 但 1s 轮询的代价可以忽略且不依赖 parent 文档的生命周期钩子。
+ */
+const THEME_SNIPPET = `<style id="dt-host-theme">
+html[data-dt-theme="dark"] {
+  --bg: #0b0e14; --card-bg: #131926; --border: #232a36; --border-strong: #2e3644;
+  --text-1: #e6e8ee; --text-2: #cfd4dd; --text-3: #8b93a3; --text-4: #5c6577;
+  --up-bg: rgba(225,29,72,0.16); --down-bg: rgba(5,150,105,0.14);
+  --shadow: 0 1px 2px rgba(0,0,0,0.4);
+}
+html[data-dt-theme="dark"] body { background: var(--bg); }
+html[data-dt-theme="dark"] .topbar,
+html[data-dt-theme="dark"] .toolbar,
+html[data-dt-theme="dark"] .progress-wrap,
+html[data-dt-theme="dark"] .main,
+html[data-dt-theme="dark"] .card,
+html[data-dt-theme="dark"] .btn { background: var(--card-bg); color: var(--text-2); }
+html[data-dt-theme="dark"] .card-title,
+html[data-dt-theme="dark"] .brand { color: var(--text-1); }
+html[data-dt-theme="dark"] .field input[type=text],
+html[data-dt-theme="dark"] .field input[type=number],
+html[data-dt-theme="dark"] .field select { background: #0d1119; color: var(--text-1); }
+html[data-dt-theme="dark"] .btn:hover { background: #1a212e; }
+html[data-dt-theme="dark"] .version { background: rgba(16,185,129,0.12); border-color: rgba(16,185,129,0.4); color: #34d399; }
+html[data-dt-theme="dark"] .ck { color: var(--text-2); }
+html[data-dt-theme="dark"] .warn { background: rgba(92,43,43,0.35); }
+</style>
+<script id="dt-host-sync">
+(function () {
+  var apply = function () {
+    try {
+      var t = (parent.document.documentElement.dataset && parent.document.documentElement.dataset.theme) || 'light';
+      document.documentElement.dataset.dtTheme = t === 'dark' ? 'dark' : 'light';
+    } catch (e) { /* 非同源打开（独立窗口直连 8899 场景已不存在，兜底忽略） */ }
+  };
+  apply();
+  setInterval(apply, 1000);
+})();
+</script>`;
+
+/**
+ * 对 HTML 文本注入主题同步片段（只处理含 </body> 的完整文档）。
+ * @param {string} html 重写路径后的 HTML
+ * @returns {string} 注入后的 HTML
+ */
+export function injectThemeSync(html) {
+  const text = String(html);
+  if (!text.includes('</body>')) return text;
+  return text.replace('</body>', `${THEME_SNIPPET}</body>`);
+}
+
+/**
  * 判断路径是否属于长耗时接口。
  * @param {string} p Python 侧路径（已去掉 /dt 前缀）
  */
@@ -274,7 +332,9 @@ export async function handleProxy(req, res, pathname, url) {
 
     if (isText && upstream.body) {
       const raw = await upstream.text();
-      const payload = rewritePaths(raw);
+      let payload = rewritePaths(raw);
+      // 完整 HTML 文档注入主题同步片段（跟随外壳暗色主题，P2-1）
+      if ((ct || '').includes('text/html')) payload = injectThemeSync(payload);
       outHeaders['Content-Type'] = ct || 'text/plain; charset=utf-8';
       outHeaders['Content-Length'] = String(Buffer.byteLength(payload));
       res.writeHead(upstream.status, outHeaders);

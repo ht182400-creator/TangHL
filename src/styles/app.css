@@ -692,6 +692,11 @@ body.is-resizing-rail {
   border-collapse: collapse;
   font-size: 12px;
 }
+/* 最后一列贴边截断：列尾留出呼吸空间（P2-3，实测「振幅」列值贴着滚动条） */
+.tbl th:last-child,
+.tbl td:last-child {
+  padding-right: 22px;
+}
 .tbl th {
   position: sticky;
   top: 0;
