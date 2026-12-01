@@ -4,12 +4,12 @@
 
 import { api } from '../core/api';
 import { el } from '../core/store';
+import { startPolling } from '../core/polling';
 import type { DragonTigerRow } from '../core/types';
 import { fmtAmount, fmtPct, pctClass } from './table';
 
 export async function render(host: HTMLElement): Promise<() => void> {
   const body = el('div');
-  let timer: number | null = null;
 
   async function load(): Promise<void> {
     body.replaceChildren(el('div', { class: 'empty' }, ['加载中…']));
@@ -65,10 +65,7 @@ export async function render(host: HTMLElement): Promise<() => void> {
   );
 
   await load();
-  timer = window.setInterval(() => void load(), 120_000);
-  return () => {
-    if (timer) window.clearInterval(timer);
-  };
+  return startPolling(() => void load(), 120_000, 'dragon');
 }
 
 export type { DragonTigerRow };

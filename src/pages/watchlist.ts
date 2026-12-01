@@ -5,11 +5,11 @@
 import { api } from '../core/api';
 import { el, store, toast } from '../core/store';
 import { openStock } from '../core/nav';
+import { startPolling } from '../core/polling';
 import { renderQuoteTable } from './table';
 
 export async function render(host: HTMLElement): Promise<() => void> {
   let activeGroup = store.get().watchGroups[0]?.id ?? 'default';
-  let timer: number | null = null;
 
   const groupBar = el('div', { class: 'row' });
   const tableHost = el('div');
@@ -101,8 +101,5 @@ export async function render(host: HTMLElement): Promise<() => void> {
   renderGroups();
   await refresh();
 
-  timer = window.setInterval(() => void refresh(), 15_000);
-  return () => {
-    if (timer) window.clearInterval(timer);
-  };
+  return startPolling(() => void refresh(), 15_000, 'watchlist');
 }

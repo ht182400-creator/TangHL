@@ -16,6 +16,7 @@
 import { api } from '../core/api';
 import { el, store, toast } from '../core/store';
 import { displayCode } from '../core/secid';
+import { startPolling } from '../core/polling';
 import { openStock } from '../core/nav';
 import { quota } from '../core/quota';
 import {
@@ -348,10 +349,11 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
   renderList();
   await evaluate(false);
 
-  const timer = window.setInterval(() => void evaluate(true), POLL_MS);
+  // 行情轮询统一走 startPolling：异常隔离 / 防重入 / 页面隐藏暂停（见 core/polling.ts）
+  const stopPolling = startPolling(() => void evaluate(true), POLL_MS, 'alerts');
 
   return () => {
-    window.clearInterval(timer);
+    stopPolling();
     klineCache.clear();
   };
 }

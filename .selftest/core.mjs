@@ -169,6 +169,36 @@ function getIndustryGraph() {
 function getIndustryPanorama(industry) {
   return request(`/research/industry${qs({ industry })}`);
 }
+function getDtEngine() {
+  return request("/dt/engine");
+}
+function getDtHealth() {
+  return request("/deepthink/health");
+}
+function searchDt(q) {
+  return request(`/deepthink/search${qs({ q })}`);
+}
+function getDtQuote(secid) {
+  return request(`/deepthink/quote${qs({ secid })}`);
+}
+function getDtKline(secid, period = "day", limit = 260) {
+  return request(`/deepthink/kline${qs({ secid, period, limit })}`);
+}
+function getDtMinute(secid, date = "") {
+  return request(`/deepthink/minute${qs({ secid, date })}`);
+}
+function getDtFundamentals(secid, price = 0) {
+  return request(`/deepthink/fundamentals${qs({ secid, price: price || void 0 })}`);
+}
+function getDtFull(secid) {
+  return request(`/deepthink/full${qs({ secid })}`);
+}
+function getDtBacktest() {
+  return request("/deepthink/backtest");
+}
+function getDtWatchlist() {
+  return request("/deepthink/watchlist");
+}
 function getTiers() {
   return cached("tiers", () => request("/tiers"), 6e5);
 }
@@ -254,6 +284,16 @@ var init_api = __esm({
       runBacktest,
       getUserData,
       putUserData,
+      getDtEngine,
+      getDtHealth,
+      searchDt,
+      getDtQuote,
+      getDtKline,
+      getDtMinute,
+      getDtFundamentals,
+      getDtFull,
+      getDtBacktest,
+      getDtWatchlist,
       invalidateCache
     };
   }
@@ -626,7 +666,10 @@ var init_features = __esm({
       capital: "\u8D44\u91D1\u76D1\u63A7",
       style: "\u5E02\u573A\u98CE\u683C",
       backtest: "\u7B56\u7565\u56DE\u6D4B",
-      ai: "AI \u52A9\u624B"
+      ai: "AI \u52A9\u624B",
+      // Pro 及以上专属页面
+      stockDetail: "\u4E2A\u80A1\u8BE6\u60C5",
+      drawing: "\u7ED8\u56FE\u5DE5\u5177"
     };
   }
 });
@@ -2395,6 +2438,131 @@ var init_nav = __esm({
   }
 });
 
+// src/pages/deepthink.ts
+var deepthink_exports = {};
+__export(deepthink_exports, {
+  render: () => render
+});
+async function render(host) {
+  const status = el("span", { class: "page__sub num" }, ["\u68C0\u6D4B\u5F15\u64CE\u2026"]);
+  const frame = el("iframe", {
+    class: "dt-frame",
+    title: "\u6DF1\u5EA6\u5206\u6790\uFF08deepthinkcomp_stock\uFF09",
+    src: "/dt/"
+  });
+  function reload() {
+    try {
+      frame.contentWindow?.location.reload();
+    } catch {
+    }
+  }
+  function openStandalone() {
+    window.open("/dt/", "_blank", "noopener");
+  }
+  const bar = el("div", { class: "dt-bar" }, [
+    el("div", { class: "dt-bar__title" }, [
+      el("span", { class: "dt-bar__dot" }),
+      el("span", {}, ["\u6DF1\u5EA6\u5206\u6790 \xB7 DeepThinkCompStock"]),
+      status
+    ]),
+    el("div", { class: "dt-bar__tools" }, [
+      el("button", { class: "btn btn--sm", title: "\u5237\u65B0", onclick: reload }, ["\u21BB \u5237\u65B0"]),
+      el("button", { class: "btn btn--sm", title: "\u65B0\u7A97\u53E3\u6253\u5F00", onclick: openStandalone }, ["\u2197 \u72EC\u7ACB\u7A97\u53E3"])
+    ])
+  ]);
+  host.classList.add("page--flush");
+  host.append(bar, frame);
+  try {
+    const s = await api.getDtEngine();
+    status.textContent = s.ready ? `\u5F15\u64CE\u5728\u7EBF \xB7 \u5185\u90E8\u7AEF\u53E3 ${s.port}${s.managed ? " \xB7 \u7531\u7CD6\u846B\u82A6\u6258\u7BA1" : ""}` : "\u5F15\u64CE\u672A\u5C31\u7EEA\uFF08\u8BF7\u786E\u8BA4\u5DF2\u5B89\u88C5 Python \u5E76\u914D\u7F6E DTROOT\uFF09";
+  } catch {
+    status.textContent = "\u5F15\u64CE\u72B6\u6001\u4E0D\u53EF\u7528";
+  }
+  return () => void 0;
+}
+var init_deepthink = __esm({
+  "src/pages/deepthink.ts"() {
+    "use strict";
+    init_api();
+    init_store();
+  }
+});
+
+// src/core/polling.ts
+function startPolling(fn, intervalMs, label = "poll") {
+  let effective = Math.max(MIN_INTERVAL_MS, intervalMs);
+  if (effective !== intervalMs) {
+    console.error(`[polling] ${label} \u95F4\u9694 ${intervalMs}ms \u4F4E\u4E8E\u4E0B\u9650\uFF0C\u5DF2\u62AC\u5230 ${MIN_INTERVAL_MS}ms`);
+  }
+  const entry = {
+    fn,
+    intervalMs: effective,
+    label,
+    timer: null,
+    busy: false,
+    consecutiveErrors: 0
+  };
+  entries.add(entry);
+  hookVisibility();
+  if (!document.hidden) entry.timer = window.setInterval(() => void tick(entry), effective);
+  return () => stop(entry);
+}
+async function tick(entry) {
+  if (entry.busy) return;
+  entry.busy = true;
+  try {
+    await entry.fn();
+    entry.consecutiveErrors = 0;
+  } catch (e) {
+    entry.consecutiveErrors += 1;
+    console.error(`[polling] ${entry.label} \u7B2C ${entry.consecutiveErrors} \u8F6E\u5237\u65B0\u5931\u8D25`, e);
+    if (entry.consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+      console.error(`[polling] ${entry.label} \u8FDE\u7EED ${entry.consecutiveErrors} \u8F6E\u5931\u8D25\uFF0C\u81EA\u52A8\u505C\u6B62\u8F6E\u8BE2`);
+      stop(entry);
+    }
+  } finally {
+    entry.busy = false;
+  }
+}
+function stop(entry) {
+  if (entry.timer !== null) {
+    window.clearInterval(entry.timer);
+    entry.timer = null;
+  }
+  entries.delete(entry);
+}
+function hookVisibility() {
+  if (visibilityHooked) return;
+  visibilityHooked = true;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      for (const entry of entries) {
+        if (entry.timer !== null) {
+          window.clearInterval(entry.timer);
+          entry.timer = null;
+        }
+      }
+      return;
+    }
+    for (const entry of entries) {
+      void tick(entry);
+      if (entry.timer === null) {
+        entry.timer = window.setInterval(() => void tick(entry), entry.intervalMs);
+      }
+    }
+  });
+}
+var entries, MAX_CONSECUTIVE_ERRORS, MIN_INTERVAL_MS, visibilityHooked;
+var init_polling = __esm({
+  "src/core/polling.ts"() {
+    "use strict";
+    entries = /* @__PURE__ */ new Set();
+    MAX_CONSECUTIVE_ERRORS = 5;
+    MIN_INTERVAL_MS = 5e3;
+    visibilityHooked = false;
+  }
+});
+
 // src/pages/table.ts
 function fmtAmount(v) {
   if (v === null || v === void 0 || !Number.isFinite(v)) return "\u2014";
@@ -2801,15 +2969,14 @@ var init_heatmap = __esm({
 // src/pages/home.ts
 var home_exports = {};
 __export(home_exports, {
-  render: () => render
+  render: () => render2
 });
 function goPage2(pageId) {
   const g = window.__thl;
   g?.shell?.go(pageId);
 }
-async function render(host, _params) {
+async function render2(host, _params) {
   const body = el("div");
-  let timer = null;
   async function loadIndexes() {
     const res = await Promise.allSettled(INDEXES.map((i) => api.getQuote(i.secid)));
     return INDEXES.map((idx, i) => {
@@ -2821,7 +2988,7 @@ async function render(host, _params) {
         ]);
       }
       const q = r.value;
-      const src = q.degraded ? q.source === "tencent" ? "\u817E\u8BAF" : q.source === "sina" ? "\u65B0\u6D6A" : "\u5907\u7528\u901A\u9053" : "";
+      const src = q.degraded ? q.source === "tencent" ? "\u817E\u8BAF" : q.source === "sina" ? "\u65B0\u6D6A" : q.source === "tdx" ? "\u901A\u8FBE\u4FE1" : "\u5907\u7528\u901A\u9053" : "";
       return el("div", { class: "card" }, [
         el("div", { class: "card__title" }, [
           idx.name,
@@ -2968,10 +3135,7 @@ async function render(host, _params) {
     body
   );
   await load();
-  timer = window.setInterval(() => void load(), 6e4);
-  return () => {
-    if (timer) window.clearInterval(timer);
-  };
+  return startPolling(() => void load(), 6e4, "home");
 }
 var INDEXES, SHORTCUTS;
 var init_home = __esm({
@@ -2979,6 +3143,7 @@ var init_home = __esm({
     "use strict";
     init_api();
     init_store();
+    init_polling();
     init_table();
     init_heatmap();
     init_secid();
@@ -4215,11 +4380,11 @@ function drawOhlcCandle(ctx, geom, b, i, color) {
   const cx = Math.round(geom.xOf(i));
   const yH = geom.yOf(b.high);
   const yL = geom.yOf(b.low);
-  const tick = Math.max(1, Math.floor(bodyWidth(geom.bw) / 2));
+  const tick2 = Math.max(1, Math.floor(bodyWidth(geom.bw) / 2));
   ctx.fillStyle = color;
   ctx.fillRect(cx, yH, 1, Math.max(1, yL - yH));
-  ctx.fillRect(cx - tick, Math.round(geom.yOf(b.open)), tick, 1);
-  ctx.fillRect(cx, Math.round(geom.yOf(b.close)), tick, 1);
+  ctx.fillRect(cx - tick2, Math.round(geom.yOf(b.open)), tick2, 1);
+  ctx.fillRect(cx, Math.round(geom.yOf(b.close)), tick2, 1);
 }
 function drawAreaChart(ctx, geom, theme) {
   const bars = geom.bars;
@@ -4594,7 +4759,7 @@ function createChart(container, opts) {
     range = { i0: a, i1: b };
     stage.invalidate();
   }
-  function render21(ctx, w, h) {
+  function render22(ctx, w, h) {
     const theme = themeOf(spec.theme);
     const scale = stage.scale;
     const layout = computeLayout(w, h, spec);
@@ -5074,7 +5239,7 @@ function createChart(container, opts) {
   }
   const offPointer = stage.onPointer(onPointer);
   stage.onPaint((ctx, w, h) => {
-    if (!destroyed) render21(ctx, w, h);
+    if (!destroyed) render22(ctx, w, h);
   });
   stage.onResize(() => {
     if (userAdjusted || destroyed) return;
@@ -6783,7 +6948,7 @@ __export(layoutPage_exports, {
   ALL_ARRANGEMENT_COUNTS: () => ALL_ARRANGEMENT_COUNTS,
   arrangementsForCount: () => arrangementsForCount,
   buildDefaultTree: () => buildDefaultTree,
-  render: () => render2
+  render: () => render3
 });
 function defaultComponentFor(i) {
   return DEFAULT_COMPONENTS[i] ?? "kline";
@@ -6797,7 +6962,7 @@ function buildDefaultTree(arr) {
     return makePane(key, { secid: sym.secid, name: sym.name });
   });
 }
-async function render2(host) {
+async function render3(host) {
   const runtimes = /* @__PURE__ */ new Map();
   const paneNamesCache = {};
   function initialArrangement() {
@@ -7349,7 +7514,7 @@ async function render2(host) {
   }
   function markDegradedSource(body, series) {
     if (!series.source) return;
-    const name = series.source === "sina" ? "\u65B0\u6D6A" : series.source === "tencent" ? "\u817E\u8BAF" : series.source;
+    const name = series.source === "sina" ? "\u65B0\u6D6A" : series.source === "tencent" ? "\u817E\u8BAF" : series.source === "tdx" ? "\u901A\u8FBE\u4FE1" : series.source;
     const adj = series.adjust === "none" ? "\u4E0D\u590D\u6743" : series.adjust === "qfq" ? "\u524D\u590D\u6743" : series.adjust === "hfq" ? "\u540E\u590D\u6743" : "";
     const head = body.closest(".pane")?.querySelector(".pane__head");
     if (!head || head.querySelector(".pane__src")) return;
@@ -7878,9 +8043,9 @@ var init_layoutPage = __esm({
 // src/pages/quotes.ts
 var quotes_exports = {};
 __export(quotes_exports, {
-  render: () => render3
+  render: () => render4
 });
-async function render3(host) {
+async function render4(host) {
   let board = "all";
   let sort = "pct";
   const tabs = el("div", { class: "row" });
@@ -8144,9 +8309,9 @@ var init_screenerRule = __esm({
 // src/pages/screener.ts
 var screener_exports = {};
 __export(screener_exports, {
-  render: () => render4
+  render: () => render5
 });
-async function render4(host, _params) {
+async function render5(host, _params) {
   const conditions = [];
   let quotes = [];
   let loading = false;
@@ -8404,11 +8569,10 @@ var init_screener = __esm({
 // src/pages/watchlist.ts
 var watchlist_exports = {};
 __export(watchlist_exports, {
-  render: () => render5
+  render: () => render6
 });
-async function render5(host) {
+async function render6(host) {
   let activeGroup = store.get().watchGroups[0]?.id ?? "default";
-  let timer = null;
   const groupBar = el("div", { class: "row" });
   const tableHost = el("div");
   function renderGroups() {
@@ -8494,10 +8658,7 @@ async function render5(host) {
   );
   renderGroups();
   await refresh();
-  timer = window.setInterval(() => void refresh(), 15e3);
-  return () => {
-    if (timer) window.clearInterval(timer);
-  };
+  return startPolling(() => void refresh(), 15e3, "watchlist");
 }
 var init_watchlist = __esm({
   "src/pages/watchlist.ts"() {
@@ -8505,6 +8666,7 @@ var init_watchlist = __esm({
     init_api();
     init_store();
     init_nav();
+    init_polling();
     init_table();
   }
 });
@@ -8606,9 +8768,9 @@ var init_alerts = __esm({
 // src/pages/alerts.ts
 var alerts_exports = {};
 __export(alerts_exports, {
-  render: () => render6
+  render: () => render7
 });
-async function render6(host, _params) {
+async function render7(host, _params) {
   let target = null;
   const ctxMap = /* @__PURE__ */ new Map();
   const klineCache = /* @__PURE__ */ new Map();
@@ -8875,9 +9037,9 @@ async function render6(host, _params) {
   }
   renderList();
   await evaluate2(false);
-  const timer = window.setInterval(() => void evaluate2(true), POLL_MS);
+  const stopPolling = startPolling(() => void evaluate2(true), POLL_MS, "alerts");
   return () => {
-    window.clearInterval(timer);
+    stopPolling();
     klineCache.clear();
   };
 }
@@ -8888,6 +9050,7 @@ var init_alerts2 = __esm({
     init_api();
     init_store();
     init_secid();
+    init_polling();
     init_nav();
     init_quota();
     init_alerts();
@@ -8898,9 +9061,9 @@ var init_alerts2 = __esm({
 // src/pages/heatmapPage.ts
 var heatmapPage_exports = {};
 __export(heatmapPage_exports, {
-  render: () => render7
+  render: () => render8
 });
-async function render7(host, _params) {
+async function render8(host, _params) {
   let groupMode = "industry";
   let metricMode = "amount";
   let weightMode = "avg";
@@ -9224,9 +9387,9 @@ var init_heatmapPage = __esm({
 // src/pages/rrgPage.ts
 var rrgPage_exports = {};
 __export(rrgPage_exports, {
-  render: () => render8
+  render: () => render9
 });
-async function render8(host, _params) {
+async function render9(host, _params) {
   let rankMode = "composite";
   let speed = 1;
   let playing = false;
@@ -9253,6 +9416,7 @@ async function render8(host, _params) {
     min: "0",
     max: "1000",
     value: "1000",
+    "aria-label": "\u56DE\u653E\u8FDB\u5EA6",
     style: { flex: "1", minWidth: "160px" },
     oninput: (e) => {
       progress = Number(e.target.value) / 1e3;
@@ -9603,11 +9767,10 @@ var init_rrgPage = __esm({
 // src/pages/capital.ts
 var capital_exports = {};
 __export(capital_exports, {
-  render: () => render9
+  render: () => render10
 });
-async function render9(host) {
+async function render10(host) {
   const body = el("div");
-  let timer = null;
   async function load() {
     body.replaceChildren(el("div", { class: "empty" }, ["\u52A0\u8F7D\u4E2D\u2026"]));
     try {
@@ -9679,16 +9842,14 @@ async function render9(host) {
     body
   );
   await load();
-  timer = window.setInterval(() => void load(), 6e4);
-  return () => {
-    if (timer) window.clearInterval(timer);
-  };
+  return startPolling(() => void load(), 6e4, "capital");
 }
 var init_capital = __esm({
   "src/pages/capital.ts"() {
     "use strict";
     init_api();
     init_store();
+    init_polling();
     init_table();
   }
 });
@@ -9696,11 +9857,10 @@ var init_capital = __esm({
 // src/pages/rhythm.ts
 var rhythm_exports = {};
 __export(rhythm_exports, {
-  render: () => render10
+  render: () => render11
 });
-async function render10(host) {
+async function render11(host) {
   const body = el("div");
-  let timer = null;
   async function load() {
     body.replaceChildren(el("div", { class: "empty" }, ["\u52A0\u8F7D\u4E2D\u2026"]));
     try {
@@ -9784,16 +9944,14 @@ async function render10(host) {
     body
   );
   await load();
-  timer = window.setInterval(() => void load(), 6e4);
-  return () => {
-    if (timer) window.clearInterval(timer);
-  };
+  return startPolling(() => void load(), 6e4, "rhythm");
 }
 var init_rhythm = __esm({
   "src/pages/rhythm.ts"() {
     "use strict";
     init_api();
     init_store();
+    init_polling();
     init_table();
   }
 });
@@ -9801,11 +9959,10 @@ var init_rhythm = __esm({
 // src/pages/dragon.ts
 var dragon_exports = {};
 __export(dragon_exports, {
-  render: () => render11
+  render: () => render12
 });
-async function render11(host) {
+async function render12(host) {
   const body = el("div");
-  let timer = null;
   async function load() {
     body.replaceChildren(el("div", { class: "empty" }, ["\u52A0\u8F7D\u4E2D\u2026"]));
     try {
@@ -9858,16 +10015,14 @@ async function render11(host) {
     body
   );
   await load();
-  timer = window.setInterval(() => void load(), 12e4);
-  return () => {
-    if (timer) window.clearInterval(timer);
-  };
+  return startPolling(() => void load(), 12e4, "dragon");
 }
 var init_dragon = __esm({
   "src/pages/dragon.ts"() {
     "use strict";
     init_api();
     init_store();
+    init_polling();
     init_table();
   }
 });
@@ -9875,12 +10030,12 @@ var init_dragon = __esm({
 // src/pages/notes.ts
 var notes_exports = {};
 __export(notes_exports, {
-  render: () => render12
+  render: () => render13
 });
 function newId() {
   return `n_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
-async function render12(host) {
+async function render13(host) {
   const list = el("div", { class: "col" });
   const editor = el("textarea", { class: "textarea", placeholder: "\u8BB0\u5F55\u4F60\u7684\u590D\u76D8\u601D\u8DEF\u3001\u4EA4\u6613\u8BA1\u5212\u4E0E\u7ED3\u8BBA\u2026" });
   const titleInput = el("input", { class: "input", placeholder: "\u6807\u9898" });
@@ -9990,9 +10145,9 @@ var init_notes = __esm({
 // src/pages/news.ts
 var news_exports = {};
 __export(news_exports, {
-  render: () => render13
+  render: () => render14
 });
-async function render13(host) {
+async function render14(host) {
   const body = el("div", { class: "col" });
   const input = el("input", {
     class: "input",
@@ -10059,9 +10214,9 @@ var init_news = __esm({
 // src/pages/research.ts
 var research_exports = {};
 __export(research_exports, {
-  render: () => render14
+  render: () => render15
 });
-async function render14(host) {
+async function render15(host) {
   let tab = "graph";
   let industry = "";
   const body = el("div");
@@ -10344,7 +10499,7 @@ var init_style = __esm({
 // src/pages/style.ts
 var style_exports = {};
 __export(style_exports, {
-  render: () => render15
+  render: () => render16
 });
 function cnDayStr(t) {
   const d = new Date(t + 8 * 36e5);
@@ -10362,7 +10517,7 @@ function buildModel(series) {
   });
   return { series, timeline, values };
 }
-async function render15(host) {
+async function render16(host) {
   const body = el("div");
   let cleanup = null;
   const theme = store.get().settings.theme;
@@ -10656,9 +10811,9 @@ var init_style2 = __esm({
 // src/pages/backtest.ts
 var backtest_exports = {};
 __export(backtest_exports, {
-  render: () => render16
+  render: () => render17
 });
-async function render16(host, _params) {
+async function render17(host, _params) {
   let secid = "1.600519";
   let secName = "\u8D35\u5DDE\u8305\u53F0";
   let klt = 101;
@@ -11137,11 +11292,10 @@ var init_backtest = __esm({
 // src/pages/stats.ts
 var stats_exports = {};
 __export(stats_exports, {
-  render: () => render17
+  render: () => render18
 });
-async function render17(host) {
+async function render18(host) {
   const body = el("div");
-  let timer = null;
   async function load() {
     body.replaceChildren(el("div", { class: "empty" }, ["\u52A0\u8F7D\u4E2D\u2026"]));
     try {
@@ -11245,16 +11399,14 @@ async function render17(host) {
     body
   );
   await load();
-  timer = window.setInterval(() => void load(), 9e4);
-  return () => {
-    if (timer) window.clearInterval(timer);
-  };
+  return startPolling(() => void load(), 9e4, "stats");
 }
 var init_stats = __esm({
   "src/pages/stats.ts"() {
     "use strict";
     init_api();
     init_store();
+    init_polling();
     init_table();
   }
 });
@@ -11262,9 +11414,9 @@ var init_stats = __esm({
 // src/pages/me.ts
 var me_exports = {};
 __export(me_exports, {
-  render: () => render18
+  render: () => render19
 });
-async function render18(host, _params) {
+async function render19(host, _params) {
   let cycle = "monthly";
   let tiers = store.get().tiers;
   let codeSent = false;
@@ -11324,7 +11476,7 @@ async function render18(host, _params) {
         const t = store.get().tiers.find((x) => x.id === account.user?.tier) ?? store.get().tier;
         store.set({ tier: t });
         toast("\u767B\u5F55\u6210\u529F", "ok");
-        render21();
+        render22();
       }).catch((e) => {
         toast(`\u767B\u5F55\u5931\u8D25\uFF1A${e.message}`, "warn");
       }).finally(() => {
@@ -11367,7 +11519,7 @@ async function render18(host, _params) {
           onclick: () => {
             void store.pushCloud().then(() => {
               toast("\u5DF2\u63A8\u9001\u81EA\u9009\u3001\u7B14\u8BB0\u4E0E\u63D0\u9192\u5230\u4E91\u7AEF", "ok");
-              render21();
+              render22();
             });
           }
         }, ["\u7ACB\u5373\u540C\u6B65"]),
@@ -11376,7 +11528,7 @@ async function render18(host, _params) {
           onclick: () => {
             void store.logout().then(() => {
               toast("\u5DF2\u9000\u51FA\u767B\u5F55", "info");
-              render21();
+              render22();
             });
           }
         }, ["\u9000\u51FA\u767B\u5F55"])
@@ -11441,7 +11593,7 @@ async function render18(host, _params) {
       const t = store.get().tiers.find((x) => x.id === account.user?.tier) ?? store.get().tier;
       store.set({ tier: t });
       toast(`\u5DF2\u767B\u5F55\u6D4B\u8BD5\u4F1A\u5458\uFF1A${account.user?.nickname ?? phone}`, "ok");
-      render21();
+      render22();
     } catch (e) {
       toast(`\u6D4B\u8BD5\u767B\u5F55\u5931\u8D25\uFF1A${e.message}`, "warn");
     }
@@ -11454,7 +11606,7 @@ async function render18(host, _params) {
     try {
       await store.purchaseTier(tierId, "yearly");
       toast(`\u5DF2\u5207\u6362\u5230 ${tiers.find((t) => t.id === tierId)?.name ?? tierId}`, "ok");
-      render21();
+      render22();
     } catch (e) {
       toast(`\u5207\u6362\u5931\u8D25\uFF1A${e.message}`, "warn");
     }
@@ -11616,7 +11768,7 @@ async function render18(host, _params) {
     try {
       await store.purchaseTier(tierId, cycle);
       toast("\u8BA2\u9605\u6210\u529F", "ok");
-      render21();
+      render22();
     } catch (e) {
       toast(`\u8BA2\u9605\u5931\u8D25\uFF1A${e.message}`, "warn");
     }
@@ -11635,7 +11787,7 @@ async function render18(host, _params) {
         store.set({ tier: t });
       }
       toast("\u5DF2\u6062\u590D\u8D2D\u4E70\u8BB0\u5F55", "ok");
-      render21();
+      render22();
     } catch (e) {
       toast(`\u6062\u590D\u8D2D\u4E70\u5931\u8D25\uFF1A${e.message}`, "warn");
     }
@@ -11650,7 +11802,7 @@ async function render18(host, _params) {
           onclick: () => {
             store.set({ settings: { ...store.get().settings, theme: t.id } });
             applyTheme(t.id);
-            render21();
+            render22();
           }
         }, [t.n])
       );
@@ -11684,7 +11836,7 @@ async function render18(host, _params) {
             const cur = store.get().settings.defaultIndicators;
             const next = on ? cur.filter((x) => x !== ind.id) : [...cur, ind.id];
             store.set({ settings: { ...store.get().settings, defaultIndicators: next } });
-            render21();
+            render22();
           }
         }, [ind.name]);
       })
@@ -11703,7 +11855,7 @@ async function render18(host, _params) {
       ])
     ]);
   }
-  function render21() {
+  function render22() {
     const user = store.get().account.user;
     const children = [];
     if (!user) {
@@ -11748,7 +11900,7 @@ async function render18(host, _params) {
   } catch {
     testAccounts = [];
   }
-  render21();
+  render22();
   return () => void 0;
 }
 var CYCLES, CANDLE_STYLES;
@@ -12200,13 +12352,13 @@ var init_f10 = __esm({
 var stock_exports = {};
 __export(stock_exports, {
   openStock: () => openStock,
-  render: () => render19
+  render: () => render20
 });
 function cnDayStr2(t) {
   const d = new Date(t + 8 * 36e5);
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
 }
-async function render19(host, params) {
+async function render20(host, params) {
   let secid = params.secid ? String(params.secid) : "";
   let klt = 101;
   let fqt = 1;
@@ -12368,7 +12520,7 @@ async function render19(host, params) {
       ].join("\u3000");
     });
     if (series.source) {
-      const name = series.source === "sina" ? "\u65B0\u6D6A" : series.source === "tencent" ? "\u817E\u8BAF" : series.source;
+      const name = series.source === "sina" ? "\u65B0\u6D6A" : series.source === "tencent" ? "\u817E\u8BAF" : series.source === "tdx" ? "\u901A\u8FBE\u4FE1" : series.source;
       const adj = series.adjust === "none" ? "\u4E0D\u590D\u6743" : series.adjust === "qfq" ? "\u524D\u590D\u6743" : series.adjust === "hfq" ? "\u540E\u590D\u6743" : "";
       chartHost.append(el("div", {
         class: "tbl__src",
@@ -12418,7 +12570,7 @@ async function render19(host, params) {
         const series = await api.getIntraday(secid, dayCn, fqt);
         const mins = series.bars.filter((b) => Number.isFinite(b.close) && b.close > 0);
         if (!mins.length) {
-          note.textContent = "\u8BE5\u65E5\u5206\u65F6\u6570\u636E\u4E0D\u53EF\u7528\uFF08\u4E0A\u6E38\u5206\u949F\u7EBF\u53EA\u4FDD\u7559\u6700\u8FD1\u7EA6 30 \u4E2A\u4EA4\u6613\u65E5\uFF0C\u66F4\u65E9\u7684\u65E5\u671F\u6CA1\u6709\u5206\u65F6\u6570\u636E\uFF09";
+          note.textContent = "\u8BE5\u65E5\u5206\u65F6\u6570\u636E\u4E0D\u53EF\u7528\uFF1A\u672C\u5730\u901A\u8FBE\u4FE1\u5206\u949F\u7EBF\u4EC5\u8986\u76D6\u6709\u9650\u5386\u53F2\u533A\u95F4\uFF0C\u5728\u7EBF\u6E90\u53EA\u63D0\u4F9B\u6700\u8FD1\u6570\u4E2A\u4EA4\u6613\u65E5\uFF1B\u8FD9\u6BB5\u65E5\u671F\u65E0\u4EFB\u4F55\u6570\u636E\u6E90\u6709\u5206\u949F\u7EBF\u3002\u4E0A\u65B9\u65E5K\u6570\u636E\u4E0D\u53D7\u5F71\u54CD\u3002";
           return;
         }
         const lastClose = mins[mins.length - 1].close;
@@ -12432,7 +12584,7 @@ async function render19(host, params) {
           note.textContent = "\u8BE5\u65E5\u5206\u65F6\u6570\u636E\u4E0D\u53EF\u7528";
           return;
         }
-        const src = series.source ? series.source === "sina" ? "\u65B0\u6D6A" : series.source === "tencent" ? "\u817E\u8BAF" : series.source : "\u4E1C\u8D22\u4E3B\u901A\u9053";
+        const src = series.source ? series.source === "sina" ? "\u65B0\u6D6A" : series.source === "tencent" ? "\u817E\u8BAF" : series.source === "tdx" ? "\u901A\u8FBE\u4FE1" : series.source : "\u4E1C\u8D22\u4E3B\u901A\u9053";
         note.textContent = `\u5F53\u65E5\u5206\u65F6\uFF08${src} \xB7 ${mins.length} \u6839 5 \u5206\u949F\u7EBF \xB7 \u6628\u6536 ${fmtNum(prevClose)}\uFF09`;
       } catch (e) {
         note.textContent = `\u5206\u65F6\u52A0\u8F7D\u5931\u8D25\uFF1A${e.message}`;
@@ -13345,9 +13497,9 @@ var init_drawing = __esm({
 // src/pages/drawing.ts
 var drawing_exports = {};
 __export(drawing_exports, {
-  render: () => render20
+  render: () => render21
 });
-async function render20(host, _params) {
+async function render21(host, _params) {
   const settings = store.get().settings;
   let tool = "none";
   let chart = null;
@@ -13548,6 +13700,7 @@ init_nav();
 
 // src/pages/registry.ts
 var PAGES = [
+  { id: "deepthink", name: "\u6DF1\u5EA6\u5206\u6790", load: () => Promise.resolve().then(() => (init_deepthink(), deepthink_exports)) },
   { id: "home", name: "\u9996\u9875", load: () => Promise.resolve().then(() => (init_home(), home_exports)) },
   { id: "layout", name: "\u5E03\u5C40", flush: true, load: () => Promise.resolve().then(() => (init_layoutPage(), layoutPage_exports)) },
   { id: "quotes", name: "\u884C\u60C5", load: () => Promise.resolve().then(() => (init_quotes(), quotes_exports)) },
@@ -13566,9 +13719,26 @@ var PAGES = [
   { id: "backtest", name: "\u56DE\u6D4B", feature: "backtest", load: () => Promise.resolve().then(() => (init_backtest(), backtest_exports)) },
   { id: "stats", name: "\u7EDF\u8BA1", load: () => Promise.resolve().then(() => (init_stats(), stats_exports)) },
   { id: "me", name: "\u6211\u7684", load: () => Promise.resolve().then(() => (init_me(), me_exports)) },
-  // 个股详情：不在左轨（从任意列表点进去），但必须是正式页面而不是占位
-  { id: "stock", name: "\u4E2A\u80A1\u8BE6\u60C5", hiddenInRail: true, flush: true, load: () => Promise.resolve().then(() => (init_stock(), stock_exports)) },
-  { id: "drawing", name: "\u7ED8\u56FE\u5DE5\u5177", hiddenInRail: true, load: () => Promise.resolve().then(() => (init_drawing2(), drawing_exports)) }
+  // 个股详情：不在左轨（从任意列表点进去），但必须是正式页面而不是占位。
+  // Pro 及以上开放（2026-12-01 需求）：所有入口都汇聚到 openStock → 这里统一门控，
+  // 无权限时 shell 渲染锁页，各调用方（搜索/行情/自选/热力图/布局）无需各自判断。
+  {
+    id: "stock",
+    name: "\u4E2A\u80A1\u8BE6\u60C5",
+    feature: "stockDetail",
+    hiddenInRail: true,
+    flush: true,
+    load: () => Promise.resolve().then(() => (init_stock(), stock_exports))
+  },
+  // 绘图工具：原先是硬编码的左轨入口（绕过门控），现改为 registry 统一管理，
+  // Pro 及以上可见可用，低档位显示锁标。
+  {
+    id: "drawing",
+    name: "\u7ED8\u56FE\u5DE5\u5177",
+    feature: "drawing",
+    dockBottom: true,
+    load: () => Promise.resolve().then(() => (init_drawing2(), drawing_exports))
+  }
 ];
 
 // src/core/selftest.ts
@@ -13614,6 +13784,7 @@ var BASE_INDICATORS = ["ma", "ema", "macd", "boll", "atr", "rsi", "kdj", "vol"];
 var ADVANCED = ["supertrend", "smartmoney", "vp_range", "pd_range", "ad_range", "vp_single"];
 var CHAN = ["chan_merge", "chan_fenxing", "chan_bi", "chan_duanduan", "chan_zhongshu"];
 var TUNNEL = ["tunnel"];
+var PRO_PAGE_FEATURES = ["stockDetail", "drawing"];
 var TIERS = [
   {
     id: "free",
@@ -13702,7 +13873,8 @@ var TIERS = [
         "tunnel",
         "dynamicColumns",
         "backtest",
-        "ai"
+        "ai",
+        ...PRO_PAGE_FEATURES
       ]
     }
   },
@@ -13744,7 +13916,8 @@ var TIERS = [
         "capital",
         "style",
         "backtest",
-        "ai"
+        "ai",
+        ...PRO_PAGE_FEATURES
       ]
     }
   },
@@ -13786,7 +13959,8 @@ var TIERS = [
         "capital",
         "style",
         "backtest",
-        "ai"
+        "ai",
+        ...PRO_PAGE_FEATURES
       ]
     }
   }

@@ -82,7 +82,13 @@ textarea {
   padding: 0 var(--sp-12);
   background: var(--surface-dim);
   border-bottom: 1px solid var(--outline);
-  z-index: 30;
+  /*
+   * 50 必须高于锁页（.lock z-index:30）：锁页与顶栏同处根层叠上下文，
+   * 之前同为 30 时 DOM 靠后的锁页盖住了顶栏搜索下拉——停留在锁页 Tab 时
+   * 打开搜索，下拉条目点不到（被锁页层拦截 pointer events）。
+   * 仍低于 modal(60) / toast(90)：模态与提示永远在最上层。
+   */
+  z-index: 50;
 }
 
 .shl__brand {

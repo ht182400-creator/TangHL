@@ -2363,6 +2363,36 @@ function getIndustryGraph() {
 function getIndustryPanorama(industry) {
   return request(`/research/industry${qs({ industry })}`);
 }
+function getDtEngine() {
+  return request("/dt/engine");
+}
+function getDtHealth() {
+  return request("/deepthink/health");
+}
+function searchDt(q) {
+  return request(`/deepthink/search${qs({ q })}`);
+}
+function getDtQuote(secid) {
+  return request(`/deepthink/quote${qs({ secid })}`);
+}
+function getDtKline(secid, period = "day", limit = 260) {
+  return request(`/deepthink/kline${qs({ secid, period, limit })}`);
+}
+function getDtMinute(secid, date = "") {
+  return request(`/deepthink/minute${qs({ secid, date })}`);
+}
+function getDtFundamentals(secid, price = 0) {
+  return request(`/deepthink/fundamentals${qs({ secid, price: price || void 0 })}`);
+}
+function getDtFull(secid) {
+  return request(`/deepthink/full${qs({ secid })}`);
+}
+function getDtBacktest() {
+  return request("/deepthink/backtest");
+}
+function getDtWatchlist() {
+  return request("/deepthink/watchlist");
+}
 function getTiers() {
   return cached("tiers", () => request("/tiers"), 6e5);
 }
@@ -2432,6 +2462,16 @@ var api = {
   runBacktest,
   getUserData,
   putUserData,
+  getDtEngine,
+  getDtHealth,
+  searchDt,
+  getDtQuote,
+  getDtKline,
+  getDtMinute,
+  getDtFundamentals,
+  getDtFull,
+  getDtBacktest,
+  getDtWatchlist,
   invalidateCache
 };
 

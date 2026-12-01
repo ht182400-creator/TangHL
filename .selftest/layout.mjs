@@ -698,7 +698,10 @@ var FEATURE_LABELS = {
   capital: "\u8D44\u91D1\u76D1\u63A7",
   style: "\u5E02\u573A\u98CE\u683C",
   backtest: "\u7B56\u7565\u56DE\u6D4B",
-  ai: "AI \u52A9\u624B"
+  ai: "AI \u52A9\u624B",
+  // Pro 及以上专属页面
+  stockDetail: "\u4E2A\u80A1\u8BE6\u60C5",
+  drawing: "\u7ED8\u56FE\u5DE5\u5177"
 };
 function featureLabel(id) {
   return FEATURE_LABELS[id] ?? id;
@@ -715,6 +718,7 @@ var BASE_INDICATORS = ["ma", "ema", "macd", "boll", "atr", "rsi", "kdj", "vol"];
 var ADVANCED = ["supertrend", "smartmoney", "vp_range", "pd_range", "ad_range", "vp_single"];
 var CHAN = ["chan_merge", "chan_fenxing", "chan_bi", "chan_duanduan", "chan_zhongshu"];
 var TUNNEL = ["tunnel"];
+var PRO_PAGE_FEATURES = ["stockDetail", "drawing"];
 var TIERS = [
   {
     id: "free",
@@ -803,7 +807,8 @@ var TIERS = [
         "tunnel",
         "dynamicColumns",
         "backtest",
-        "ai"
+        "ai",
+        ...PRO_PAGE_FEATURES
       ]
     }
   },
@@ -845,7 +850,8 @@ var TIERS = [
         "capital",
         "style",
         "backtest",
-        "ai"
+        "ai",
+        ...PRO_PAGE_FEATURES
       ]
     }
   },
@@ -887,7 +893,8 @@ var TIERS = [
         "capital",
         "style",
         "backtest",
-        "ai"
+        "ai",
+        ...PRO_PAGE_FEATURES
       ]
     }
   }

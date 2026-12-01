@@ -6,6 +6,7 @@
 
 import { api } from '../core/api';
 import { el } from '../core/store';
+import { startPolling } from '../core/polling';
 import { fmtAmount, fmtOrDash, fmtPct, pctClass } from './table';
 import { buildHeatGroups, pctToRgb, squarify } from '../market/heatmap';
 import { codeLabel, displayCode } from '../core/secid';
@@ -45,7 +46,6 @@ function goPage(pageId: string): void {
 
 export async function render(host: HTMLElement, _params: Record<string, unknown>): Promise<() => void> {
   const body = el('div');
-  let timer: number | null = null;
 
   /* ------------------------------ 工具 ------------------------------ */
 
@@ -222,8 +222,6 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
   );
 
   await load();
-  timer = window.setInterval(() => void load(), 60_000);
-  return () => {
-    if (timer) window.clearInterval(timer);
-  };
+  // 数据刷新轮询统一走 startPolling：异常隔离 / 防重入 / 页面隐藏暂停（见 core/polling.ts）
+  return startPolling(() => void load(), 60_000, 'home');
 }
