@@ -995,6 +995,21 @@ CROSS_DOWN: CROSS(DEA,DIF);
 - **验证**：`npm test` 22/22（新增 4 个路径重写用例），typecheck/build 通过；
   端到端 9 条 URL 全部 200（首页/静态/API/报告/引擎状态），`rewrittenStatic=true`、`rewrittenApi=true`。
 
+## SSE 代理 bug：200 次请求 + 进度条卡住（2026-12-01）
+
+现象：截图里「保存并分析」后进度条停在低位、DevTools 显示约 200 次 `api/analyze/events` 请求。
+
+根因：`dt-proxy.mjs` 里给普通接口设超时的代码写成了
+`setTimeout(() => ctrl.abort(), isSse ? 0 : ...)` —— SSE 分支超时是 **0ms**，
+fetch 刚发出就被 abort，返回 502；前端 `es.onerror` 关掉 SSE 回退轮询，
+轮询每次又重连 SSE，形成请求风暴，进度永远走不完。
+
+修复：SSE 不设超时（Python 侧最多 5 分钟自行结束），只保留一个不会触发的占位对象；
+并去掉手动追加的 `Content-Type`（上游已给，重复会变成 `text/event-stream, text/event-stream`）。
+
+验证：`tools/dt-proxy-sse.test.mjs` 用假上游走真实 `handleProxy` 回归测试（3 个事件全透传）；
+`npm test` 24/24；浏览器实测「保存并分析」进度从 5% 推进到「分析完成 / 100%」，0 控制台错误。
+
 ## 本地通达信优先数据源（2026-12-01）
 
 需求：把行情/K 线取数从「东财主通道 + 在线降级」改成 `deepthinkcomp_stock` 的思路——

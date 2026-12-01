@@ -198,7 +198,15 @@ export async function handleProxy(req, res, pathname, url) {
   const body = Buffer.concat(chunks);
 
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), isSse ? 0 : isLongPath(sub) ? DT_LONG_TIMEOUT_MS : DT_TIMEOUT_MS);
+  /*
+   * SSE 绝不能设超时：setTimeout(..., 0) 会在 fetch 刚发出就 abort，
+   * 前端 EventSource 收到 502 → onerror → 回退轮询 → 每次又重连，
+   * 表现为「200 次不停请求 + 进度条卡住」。
+   * SSE 由 Python 侧最多 5 分钟后自行结束，这里只挂一个不会被触发的定时器占位。
+   */
+  const timer = isSse
+    ? { unref() {} }
+    : setTimeout(() => ctrl.abort(), isLongPath(sub) ? DT_LONG_TIMEOUT_MS : DT_TIMEOUT_MS);
 
   try {
     const headers = { ...req.headers };
@@ -229,7 +237,8 @@ export async function handleProxy(req, res, pathname, url) {
 
     const isText = TEXT_TYPES.some((t) => ct.includes(t));
     if (isSse) {
-      res.writeHead(upstream.status, { ...outHeaders, 'Content-Type': 'text/event-stream; charset=utf-8' });
+      // 上游已经给了 text/event-stream，不要再追加一次，否则会出现重复 Content-Type
+      res.writeHead(upstream.status, { ...outHeaders });
       if (upstream.body) {
         const reader = upstream.body.getReader();
         for (;;) {
