@@ -184,12 +184,14 @@ tanghulu-web/
 
 ## 四、数据来源
 
-全部为公开接口，由后端代理以规避浏览器跨域：
+K 线与历史分时以**本地通达信为第一优先级**，在线公开接口由后端代理以规避浏览器跨域。
+完整优先级：`本地通达信 → 腾讯 → 新浪 → 东财（最后兜底）`；报价因通达信无实时 tick，
+顺序为 `腾讯 → 新浪 → 本地通达信昨收 → 东财`。
 
 | 能力 | 接口 |
 | --- | --- |
-| 实时行情 | `push2.eastmoney.com/api/qt/stock/get`、`/api/qt/clist/get` |
-| K 线 | `push2his.eastmoney.com/api/qt/stock/kline/get` |
+| 实时行情 | `qt.gtimg.cn`（腾讯）→ 新浪清单 → 本地通达信昨收 → `push2.eastmoney.com/api/qt/stock/get` |
+| K 线（日/周/月/分钟） | 本地通达信 `vipdoc/{sh,sz,bj}/lday/*.day`、`minline/*.lc1` → 腾讯 → 新浪 → `push2his.eastmoney.com/api/qt/stock/kline/get` |
 | 资金流向 | `push2his.eastmoney.com/api/qt/stock/fflow/kline/get` |
 | 涨停/跌停/炸板池 | `push2ex.eastmoney.com/getTopicZTPool` 等 |
 | 龙虎榜 | `datacenter-web.eastmoney.com` `RPT_DAILYBILLBOARD_DETAILSNEW` |
@@ -216,6 +218,27 @@ tanghulu-web/
 | 分钟 K 线（1/5/15/30/60） | `push2his .../kline/get` | 腾讯 `kline/mkline` → 新浪 `scale=1~60` | 腾讯分钟线单次约 320 根且不复权；新浪分钟线**带真实成交额** |
 | 板块 K 线（RRG 用） | 东财板块指数历史 | 取板块市值前 8 大成分股，**流通市值加权合成指数**（OHLC/量/额全合成） | 趋势与相对强弱可比，但与东财板块指数不是同一指数（腾讯 `fqkline` 一个请求只回一只标的，故必须逐只并发拉取） |
 | 资金流向 | `push2his .../fflow/kline/get` | 新浪资金流 + 腾讯快照交叉 | 主力净额 / 超大单 / 大单 / 中单 / 小单；**主力净占比 = 主力净额 ÷ 当日成交额**（与东财 `f57` 同口径），`ratioSource` 标注来源（`upstream` / `equivalent` / `derived` / `unknown`）；**缺分母时占比为 `null` 显示「—」，不用 0 冒充** |
+
+### 本地通达信数据源（默认第一优先级）
+
+实现在 `server/tdx.mjs`，配置集中在 `server/config.mjs`，逻辑移植自 `deepthinkcomp_stock/sources/tdx.py`。
+
+- **数据目录**：环境变量 `TDX_ROOT` 指向通达信安装目录下的 `vipdoc`，可用任意本地路径覆盖；
+  日线读 `vipdoc/{sh,sz,bj}/lday/{mkt}{code}.day`（每条 32 字节），
+  分钟线读 `vipdoc/{sh,sz,bj}/minline/{mkt}{code}.lc1`（每条 32 字节）。
+- **周期**：日线直读；周线每 5 根日线聚合、月线每 22 根；m1/m5/m15/m30/m60 由 1 分钟线聚合。
+- **来源标注**：返回体带 `source: 'tdx'`、`adjust: 'none'`，界面显示「通达信 · 不复权」徽标。
+  本地 `.day/.lc1` 是未复权数据，绝不冒充前复权。
+- **成交量量纲**：实测 `.day` 的 vol 是「股」（`amount / close ≈ vol`），代码用最后一根自动判定，
+  接近则除以 100 转成「手」；`.lc1` 的 vol 恒按「股」转「手」。
+- **新鲜度守卫**：`.lc1` 常落后 `.day` 数月。请求「最近 N 根」分钟线时若本地分钟末日期早于日线末日期，
+  主动降级到腾讯/新浪，避免拿几个月前的分时冒充最近分时；显式指定 `beg/end` 的历史回溯不受此限制。
+- **报价**：通达信没有实时 tick，`getQuote` 只在腾讯、新浪都失效时返回最后一个交易日收盘价，
+  并置 `stale: true`、显示「昨收」，绝不冒充实时价。
+- **演练开关**：`TANGHULU_FORCE_FALLBACK=1` 会跳过本地源，专门验证在线降级链。
+
+`npm test` 运行 `tools/tdx.test.mjs`（10 个用例，覆盖二进制解析、聚合、区间过滤、
+量纲判定、异常文件、板块拒绝与新鲜度守卫）。
 
 ### 盘前 / 集合竞价的口径（09:15–09:30）
 
