@@ -697,8 +697,8 @@ function ema(src, n) {
 }
 function macdOf(src, fast = 12, slow = 26, signal = 9) {
   const ef = ema(src, fast);
-  const es = ema(src, slow);
-  const dif = ef.map((v, i) => v - es[i]);
+  const es2 = ema(src, slow);
+  const dif = ef.map((v, i) => v - es2[i]);
   const dea = ema(dif, signal);
   const hist = dif.map((v, i) => 2 * (v - dea[i]));
   return { dif, dea, hist };
@@ -4454,12 +4454,12 @@ function computeLayout(w, h, spec) {
     vol = { x: 0, y, w: contentW, h: volH };
     y += volH;
   }
-  const subs = [];
+  const subs2 = [];
   spec.subPanes.forEach((p, i) => {
     const ph = Math.max(0, subHeights[i] ?? 0);
     if (ph <= 0) return;
     const th = ph >= 30 ? SUB_TITLE_H : Math.max(8, Math.floor(ph * 0.4));
-    subs.push({
+    subs2.push({
       spec: p,
       rect: { x: 0, y, w: contentW, h: Math.max(0, ph - th) },
       height: ph,
@@ -4467,7 +4467,7 @@ function computeLayout(w, h, spec) {
     });
     y += ph;
   });
-  return { main, vol, subs, contentH };
+  return { main, vol, subs: subs2, contentH };
 }
 function fmtMD(t) {
   const d = new Date(t);
@@ -5382,15 +5382,15 @@ function windowValues(src, i, len) {
 }
 function baseEnv(bars) {
   const n = bars.length;
-  const close = bars.map((b) => Number.isFinite(b.close) ? b.close : null);
+  const close2 = bars.map((b) => Number.isFinite(b.close) ? b.close : null);
   const open = bars.map((b) => Number.isFinite(b.open) ? b.open : null);
   const high = bars.map((b) => Number.isFinite(b.high) ? b.high : null);
   const low = bars.map((b) => Number.isFinite(b.low) ? b.low : null);
   const vol = bars.map((b) => Number.isFinite(b.volume) ? b.volume : null);
   const amount = bars.map((b) => Number.isFinite(b.amount) ? b.amount : null);
-  const lc = close.map((_, i) => i === 0 ? null : close[i - 1]);
+  const lc = close2.map((_, i) => i === 0 ? null : close2[i - 1]);
   const env = /* @__PURE__ */ new Map();
-  env.set("CLOSE", close);
+  env.set("CLOSE", close2);
   env.set("OPEN", open);
   env.set("HIGH", high);
   env.set("LOW", low);
@@ -5399,7 +5399,7 @@ function baseEnv(bars) {
   env.set("AMOUNT", amount);
   env.set("AMO", amount);
   env.set("LC", lc);
-  env.set("C", close);
+  env.set("C", close2);
   env.set("O", open);
   env.set("H", high);
   env.set("L", low);
@@ -6217,19 +6217,19 @@ function multiSelect(opts) {
     root.classList.add("is-open");
     document.addEventListener("click", onDocClick, true);
   }
-  function close() {
+  function close2() {
     root.classList.remove("is-open");
     document.removeEventListener("click", onDocClick, true);
   }
   function toggle() {
-    if (root.classList.contains("is-open")) close();
+    if (root.classList.contains("is-open")) close2();
     else open();
   }
   function onDocClick(e) {
-    if (!root.contains(e.target)) close();
+    if (!root.contains(e.target)) close2();
   }
   function onKey(e) {
-    if (e.key === "Escape") close();
+    if (e.key === "Escape") close2();
   }
   document.addEventListener("keydown", onKey);
   function syncLabel() {
@@ -6258,7 +6258,7 @@ function multiSelect(opts) {
     setTitle(text) {
       trigger.title = text;
     },
-    close
+    close: close2
   };
 }
 var init_multiselect = __esm({
@@ -6299,8 +6299,8 @@ function openScriptPanel(onChange) {
       return;
     }
     const names = tscriptOutputNames(code);
-    const subs = parsed.stmts.filter((s) => s.pane === "sub").length;
-    checkBox.textContent = names.length ? `\u6821\u9A8C\u901A\u8FC7\uFF1A${names.length} \u6761\u8F93\u51FA\uFF08${names.join(" / ")}\uFF09${subs ? `\uFF0C\u5176\u4E2D ${subs} \u6761\u753B\u5728\u526F\u56FE` : ""}` : "\u6CA1\u6709\u89E3\u6790\u51FA\u4EFB\u4F55\u8F93\u51FA\u8BED\u53E5\uFF08\u6BCF\u884C\u9700\u8981\u300C\u8F93\u51FA\u540D: \u8868\u8FBE\u5F0F;\u300D\uFF09";
+    const subs2 = parsed.stmts.filter((s) => s.pane === "sub").length;
+    checkBox.textContent = names.length ? `\u6821\u9A8C\u901A\u8FC7\uFF1A${names.length} \u6761\u8F93\u51FA\uFF08${names.join(" / ")}\uFF09${subs2 ? `\uFF0C\u5176\u4E2D ${subs2} \u6761\u753B\u5728\u526F\u56FE` : ""}` : "\u6CA1\u6709\u89E3\u6790\u51FA\u4EFB\u4F55\u8F93\u51FA\u8BED\u53E5\uFF08\u6BCF\u884C\u9700\u8981\u300C\u8F93\u51FA\u540D: \u8868\u8FBE\u5F0F;\u300D\uFF09";
     checkBox.className = "page__sub";
     checkBox.style.color = "var(--up)";
   }
@@ -6763,6 +6763,7 @@ function openSymbolPicker(opts) {
     class: "picker__row",
     onclick: () => {
       onPick(secid, name);
+      modal.remove();
       toast(`\u5DF2\u8F7D\u5165\u300C${name}\u300D`, "ok");
     }
   }, [
@@ -8624,6 +8625,89 @@ var init_screener = __esm({
   }
 });
 
+// src/core/quoteStream.ts
+function unionSecids() {
+  const all = /* @__PURE__ */ new Set();
+  for (const s of subs) for (const secid of s.secids) all.add(secid);
+  return [...all];
+}
+function close() {
+  if (es) {
+    es.close();
+    es = null;
+  }
+}
+function rebuild() {
+  close();
+  const secids = unionSecids();
+  if (!secids.length || document.hidden) return;
+  let opened = false;
+  es = new EventSource(`/api/stream/quotes?secids=${encodeURIComponent(secids.join(","))}`);
+  es.onopen = () => {
+    opened = true;
+    errorStreak = 0;
+  };
+  es.onerror = () => {
+    errorStreak += 1;
+    if (!opened && errorStreak >= MAX_ERROR_STREAK) fallbackAll();
+  };
+  es.addEventListener("quotes", (ev) => {
+    try {
+      const { quotes } = JSON.parse(ev.data);
+      const arrived = new Map(quotes.map((q) => [q.secid, q]));
+      for (const sub of subs) {
+        const mine = [...sub.secids].map((s) => arrived.get(s)).filter(Boolean);
+        if (mine.length) sub.listener(mine);
+      }
+    } catch (e) {
+      console.error("[quoteStream] \u63A8\u9001\u6570\u636E\u89E3\u6790\u5931\u8D25", e);
+    }
+  });
+}
+function fallbackAll() {
+  console.error("[quoteStream] SSE \u8FDE\u7EED\u5931\u8D25\uFF0C\u56DE\u9000\u8F6E\u8BE2");
+  close();
+  const list = [...subs];
+  subs.clear();
+  for (const sub of list) sub.onFallback?.();
+}
+function subscribeQuotes(secids, listener, onFallback) {
+  if (!secids.length) return () => {
+  };
+  subs.add({ secids: new Set(secids), listener, onFallback });
+  hookVisibility2();
+  rebuild();
+  return () => {
+    for (const s of subs) {
+      if (s.listener === listener) {
+        subs.delete(s);
+        break;
+      }
+    }
+    if (subs.size) rebuild();
+    else close();
+  };
+}
+function hookVisibility2() {
+  if (visibilityHooked2) return;
+  visibilityHooked2 = true;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) close();
+    else if (subs.size) rebuild();
+  });
+}
+var MAX_ERROR_STREAK, es, errorStreak, subs, visibilityHooked2;
+var init_quoteStream = __esm({
+  "src/core/quoteStream.ts"() {
+    "use strict";
+    MAX_ERROR_STREAK = 3;
+    es = null;
+    errorStreak = 0;
+    subs = /* @__PURE__ */ new Set();
+    visibilityHooked2 = false;
+  }
+});
+
 // src/pages/watchlist.ts
 var watchlist_exports = {};
 __export(watchlist_exports, {
@@ -8631,6 +8715,8 @@ __export(watchlist_exports, {
 });
 async function render6(host) {
   let activeGroup = store.get().watchGroups[0]?.id ?? "default";
+  let stopStream = null;
+  let stopPoll = null;
   const groupBar = el("div", { class: "row" });
   const tableHost = el("div");
   function renderGroups() {
@@ -8643,6 +8729,7 @@ async function render6(host) {
             activeGroup = g.id;
             renderGroups();
             void refresh();
+            applyLive();
           }
         }, [`${g.name} (${g.secids.length})`])
       );
@@ -8658,6 +8745,7 @@ async function render6(host) {
           activeGroup = id;
           renderGroups();
           void refresh();
+          applyLive();
         }
       }, ["\uFF0B \u65B0\u5EFA\u5206\u7EC4"])
     );
@@ -8680,6 +8768,7 @@ async function render6(host) {
           store.set({ watchGroups: secids });
           await store.pushCloud();
           void refresh();
+          applyLive();
         }
       }, ["\uFF0B \u6DFB\u52A0\u6807\u7684"])
     );
@@ -8705,6 +8794,29 @@ async function render6(host) {
       tableHost.replaceChildren(el("div", { class: "empty" }, [`\u52A0\u8F7D\u5931\u8D25\uFF1A${e.message}`]));
     }
   }
+  function applyLive() {
+    stopStream?.();
+    stopStream = null;
+    stopPoll?.();
+    stopPoll = null;
+    const group = store.get().watchGroups.find((g) => g.id === activeGroup);
+    const secids = group?.secids ?? [];
+    if (!secids.length) return;
+    stopStream = subscribeQuotes(
+      secids,
+      (quotes) => {
+        tableHost.replaceChildren(
+          renderQuoteTable(quotes, {
+            watchable: true,
+            onRow: (q) => openStock(q.secid)
+          })
+        );
+      },
+      () => {
+        stopPoll = startPolling(() => void refresh(), 15e3, "watchlist");
+      }
+    );
+  }
   host.append(
     el("div", { class: "page__head" }, [
       el("h2", { class: "page__title" }, ["\u81EA\u9009"]),
@@ -8716,7 +8828,11 @@ async function render6(host) {
   );
   renderGroups();
   await refresh();
-  return startPolling(() => void refresh(), 15e3, "watchlist");
+  applyLive();
+  return () => {
+    stopStream?.();
+    stopPoll?.();
+  };
 }
 var init_watchlist = __esm({
   "src/pages/watchlist.ts"() {
@@ -8725,6 +8841,7 @@ var init_watchlist = __esm({
     init_store();
     init_nav();
     init_polling();
+    init_quoteStream();
     init_table();
   }
 });
@@ -10471,16 +10588,16 @@ function styleColor(s, i, theme = "dark") {
   const palette = themeOf(theme).series;
   return palette[i % palette.length];
 }
-function synthBar(t, close, prevClose) {
+function synthBar(t, close2, prevClose) {
   return {
     t,
     open: prevClose,
-    high: Math.max(prevClose, close),
-    low: Math.min(prevClose, close),
-    close,
+    high: Math.max(prevClose, close2),
+    low: Math.min(prevClose, close2),
+    close: close2,
     volume: 0,
     amount: 0,
-    pct: prevClose > 0 ? (close / prevClose - 1) * 100 : 0,
+    pct: prevClose > 0 ? (close2 / prevClose - 1) * 100 : 0,
     turnover: 0
   };
 }
@@ -13807,6 +13924,7 @@ init_tscript();
 init_tierGate();
 init_api();
 init_polling();
+init_quoteStream();
 
 // server/screenerRule.mjs
 var SCREENER_FIELD_MIN2 = {
@@ -14572,6 +14690,80 @@ async function runCoreSelfTest() {
       console.error = origErr;
       globalThis.window = origWindow;
       globalThis.document = origDoc;
+    }
+  }
+  {
+    const origES = globalThis.EventSource;
+    const origHidden = false;
+    class FakeES {
+      static last = null;
+      url;
+      closed = false;
+      onopen = null;
+      onerror = null;
+      handlers = /* @__PURE__ */ new Map();
+      constructor(url) {
+        this.url = url;
+        FakeES.last = this;
+      }
+      addEventListener(type, fn) {
+        const list = this.handlers.get(type) ?? [];
+        list.push(fn);
+        this.handlers.set(type, list);
+      }
+      close() {
+        this.closed = true;
+      }
+      fire(type, data) {
+        for (const fn of this.handlers.get(type) ?? []) fn({ data });
+      }
+    }
+    globalThis.EventSource = FakeES;
+    globalThis.document = {
+      hidden: origHidden,
+      addEventListener: () => {
+      }
+    };
+    try {
+      const gotA = [];
+      const gotB = [];
+      const stopA = subscribeQuotes(["1.600519"], (qs2) => gotA.push(...qs2.map((q) => q.secid)));
+      const stopB = subscribeQuotes(["0.300750"], (qs2) => gotB.push(...qs2.map((q) => q.secid)));
+      const es1 = FakeES.last;
+      check(
+        "quoteStream\uFF1A\u591A\u8BA2\u9605\u5408\u5E76\u4E3A\u5E76\u96C6\u8FDE\u63A5",
+        es1.url.includes("1.600519") && es1.url.includes("0.300750"),
+        es1.url
+      );
+      es1.onopen?.();
+      es1.fire("quotes", JSON.stringify({
+        quotes: [
+          { secid: "1.600519", price: 1 },
+          { secid: "0.300750", price: 2 }
+        ]
+      }));
+      check("quoteStream\uFF1A\u8BA2\u9605 A \u53EA\u6536\u5230\u81EA\u5DF1\u7684\u6807\u7684", gotA.join() === "1.600519", gotA.join());
+      check("quoteStream\uFF1A\u8BA2\u9605 B \u53EA\u6536\u5230\u81EA\u5DF1\u7684\u6807\u7684", gotB.join() === "0.300750", gotB.join());
+      stopA();
+      check(
+        "quoteStream\uFF1A\u6CE8\u9500\u540E\u8FDE\u63A5\u6536\u655B\u4E3A\u5269\u4F59\u8BA2\u9605",
+        !FakeES.last.closed && FakeES.last.url.includes("0.300750") && !FakeES.last.url.includes("1.600519"),
+        FakeES.last.url
+      );
+      stopB();
+      check("quoteStream\uFF1A\u5168\u90E8\u6CE8\u9500\u540E\u5173\u95ED\u8FDE\u63A5", FakeES.last.closed);
+      let fellBack = false;
+      const stopC = subscribeQuotes(["1.600519"], () => {
+      }, () => {
+        fellBack = true;
+      });
+      const es2 = FakeES.last;
+      for (let i = 0; i < 3; i++) es2.onerror?.();
+      check("quoteStream\uFF1A\u8FDE\u7EED\u5931\u8D25\u81EA\u52A8\u56DE\u9000\u8F6E\u8BE2", fellBack);
+      check("quoteStream\uFF1A\u56DE\u9000\u540E\u8FDE\u63A5\u5173\u95ED", es2.closed);
+      stopC();
+    } finally {
+      globalThis.EventSource = origES;
     }
   }
   return { ok: failed === 0, details, failed };

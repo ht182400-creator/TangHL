@@ -24,6 +24,7 @@ import { agentReply, generateTscript } from './agent.mjs';
 import { buildIndustryPanorama, buildRhythm } from './analysis.mjs';
 import * as dt from './deepthink.mjs';
 import * as dtProxy from './dt-proxy.mjs';
+import { createQuotesStream } from './quotes-sse.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -277,6 +278,41 @@ function parseFqt(raw) {
 /* ---------- 健康检查 ---------- */
 get('/api/health', async (_req, res) => {
   json(res, { ok: true, service: 'tanghulu-web', time: Date.now() });
+});
+
+/* ---------- 行情报价 SSE 推送（替代多页面重复轮询） ---------- */
+/**
+ * GET /api/stream/quotes?secids=1.600519,0.000001
+ * ------------------------------------------------------------------
+ * 服务端按 secid 并集聚合拉上游（fetchQuotes 内部自带 5s memo 缓存），
+ * 按客户端订阅集过滤下发；无订阅者时自动停表。事件格式：
+ *   event: quotes
+ *   data: {"ts":...,"quotes":[...]}
+ * 行情是免费能力，不走 Bearer 鉴权（EventSource 也无法自定义请求头）。
+ */
+const quotesStream = createQuotesStream({ fetchQuotes: (secids) => up.fetchQuotes(secids) });
+
+/** SSE 订阅上限：一次订阅 200 只已远超任何页面真实用量，防恶意长清单 */
+const STREAM_MAX_SECIDS = 200;
+
+get('/api/stream/quotes', (req, res, _p, url) => {
+  const secids = String(url.searchParams.get('secids') || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(validSecid);
+  if (!secids.length) return json(res, { message: '缺少合法 secids' }, 400);
+  if (secids.length > STREAM_MAX_SECIDS) {
+    return json(res, { message: `secids 最多 ${STREAM_MAX_SECIDS} 个` }, 400);
+  }
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no', // 若被反代，禁止缓冲 SSE
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.write(': connected\n\n');
+  quotesStream.addClient(res, secids);
 });
 
 /* ---------- 行情 ---------- */

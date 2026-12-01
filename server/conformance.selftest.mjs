@@ -121,10 +121,10 @@ const ROUTES = [
 
 /*
  * 注册路由数契约（含参数化 user-data 与鉴权接口）—— 覆盖 server/index.mjs 里注册的全部端点。
- * 2026-12-01：deepthinkcomp_stock 全站集成新增 11 条端点
- * （/api/deepthink/* 9 条 + /api/dt/engine + /api/dt/stats），28 → 39。
+ * 2026-12-01：deepthinkcomp_stock 全站集成新增 11 条端点（28 → 39）；
+ * 行情 SSE 推送新增 /api/stream/quotes（39 → 40）。
  */
-const ROUTE_COUNT_EXPECTED = 39;
+const ROUTE_COUNT_EXPECTED = 40;
 
 {
   const passed = [];
@@ -488,7 +488,7 @@ const ROUTE_COUNT_EXPECTED = 39;
   const registered = [...src.matchAll(/^(get|post|put)\('(\/api\/[^']*)'/gm)].map((m) => m[2]);
   const uniq = [...new Set(registered)];
   check(
-    'TC-API-14 服务端注册的 API 端点总数符合预期（39 条）',
+    'TC-API-14 服务端注册的 API 端点总数符合预期（40 条）',
     uniq.length === ROUTE_COUNT_EXPECTED,
     `实际 ${uniq.length} 条：${uniq.join(' ')}`,
   );

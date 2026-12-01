@@ -45,6 +45,7 @@ import { evalTscript } from './tscript';
 import { tierNameForFeature } from './tierGate';
 import { ApiError, getQuotes, invalidateCache } from './api';
 import { startPolling } from './polling';
+import { subscribeQuotes } from './quoteStream';
 import {
   SCREENER_FIELD_MIN as SERVER_SCREENER_FIELD_MIN,
   screenerHit as serverScreenerHit,
@@ -740,6 +741,94 @@ export async function runCoreSelfTest(): Promise<SelfTestResult> {
       console.error = origErr;
       (globalThis as unknown as { window?: unknown }).window = origWindow;
       (globalThis as unknown as { document?: unknown }).document = origDoc;
+    }
+  }
+
+  /* ---------------- 13. 行情 SSE 订阅层（quoteStream.ts） ---------------- */
+  /*
+   * SSE 推送替代轮询后，这里是唯一的数据通道入口。用可控假 EventSource 验证：
+   * 多订阅合并为并集连接 / 推送按订阅集过滤分发 / 注销后连接收敛 /
+   * 从未连上且连续失败 → 自动回退轮询（onFallback）。
+   */
+  {
+    const origES = (globalThis as unknown as { EventSource?: unknown }).EventSource;
+    const origHidden = false;
+    /** 可控假 EventSource：记录实例与 url，手动触发 open/error/quotes */
+    class FakeES {
+      static last: FakeES | null = null;
+      url: string;
+      closed = false;
+      onopen: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      private handlers = new Map<string, ((ev: { data: string }) => void)[]>();
+      constructor(url: string) {
+        this.url = url;
+        FakeES.last = this;
+      }
+      addEventListener(type: string, fn: (ev: { data: string }) => void): void {
+        const list = this.handlers.get(type) ?? [];
+        list.push(fn);
+        this.handlers.set(type, list);
+      }
+      close(): void {
+        this.closed = true;
+      }
+      fire(type: string, data: string): void {
+        for (const fn of this.handlers.get(type) ?? []) fn({ data });
+      }
+    }
+    (globalThis as unknown as { EventSource?: unknown }).EventSource = FakeES;
+    (globalThis as unknown as { document?: unknown }).document = {
+      hidden: origHidden,
+      addEventListener: () => {},
+    };
+
+    try {
+      // 1) 多订阅合并为并集连接
+      const gotA: string[] = [];
+      const gotB: string[] = [];
+      const stopA = subscribeQuotes(['1.600519'], (qs) => gotA.push(...qs.map((q) => q.secid)));
+      const stopB = subscribeQuotes(['0.300750'], (qs) => gotB.push(...qs.map((q) => q.secid)));
+      const es1 = FakeES.last!;
+      check(
+        'quoteStream：多订阅合并为并集连接',
+        es1.url.includes('1.600519') && es1.url.includes('0.300750'),
+        es1.url,
+      );
+
+      // 2) 推送按订阅集过滤分发
+      es1.onopen?.();
+      es1.fire('quotes', JSON.stringify({
+        quotes: [
+          { secid: '1.600519', price: 1 },
+          { secid: '0.300750', price: 2 },
+        ],
+      }));
+      check('quoteStream：订阅 A 只收到自己的标的', gotA.join() === '1.600519', gotA.join());
+      check('quoteStream：订阅 B 只收到自己的标的', gotB.join() === '0.300750', gotB.join());
+
+      // 3) 注销 A 后连接收敛为 B 的集合
+      stopA();
+      check(
+        'quoteStream：注销后连接收敛为剩余订阅',
+        !FakeES.last!.closed && FakeES.last!.url.includes('0.300750') && !FakeES.last!.url.includes('1.600519'),
+        FakeES.last!.url,
+      );
+      stopB();
+      check('quoteStream：全部注销后关闭连接', FakeES.last!.closed);
+
+      // 4) 从未连上且连续失败 → onFallback 触发（轮询兜底入口）
+      let fellBack = false;
+      const stopC = subscribeQuotes(['1.600519'], () => {}, () => {
+        fellBack = true;
+      });
+      const es2 = FakeES.last!;
+      for (let i = 0; i < 3; i++) es2.onerror?.();
+      check('quoteStream：连续失败自动回退轮询', fellBack);
+      check('quoteStream：回退后连接关闭', es2.closed);
+      stopC();
+    } finally {
+      (globalThis as unknown as { EventSource?: unknown }).EventSource = origES;
     }
   }
 

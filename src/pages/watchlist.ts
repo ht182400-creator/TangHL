@@ -6,10 +6,14 @@ import { api } from '../core/api';
 import { el, store, toast } from '../core/store';
 import { openStock } from '../core/nav';
 import { startPolling } from '../core/polling';
+import { subscribeQuotes } from '../core/quoteStream';
 import { renderQuoteTable } from './table';
 
 export async function render(host: HTMLElement): Promise<() => void> {
   let activeGroup = store.get().watchGroups[0]?.id ?? 'default';
+  /** SSE 推送订阅与轮询兜底（applyLive 统一管理，随分组切换重建） */
+  let stopStream: (() => void) | null = null;
+  let stopPoll: (() => void) | null = null;
 
   const groupBar = el('div', { class: 'row' });
   const tableHost = el('div');
@@ -24,6 +28,7 @@ export async function render(host: HTMLElement): Promise<() => void> {
             activeGroup = g.id;
             renderGroups();
             void refresh();
+            applyLive(); // 分组切换 → 重建订阅（applyLive 在下方定义，onclick 运行时可用）
           },
         }, [`${g.name} (${g.secids.length})`]),
       );
@@ -39,6 +44,7 @@ export async function render(host: HTMLElement): Promise<() => void> {
           activeGroup = id;
           renderGroups();
           void refresh();
+          applyLive();
         },
       }, ['＋ 新建分组']),
     );
@@ -61,6 +67,7 @@ export async function render(host: HTMLElement): Promise<() => void> {
           store.set({ watchGroups: secids });
           await store.pushCloud();
           void refresh();
+          applyLive(); // 新标的加入 → 重建订阅让推送覆盖它
         },
       }, ['＋ 添加标的']),
     );
@@ -88,6 +95,36 @@ export async function render(host: HTMLElement): Promise<() => void> {
     }
   }
 
+  /**
+   * 行情数据通道管理（P2 SSE 通道）：
+   * 首选 /api/stream/quotes 服务端推送（5s 节流 + 心跳，比原 15s 轮询更新更及时）；
+   * SSE 连不上时 onFallback 自动回退 15s 轮询。分组切换 / 加标的时重建订阅。
+   */
+  function applyLive(): void {
+    stopStream?.();
+    stopStream = null;
+    stopPoll?.();
+    stopPoll = null;
+    const group = store.get().watchGroups.find((g) => g.id === activeGroup);
+    const secids = group?.secids ?? [];
+    if (!secids.length) return; // 空分组无需订阅
+    stopStream = subscribeQuotes(
+      secids,
+      (quotes) => {
+        tableHost.replaceChildren(
+          renderQuoteTable(quotes, {
+            watchable: true,
+            onRow: (q) => openStock(q.secid),
+          }),
+        );
+      },
+      () => {
+        // SSE 不可用（端点失败/代理断流）→ 回退轮询兜底
+        stopPoll = startPolling(() => void refresh(), 15_000, 'watchlist');
+      },
+    );
+  }
+
   host.append(
     el('div', { class: 'page__head' }, [
       el('h2', { class: 'page__title' }, ['自选']),
@@ -100,6 +137,10 @@ export async function render(host: HTMLElement): Promise<() => void> {
 
   renderGroups();
   await refresh();
+  applyLive();
 
-  return startPolling(() => void refresh(), 15_000, 'watchlist');
+  return () => {
+    stopStream?.();
+    stopPoll?.();
+  };
 }
