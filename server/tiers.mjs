@@ -23,6 +23,15 @@ const ADVANCED = ['supertrend', 'smartmoney', 'vp_range', 'pd_range', 'ad_range'
 const CHAN = ['chan_merge', 'chan_fenxing', 'chan_bi', 'chan_duanduan', 'chan_zhongshu'];
 const TUNNEL = ['tunnel'];
 
+/**
+ * Pro 及以上档位开放的专属页面（2026-12-01 需求）。
+ * - `stockDetail` 个股详情页：所有入口（搜索 / 行情列表 / 自选 / 热力图 / 布局双击）
+ *   都汇聚到 openStock() → 'stock' 页，前端按 feature 统一门控；
+ * - `drawing` 绘图工具页：左轨入口由 registry 统一生成，锁标自动显示。
+ * Lite 与免费档不含，锁定文案由 tierNameForFeature 推导出「Pro」。
+ */
+const PRO_PAGE_FEATURES = ['stockDetail', 'drawing'];
+
 export const TIERS = [
   {
     id: 'free',
@@ -87,6 +96,7 @@ export const TIERS = [
         'screener',
         'chan', 'tunnel', 'dynamicColumns',
         'backtest', 'ai',
+        ...PRO_PAGE_FEATURES,
       ],
     },
   },
@@ -112,6 +122,7 @@ export const TIERS = [
         'screener',
         'chan', 'tunnel', 'dynamicColumns',
         'rrg', 'capital', 'style', 'backtest', 'ai',
+        ...PRO_PAGE_FEATURES,
       ],
     },
   },
@@ -137,6 +148,7 @@ export const TIERS = [
         'screener',
         'chan', 'tunnel', 'dynamicColumns',
         'rrg', 'capital', 'style', 'backtest', 'ai',
+        ...PRO_PAGE_FEATURES,
       ],
     },
   },
@@ -157,7 +169,7 @@ export function tierOf(id) {
  *
  * - 13800000000 → 免费：验证「未解锁」时的锁定态
  * - 13800000001 → Lite
- * - 13800000002 → Pro：解锁缠论 / 多空隧道 / 回测 / AI 写指标
+ * - 13800000002 → Pro：解锁缠论 / 多空隧道 / 回测 / AI 写指标 / 个股详情 / 绘图工具
  * - 13800000003 → Pro+：再解锁 RRG / 筛选器 / 资金监控 / 市场风格
  * - 13800000004 → Ultra：全功能 + 最高配额
  *
@@ -166,7 +178,7 @@ export function tierOf(id) {
 export const TEST_ACCOUNTS = [
   { phone: '13800000000', tier: 'free', label: '免费 · 测试锁定态' },
   { phone: '13800000001', tier: 'lite', label: 'Lite' },
-  { phone: '13800000002', tier: 'pro', label: 'Pro · 缠论 / 回测 / AI' },
+  { phone: '13800000002', tier: 'pro', label: 'Pro · 缠论 / 回测 / AI / 个股详情 / 绘图' },
   { phone: '13800000003', tier: 'pro_plus', label: 'Pro+ · RRG / 筛选器 / 资金 / 风格' },
   { phone: '13800000004', tier: 'ultra', label: 'Ultra · 全功能最高配额' },
 ];

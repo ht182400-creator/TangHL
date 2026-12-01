@@ -289,8 +289,17 @@ function check(name, cond, extra = '') {
   );
 
   const upstreamSrc = readFileSync(join(HERE, 'upstream.mjs'), 'utf8');
-  const fetchKlineBody = upstreamSrc.match(/export async function fetchKline\([\s\S]*?\n\}\n/);
-  const body = fetchKlineBody ? fetchKlineBody[0] : '';
+  /*
+   * 截断守卫：四级数据源链改造后，fetchKline 只剩调度逻辑，
+   * 东财主通道（含其内部腾讯/新浪兜底）拆成了独立函数 fetchKlineEastmoney。
+   * 「最近 N 根」契约的调用点分布在这两个函数体里，断言必须合并检查，
+   * 只查 fetchKline 一个函数体会漏掉主通道的截断（曾因此误报 FAIL）。
+   */
+  const fnBody = (name) => {
+    const m = upstreamSrc.match(new RegExp(`async function ${name}\\([\\s\\S]*?\\n\\}\\n`));
+    return m ? m[0] : '';
+  };
+  const body = fnBody('fetchKline') + fnBody('fetchKlineEastmoney');
   check(
     'K 线：fetchKline 在非区间请求路径上调用了 takeLastBars',
     /takeLastBars\(all, limit\)/.test(body) && /takeLastBars\(out\.bars, limit\)/.test(body),

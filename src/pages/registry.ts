@@ -9,8 +9,10 @@ export interface PageDef {
   name: string;
   /** 需要的会员能力；为空表示免费可用 */
   feature?: string;
-  /** 是否从左轨隐藏（如「绘图」） */
+  /** 是否从左轨隐藏（如「个股详情」，从列表点进去） */
   hiddenInRail?: boolean;
+  /** 左轨置底显示（带分隔线，如「绘图工具」），仍走统一会员门控 */
+  dockBottom?: boolean;
   /** 整页铺满（无内边距） */
   flush?: boolean;
   /**
@@ -45,7 +47,24 @@ export const PAGES: PageDef[] = [
   { id: 'backtest', name: '回测', feature: 'backtest', load: () => import('./backtest') },
   { id: 'stats', name: '统计', load: () => import('./stats') },
   { id: 'me', name: '我的', load: () => import('./me') },
-  // 个股详情：不在左轨（从任意列表点进去），但必须是正式页面而不是占位
-  { id: 'stock', name: '个股详情', hiddenInRail: true, flush: true, load: () => import('./stock') },
-  { id: 'drawing', name: '绘图工具', hiddenInRail: true, load: () => import('./drawing') },
+  // 个股详情：不在左轨（从任意列表点进去），但必须是正式页面而不是占位。
+  // Pro 及以上开放（2026-12-01 需求）：所有入口都汇聚到 openStock → 这里统一门控，
+  // 无权限时 shell 渲染锁页，各调用方（搜索/行情/自选/热力图/布局）无需各自判断。
+  {
+    id: 'stock',
+    name: '个股详情',
+    feature: 'stockDetail',
+    hiddenInRail: true,
+    flush: true,
+    load: () => import('./stock'),
+  },
+  // 绘图工具：原先是硬编码的左轨入口（绕过门控），现改为 registry 统一管理，
+  // Pro 及以上可见可用，低档位显示锁标。
+  {
+    id: 'drawing',
+    name: '绘图工具',
+    feature: 'drawing',
+    dockBottom: true,
+    load: () => import('./drawing'),
+  },
 ];

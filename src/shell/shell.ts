@@ -13,6 +13,8 @@ export interface ShellHandle {
   go(pageId: string, params?: Record<string, unknown>): void;
   refresh(): void;
   openAgent(): void;
+  /** Agent 抽屉开→关、关→开（顶栏 🤖 按钮用开关语义，避免开着时重复点击把面板重渲染） */
+  toggleAgent(): void;
   toggleTheme(): void;
 }
 
@@ -150,7 +152,7 @@ export function mountShell(root: HTMLElement): ShellHandle {
       : '当前为免费档（点击查看会员权益）';
   }
 
-  const agentBtn = el('span', { class: 'shl__act', title: 'Agent 对话', onclick: () => handle.openAgent() }, ['🤖']);
+  const agentBtn = el('span', { class: 'shl__act', title: 'Agent 对话', onclick: () => handle.toggleAgent() }, ['🤖']);
   const themeBtn = el('span', {
     class: 'shl__act',
     title: '切换主题',
@@ -383,7 +385,7 @@ export function mountShell(root: HTMLElement): ShellHandle {
   for (const def of PAGES) {
     if (def.hiddenInRail) continue;
     const tile = el('div', {
-      class: 'shl__tile',
+      class: 'shl__tile' + (def.dockBottom ? ' shl__draw' : ''),
       dataset: { page: def.id },
       title: def.name,
       draggable: DRAGGABLE[def.id] ? 'true' : undefined,
@@ -399,20 +401,37 @@ export function mountShell(root: HTMLElement): ShellHandle {
     }
     navList.append(tile);
   }
-  const drawTile = el('div', {
-    class: 'shl__tile shl__draw',
-    title: '绘图工具',
-    onclick: () => go('drawing'),
-  }, [
-    el('span', { class: 'shl__ico' }, [NAV_ICONS.drawing]),
-    el('span', { class: 'shl__lb' }, ['绘图']),
-  ]);
-  navList.append(drawTile);
+  /*
+   * 「绘图工具」原先在这里硬编码一个绕过会员门控的左轨入口；
+   * 现已移入 registry（dockBottom + feature: 'drawing'），
+   * 由上面的循环统一生成 —— 锁标、置底分隔线样式（shl__draw）与门控全部一致。
+   */
 
   /* --------------------------- Agent 抽屉 --------------------------- */
   const agentDrawer = el('aside', { class: 'drawer' });
   drawer.agent = agentDrawer;
   document.body.append(agentDrawer);
+
+  /** 关闭 Agent 抽屉（✕ 按钮 / Esc / 点外部共用同一出口，保证行为一致） */
+  function closeAgent(): void {
+    agentDrawer.classList.remove('is-open');
+  }
+
+  /* Esc 关闭：抽屉打开时按 Esc 随时关掉（输入框聚焦时同样生效） */
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && agentDrawer.classList.contains('is-open')) closeAgent();
+  });
+  /*
+   * 点外部关闭：点击落在抽屉之外且不在触发按钮上时关闭。
+   * 事件时序：agentBtn 的 onclick（toggleAgent）先于 document 冒泡监听执行，
+   * 所以「点按钮打开」的那次 click 在这里会被 agentBtn.contains(t) 排除，不会刚开就关。
+   */
+  document.addEventListener('click', (e) => {
+    const t = e.target as Node;
+    if (!agentDrawer.classList.contains('is-open')) return;
+    if (agentDrawer.contains(t) || agentBtn.contains(t)) return;
+    closeAgent();
+  });
 
   /* ----------------------------- 行为 ----------------------------- */
   function go(pageId: string, params?: Record<string, unknown>): void {
@@ -436,10 +455,22 @@ export function mountShell(root: HTMLElement): ShellHandle {
     agentDrawer.classList.add('is-open');
     clear(agentDrawer);
     const { renderAgentPanel } = await import('../pages/agent');
-    renderAgentPanel(agentDrawer, () => agentDrawer.classList.remove('is-open'));
+    renderAgentPanel(agentDrawer, closeAgent);
   }
 
-  const handle: ShellHandle = { go, refresh: () => void renderPage(openTabs.find((t) => t.id === activeTabId)), openAgent, toggleTheme };
+  /** 顶栏 🤖 按钮：开→关、关→开 */
+  function toggleAgent(): void {
+    if (agentDrawer.classList.contains('is-open')) closeAgent();
+    else void openAgent();
+  }
+
+  const handle: ShellHandle = {
+    go,
+    refresh: () => void renderPage(openTabs.find((t) => t.id === activeTabId)),
+    openAgent,
+    toggleAgent,
+    toggleTheme,
+  };
 
   /* --------------------------- 初始渲染 --------------------------- */
   applyTheme(store.get().settings.theme);

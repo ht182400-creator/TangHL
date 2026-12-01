@@ -36,6 +36,9 @@ const FEATURE_LABELS: Record<string, string> = {
   style: '市场风格',
   backtest: '策略回测',
   ai: 'AI 助手',
+  // Pro 及以上专属页面
+  stockDetail: '个股详情',
+  drawing: '绘图工具',
 };
 
 /** 功能 id 的中文名（未知 id 原样返回，不做臆测） */

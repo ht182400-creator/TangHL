@@ -202,6 +202,16 @@ check('canUseIndicator(lite, chan_bi) = false', canUseIndicator('lite', 'chan_bi
 check('canUseIndicator(pro, chan_bi) = true', canUseIndicator('pro', 'chan_bi') === true);
 check('未知档位回退到免费档', tierOf('nonexistent').id === 'free');
 
+/* Pro 及以上专属页面（2026-12-01：个股详情 / 绘图工具对 Pro 及以上开放） */
+check('canUse(free, stockDetail) = false', canUse('free', 'stockDetail') === false);
+check('canUse(lite, stockDetail) = false', canUse('lite', 'stockDetail') === false);
+check('canUse(pro, stockDetail) = true', canUse('pro', 'stockDetail') === true);
+check('canUse(ultra, stockDetail) = true', canUse('ultra', 'stockDetail') === true);
+check('canUse(free, drawing) = false', canUse('free', 'drawing') === false);
+check('canUse(lite, drawing) = false', canUse('lite', 'drawing') === false);
+check('canUse(pro, drawing) = true', canUse('pro', 'drawing') === true);
+check('canUse(ultra, drawing) = true', canUse('ultra', 'drawing') === true);
+
 /* ------------------------------------------------------------------ */
 
 export function runTiersSelfTest() {
