@@ -315,7 +315,16 @@ export async function render(host: HTMLElement, params: Record<string, unknown>)
         const series = await api.getIntraday(secid, dayCn, fqt);
         const mins = series.bars.filter((b) => Number.isFinite(b.close) && b.close > 0);
         if (!mins.length) {
-          note.textContent = '该日分时数据不可用（上游分钟线只保留最近约 30 个交易日，更早的日期没有分时数据）';
+          /*
+           * 分时数据覆盖的真实边界（已实测）：
+           * - 本地通达信 .lc1：每只票只缓存约 3 个月（如 920505 为 2026-05-06 ~ 08-14）；
+           * - 在线源（腾讯/新浪）：只给最近约 5 个交易日的历史分时。
+           * 因此中间大段日期任何源都没有分钟线。旧文案「上游只保留 30 个交易日」
+           * 会把用户误导成「再等等就有」，实际是取不到，必须说清。
+           */
+          note.textContent =
+            '该日分时数据不可用：本地通达信分钟线仅覆盖有限历史区间，在线源只提供最近数个交易日；' +
+            '这段日期无任何数据源有分钟线。上方日K数据不受影响。';
           return;
         }
         /*
