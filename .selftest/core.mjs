@@ -2447,12 +2447,19 @@ var deepthink_exports = {};
 __export(deepthink_exports, {
   render: () => render
 });
-async function render(host) {
+function dtStockUrl(secid) {
+  const [market, code] = String(secid).split(".");
+  const prefix = market === "1" ? "sh" : market === "0" ? "sz" : market === "90" ? "bj" : "";
+  if (!prefix || !code) return "/dt/";
+  return `/dt/#/stock/${prefix}${code}?from=research`;
+}
+async function render(host, params = {}) {
+  const secid = typeof params.secid === "string" ? params.secid : "";
   const status = el("span", { class: "page__sub num" }, ["\u68C0\u6D4B\u5F15\u64CE\u2026"]);
   const frame = el("iframe", {
     class: "dt-frame",
     title: "\u6DF1\u5EA6\u5206\u6790\uFF08deepthinkcomp_stock\uFF09",
-    src: "/dt/"
+    src: secid ? dtStockUrl(secid) : "/dt/"
   });
   function reload() {
     try {
@@ -12261,7 +12268,18 @@ async function render17(host) {
                 "tbody",
                 {},
                 nodes.slice(0, 80).map(
-                  (n) => el("tr", {}, [
+                  (n) => el("tr", {
+                    // 点击板块 → 切到「行业全景」并选中该板块，查看详细成分股
+                    onclick: () => {
+                      industry = n.name;
+                      tab = "panorama";
+                      tabs.querySelectorAll("button").forEach((b) => b.classList.remove("is-on"));
+                      tabs.querySelector("button:nth-child(2)")?.classList.add("is-on");
+                      void refresh();
+                    },
+                    title: "\u70B9\u51FB\u67E5\u770B\u6210\u5206\u80A1",
+                    style: { cursor: "pointer" }
+                  }, [
                     el("td", {}, [n.name]),
                     el("td", { class: `num ${pctClass(n.pct)}` }, [fmtPct(n.pct)]),
                     el("td", { class: "num" }, [fmtAmount(n.amount)]),
@@ -12302,7 +12320,12 @@ async function render17(host) {
                 "tbody",
                 {},
                 p.members.slice(0, 60).map(
-                  (m) => el("tr", {}, [
+                  (m) => el("tr", {
+                    // 成分股双击打开个股详情（K线 + 分时），与行情表一致
+                    ondblclick: () => openStock(m.secid),
+                    title: "\u53CC\u51FB\u67E5\u770B\u4E2A\u80A1\u8BE6\u60C5",
+                    style: { cursor: "pointer" }
+                  }, [
                     el("td", {}, [`${m.name} `, el("span", { class: "tbl__code" }, [m.code])]),
                     el("td", { class: "num" }, [m.price.toFixed(2)]),
                     el("td", { class: `num ${pctClass(m.pct)}` }, [fmtPct(m.pct)]),
@@ -12395,6 +12418,7 @@ var init_research = __esm({
     "use strict";
     init_api();
     init_store();
+    init_nav();
     init_table();
   }
 });
@@ -14557,7 +14581,13 @@ async function render22(host, params) {
             renderHead();
             toast(watched ? "\u5DF2\u79FB\u51FA\u81EA\u9009" : "\u5DF2\u52A0\u5165\u81EA\u9009", watched ? "info" : "ok");
           }
-        }, [watched ? "\u2605 \u79FB\u51FA\u81EA\u9009" : "\u2606 \u52A0\u5165\u81EA\u9009"])
+        }, [watched ? "\u2605 \u79FB\u51FA\u81EA\u9009" : "\u2606 \u52A0\u5165\u81EA\u9009"]),
+        el("button", {
+          class: "btn btn--sm",
+          title: "\u5728\u6DF1\u5EA6\u5206\u6790\u4E2D\u67E5\u770B\u8BE5\u80A1\u7684\u64CD\u4F5C\u5361\u3001\u63A8\u8350\u903B\u8F91\u4E0E\u5B8C\u6574\u62A5\u544A",
+          // 带 secid 跳深度分析页，对方前端用 hash 路由直达「个股详情」
+          onclick: () => goPage("deepthink", { secid: quote.secid })
+        }, ["\u6DF1\u5EA6\u5206\u6790"])
       ])
     );
   }

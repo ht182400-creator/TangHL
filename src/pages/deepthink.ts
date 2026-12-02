@@ -14,12 +14,26 @@
 import { api } from '../core/api';
 import { el } from '../core/store';
 
-export async function render(host: HTMLElement): Promise<() => void> {
+/**
+ * 把糖葫芦 secid 转成深度分析的 hash 路由（#/stock/sh600519?from=research）。
+ * 深度分析前端用 hash 路由调度，没有该 hash 时默认停在「持仓操作卡」。
+ * @param secid 糖葫芦 secid，如 1.600519 / 0.002197
+ */
+function dtStockUrl(secid: string): string {
+  const [market, code] = String(secid).split('.');
+  const prefix = market === '1' ? 'sh' : market === '0' ? 'sz' : market === '90' ? 'bj' : '';
+  if (!prefix || !code) return '/dt/';
+  return `/dt/#/stock/${prefix}${code}?from=research`;
+}
+
+export async function render(host: HTMLElement, params: Record<string, unknown> = {}): Promise<() => void> {
+  /** 支持从其它页面带 secid 直达个股详情（如投研页成分股） */
+  const secid = typeof params.secid === 'string' ? params.secid : '';
   const status = el('span', { class: 'page__sub num' }, ['检测引擎…']);
   const frame = el('iframe', {
     class: 'dt-frame',
     title: '深度分析（deepthinkcomp_stock）',
-    src: '/dt/',
+    src: secid ? dtStockUrl(secid) : '/dt/',
   }) as HTMLIFrameElement;
 
   /** 手动重载 iframe（用户点击「刷新」时） */

@@ -4,6 +4,7 @@
 
 import { api } from '../core/api';
 import { el } from '../core/store';
+import { openStock } from '../core/nav';
 import { fmtAmount, fmtPct, pctClass } from './table';
 
 type Tab = 'graph' | 'panorama' | 'leader' | 'search';
@@ -65,7 +66,18 @@ export async function render(host: HTMLElement): Promise<() => void> {
                   'tbody',
                   {},
                   nodes.slice(0, 80).map((n) =>
-                    el('tr', {}, [
+                    el('tr', {
+                      // 点击板块 → 切到「行业全景」并选中该板块，查看详细成分股
+                      onclick: () => {
+                        industry = n.name;
+                        tab = 'panorama';
+                        tabs.querySelectorAll('button').forEach((b) => b.classList.remove('is-on'));
+                        (tabs.querySelector('button:nth-child(2)') as HTMLElement)?.classList.add('is-on');
+                        void refresh();
+                      },
+                      title: '点击查看成分股',
+                      style: { cursor: 'pointer' },
+                    }, [
                       el('td', {}, [n.name]),
                       el('td', { class: `num ${pctClass(n.pct)}` }, [fmtPct(n.pct)]),
                       el('td', { class: 'num' }, [fmtAmount(n.amount)]),
@@ -107,7 +119,12 @@ export async function render(host: HTMLElement): Promise<() => void> {
                 'tbody',
                 {},
                 p.members.slice(0, 60).map((m) =>
-                  el('tr', {}, [
+                  el('tr', {
+                    // 成分股双击打开个股详情（K线 + 分时），与行情表一致
+                    ondblclick: () => openStock(m.secid),
+                    title: '双击查看个股详情',
+                    style: { cursor: 'pointer' },
+                  }, [
                     el('td', {}, [`${m.name} `, el('span', { class: 'tbl__code' }, [m.code])]),
                     el('td', { class: 'num' }, [m.price.toFixed(2)]),
                     el('td', { class: `num ${pctClass(m.pct)}` }, [fmtPct(m.pct)]),
