@@ -173,6 +173,21 @@ export function getFull(secid) {
 }
 
 /**
+ * 本地财务面板（10 个子视图：财务指标/诊断/趋势/估值/杜邦/单季/变动/现金流/资产负债/量价）。
+ * 零网络、毫秒级，是原生个股页财务 tab 的数据源。
+ * @param {string} secid 糖葫芦标的标识
+ * @param {number} price 现价，用于 PE/PB/PS 估值口径
+ * @param {number} periods 报告期数量
+ */
+export function getFinanceFull(secid, price = 0, periods = 8) {
+  return call('/api/stock/finance_full', {
+    code: toDtCode(secid),
+    price,
+    periods,
+  });
+}
+
+/**
  * 回测绩效（deepthink 预生成的 JSON，不是实时计算）。
  */
 export function getBacktest() {

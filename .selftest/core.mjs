@@ -193,6 +193,9 @@ function getDtFundamentals(secid, price = 0) {
 function getDtFull(secid) {
   return request(`/deepthink/full${qs({ secid })}`);
 }
+function getDtFinanceFull(secid, price = 0, periods = 8) {
+  return cached(`dt-finance:${secid}:${price}`, () => request(`/deepthink/finance_full${qs({ secid, price: price || void 0, periods })}`), 3e5);
+}
 function getDtBacktest() {
   return request("/deepthink/backtest");
 }
@@ -292,6 +295,7 @@ var init_api = __esm({
       getDtMinute,
       getDtFundamentals,
       getDtFull,
+      getDtFinanceFull,
       getDtBacktest,
       getDtWatchlist,
       invalidateCache
@@ -2432,42 +2436,14 @@ function shell() {
 function goPage(pageId, params) {
   shell()?.go(pageId, params);
 }
-async function isDeepthinkReady() {
-  const now = Date.now();
-  if (deepthinkReady !== null && now - deepthinkCheckedAt < DT_READY_TTL) return deepthinkReady;
-  if (deepthinkProbe) return deepthinkProbe;
-  deepthinkProbe = (async () => {
-    try {
-      const s = await api.getDtEngine();
-      deepthinkReady = s.ready === true;
-    } catch {
-      deepthinkReady = false;
-    }
-    deepthinkCheckedAt = Date.now();
-    return deepthinkReady;
-  })();
-  try {
-    return await deepthinkProbe;
-  } finally {
-    deepthinkProbe = null;
-  }
-}
 function openStock(secid, crumbs = []) {
   if (!secid) return Promise.resolve();
-  return isDeepthinkReady().then((ready) => {
-    const pageId = ready ? "deepthink" : "stock";
-    goPage(pageId, crumbs.length ? { secid, crumbs } : { secid });
-  });
+  goPage("stock", crumbs.length ? { secid, crumbs } : { secid });
+  return Promise.resolve();
 }
-var deepthinkReady, DT_READY_TTL, deepthinkCheckedAt, deepthinkProbe;
 var init_nav = __esm({
   "src/core/nav.ts"() {
     "use strict";
-    init_api();
-    deepthinkReady = null;
-    DT_READY_TTL = 10 * 60 * 1e3;
-    deepthinkCheckedAt = 0;
-    deepthinkProbe = null;
   }
 });
 
@@ -7779,7 +7755,7 @@ async function render3(host) {
     try {
       const quotes = await api.getQuotes(secids.slice(0, 40));
       for (const q of quotes) paneNamesCache[q.secid] = q.name;
-      const table2 = renderQuoteTable(quotes, {
+      const table3 = renderQuoteTable(quotes, {
         watchable: false,
         onRow: (q) => apply(q),
         onRowDbl: (q) => {
@@ -7792,7 +7768,7 @@ async function render3(host) {
         targetSel,
         el("span", { class: "page__sub" }, ["\xB7 \u53CC\u51FB\u6253\u5F00\u4E2A\u80A1\u8BE6\u60C5"])
       ]);
-      body.replaceChildren(el("div", { class: "pane__stack" }, [bar, table2]));
+      body.replaceChildren(el("div", { class: "pane__stack" }, [bar, table3]));
       body.querySelectorAll(".tbl tbody tr").forEach((tr) => {
         tr.setAttribute("draggable", "true");
         tr.addEventListener("dragstart", (e) => {
@@ -10950,9 +10926,9 @@ async function render10(host, _params) {
       ctx.fillStyle = row === selected ? T.bgHigh : T.textSub;
       ctx.font = '11px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
       ctx.fillText(series[row].name, 6, y + MATRIX_ROW_H / 2 + 4);
-      cells.forEach((cell, col) => {
-        const alpha = Math.min(1, 0.35 + cell.weight / 18);
-        ctx.fillStyle = withAlpha(T.quad[cell.quad], alpha);
+      cells.forEach((cell2, col) => {
+        const alpha = Math.min(1, 0.35 + cell2.weight / 18);
+        ctx.fillStyle = withAlpha(T.quad[cell2.quad], alpha);
         ctx.fillRect(MATRIX_LABEL_W + col * colW + 0.5, y + 2, Math.max(1, colW - 1), MATRIX_ROW_H - 4);
       });
     });
@@ -10971,12 +10947,12 @@ async function render10(host, _params) {
       return;
     }
     hovered = hit.row;
-    const cell = buildQuadMatrix(series, rrgFrameAt(model, progress), MATRIX_COLS, model.perframe).cells[hit.row]?.[hit.col];
-    if (!cell) return;
+    const cell2 = buildQuadMatrix(series, rrgFrameAt(model, progress), MATRIX_COLS, model.perframe).cells[hit.row]?.[hit.col];
+    if (!cell2) return;
     tooltip.replaceChildren(
       el("div", {}, [series[hit.row].name]),
-      el("div", { class: "page__sub" }, [`\u7B2C ${cell.frame + 1} \u5E27 \xB7 ${RRG_QUAD_LABEL[cell.quad]}`]),
-      el("div", { class: "page__sub num" }, [`RS ${cell.r.toFixed(2)} / M ${cell.m.toFixed(2)}`])
+      el("div", { class: "page__sub" }, [`\u7B2C ${cell2.frame + 1} \u5E27 \xB7 ${RRG_QUAD_LABEL[cell2.quad]}`]),
+      el("div", { class: "page__sub num" }, [`RS ${cell2.r.toFixed(2)} / M ${cell2.m.toFixed(2)}`])
     );
     tooltip.style.display = "";
     tooltip.style.left = `${e.offsetX + 12}px`;
@@ -12291,20 +12267,20 @@ async function render17(host, params = {}) {
   const body = el("div");
   const input = el("input", { class: "input", placeholder: "\u68C0\u7D22\u884C\u4E1A\u3001\u4EA7\u54C1\u3001\u6982\u5FF5\u76F8\u5173\u7814\u62A5\u4E0E\u8D44\u8BAF", style: { width: "320px" } });
   const tabs = el("div", { class: "seg" });
-  const TABS2 = [
+  const TABS3 = [
     { id: "graph", name: "\u884C\u4E1A\u56FE\u8C31" },
     { id: "panorama", name: "\u884C\u4E1A\u5168\u666F" },
     { id: "leader", name: "\u677F\u5757\u9F99\u5934" },
     { id: "search", name: "\u667A\u80FD\u68C0\u7D22" }
   ];
-  for (const t of TABS2) {
+  for (const t of TABS3) {
     tabs.append(
       el("button", {
         class: tab === t.id ? "is-on" : "",
         onclick: () => {
           tab = t.id;
           tabs.querySelectorAll("button").forEach((b) => b.classList.remove("is-on"));
-          tabs.querySelector(`button:nth-child(${TABS2.indexOf(t) + 1})`)?.classList.add("is-on");
+          tabs.querySelector(`button:nth-child(${TABS3.indexOf(t) + 1})`)?.classList.add("is-on");
           void refresh();
         }
       }, [t.name])
@@ -14530,6 +14506,306 @@ var init_f10 = __esm({
   }
 });
 
+// src/pages/dtFinance.ts
+function cell(v, kind) {
+  if (v === null || v === void 0 || !Number.isFinite(v)) return "\u2014";
+  if (kind === "pct") return fmtNum(v, 2) + "%";
+  if (kind === "money") return fmtOrDash(v, 2);
+  return fmtNum(v, 2);
+}
+function table2(headers, rows) {
+  return el("div", { class: "tbl-wrap" }, [
+    el("table", { class: "tbl tbl--mini" }, [
+      el("thead", {}, [el("tr", {}, headers.map((h) => el("th", {}, [h])))]),
+      el("tbody", {}, rows.map((r) => el("tr", {}, r.map(
+        (c) => el("td", { class: typeof c === "number" ? "num" : "" }, [c === null || c === void 0 ? "\u2014" : String(c)])
+      ))))
+    ])
+  ]);
+}
+function kvList(items) {
+  return el("div", { class: "col" }, items.map(
+    ([k, v]) => el("div", { class: "row", style: { justifyContent: "space-between", gap: "12px", padding: "2px 0" } }, [
+      el("span", { class: "page__sub" }, [k]),
+      el("span", { class: "num" }, [v])
+    ])
+  ));
+}
+function shortPeriod(p) {
+  return /^\d{8}$/.test(p) ? `${p.slice(0, 4)}-${p.slice(4, 6)}-${p.slice(6)}` : p;
+}
+function indicatorsBody(t) {
+  if (!t?.rows?.length) return el("div", { class: "empty" }, ["\u8D22\u52A1\u6307\u6807\u6682\u65E0\u6570\u636E"]);
+  const head = ["\u6307\u6807", ...t.periods.map(shortPeriod)];
+  const rows = t.rows.map((r) => [
+    r.label,
+    ...t.periods.map((_, i) => cell(r.values?.[i], r.kind))
+  ]);
+  return el("div", { class: "col" }, [
+    el("div", { class: "page__sub" }, [`\u62A5\u8868\u671F ${t.periods.length} \u671F \xB7 \u6765\u6E90 ${t.source || "local_panel"}`]),
+    table2(head, rows)
+  ]);
+}
+function diagnoseBody(d) {
+  if (!d) return el("div", { class: "empty" }, ["\u8D22\u52A1\u8BCA\u65AD\u6682\u65E0\u6570\u636E"]);
+  const dims = Object.entries(d.dims ?? {}).map(([k, v]) => [DIM_NAMES[k] || k, cell(v, "pct")]);
+  const detail = Object.entries(d.detail ?? {}).map(([k, v]) => {
+    const names = {
+      roe_ttm: "ROE(TTM)",
+      roe_period: "ROE(\u62A5\u544A\u671F)",
+      gp_margin: "\u6BDB\u5229\u7387",
+      np_margin: "\u51C0\u5229\u7387",
+      rev_yoy: "\u8425\u6536\u540C\u6BD4",
+      np_yoy: "\u51C0\u5229\u540C\u6BD4",
+      debt_ratio: "\u8D44\u4EA7\u8D1F\u503A\u7387",
+      current_ratio: "\u6D41\u52A8\u6BD4\u7387",
+      ocf_to_np: "\u7ECF\u8425\u73B0\u91D1\u6D41/\u51C0\u5229",
+      asset_turnover: "\u603B\u8D44\u4EA7\u5468\u8F6C\u7387"
+    };
+    return [names[k] || k, cell(v)];
+  });
+  return el("div", { class: "col" }, [
+    el("div", { class: "row", style: { alignItems: "baseline", gap: "12px" } }, [
+      el("span", { class: "stat__v" }, [cell(d.score)]),
+      el("span", { class: "page__sub" }, [`/ 100 \u7EFC\u5408\u8BC4\u5206 \xB7 ${d.period}`])
+    ]),
+    el("div", { class: "grid grid--2" }, [kvList(dims), kvList(detail)])
+  ]);
+}
+function trendBody2(card) {
+  const t = card?.trend;
+  const periods = t?.periods ?? [];
+  if (!periods.length) return el("div", { class: "empty" }, ["\u6210\u957F\u8D8B\u52BF\u6682\u65E0\u6570\u636E"]);
+  const rows = [];
+  const series = [
+    { key: "rev_ttm_yi", label: "\u8425\u6536TTM(\u4EBF)" },
+    { key: "np_ttm_yi", label: "\u51C0\u5229TTM(\u4EBF)" },
+    { key: "roe_ttm", label: "ROE(TTM)%" },
+    { key: "gp_margin", label: "\u6BDB\u5229\u7387%", kind: "pct" },
+    { key: "np_margin", label: "\u51C0\u5229\u7387%", kind: "pct" },
+    { key: "rev_yoy", label: "\u8425\u6536\u540C\u6BD4%", kind: "pct" },
+    { key: "np_yoy", label: "\u51C0\u5229\u540C\u6BD4%", kind: "pct" },
+    { key: "eps", label: "\u6BCF\u80A1\u6536\u76CA" }
+  ];
+  const raw = t ?? {};
+  for (const s of series) {
+    const vals = raw[s.key];
+    if (Array.isArray(vals)) rows.push([s.label, ...periods.map((_, i) => cell(vals[i], s.kind))]);
+  }
+  return table2(["\u6307\u6807", ...periods.map(shortPeriod)], rows);
+}
+function valuationBody(card) {
+  if (!card) return el("div", { class: "empty" }, ["\u4F30\u503C\u6570\u636E\u6682\u65E0"]);
+  const v = card.valuation ?? {};
+  const latest = card.latest ?? {};
+  return el("div", { class: "grid grid--2" }, [
+    kvList([
+      ["\u73B0\u4EF7", cell(v.price)],
+      ["PE(TTM)", cell(v.pe_ttm)],
+      ["PB", cell(v.pb)],
+      ["PS(TTM)", cell(v.ps_ttm)],
+      ["\u6BCF\u80A1\u8425\u6536", cell(v.rev_per_share)],
+      ["\u6BCF\u80A1\u6536\u76CATTM", cell(v.eps_ttm)]
+    ]),
+    kvList([
+      ["\u603B\u8D44\u4EA7(\u4EBF)", cell(latest.total_assets_yi)],
+      ["\u51C0\u8D44\u4EA7(\u4EBF)", cell(latest.total_equity_yi)],
+      ["\u5F52\u6BCD\u51C0\u5229(\u4EBF)", cell(latest.np_parent_yi)],
+      ["\u8425\u6536TTM(\u4EBF)", cell(latest.rev_ttm_yi)],
+      ["\u51C0\u5229TTM(\u4EBF)", cell(latest.np_ttm_yi)],
+      ["\u80A1\u4E1C\u6237\u6570", cell(latest.holders)]
+    ])
+  ]);
+}
+function dupontBody(d) {
+  if (!d?.periods?.length) return el("div", { class: "empty" }, ["\u675C\u90A6\u5206\u6790\u6682\u65E0\u6570\u636E"]);
+  const rows = [
+    ["ROE%", ...d.periods.map((_, i) => cell(d.roe?.[i], "pct"))],
+    ["\u9500\u552E\u51C0\u5229\u7387%", ...d.periods.map((_, i) => cell(d.npm?.[i], "pct"))],
+    ["\u603B\u8D44\u4EA7\u5468\u8F6C\u7387", ...d.periods.map((_, i) => cell(d.turnover?.[i]))],
+    ["\u6743\u76CA\u4E58\u6570", ...d.periods.map((_, i) => cell(d.equity_mult?.[i]))]
+  ];
+  return el("div", { class: "col" }, [
+    el("div", { class: "page__sub", style: { whiteSpace: "normal" } }, [d.driver_desc || d.driver || ""]),
+    table2(["\u6307\u6807", ...d.periods.map(shortPeriod)], rows)
+  ]);
+}
+function rowsBody(data) {
+  if (!data?.rows?.length) return el("div", { class: "empty" }, ["\u6682\u65E0\u6570\u636E"]);
+  return el("div", { class: "col" }, [
+    ...data.note ? [el("div", { class: "page__sub", style: { whiteSpace: "normal" } }, [data.note])] : [],
+    table2(
+      ["\u6307\u6807", ...(data.periods ?? []).map(shortPeriod)],
+      data.rows.map((r) => [r.label, ...(data.periods ?? []).map((_, i) => cell(r.values?.[i], r.kind))])
+    )
+  ]);
+}
+function changesBody(t) {
+  if (!t?.rows?.length || t.periods.length < 2) return el("div", { class: "empty" }, ["\u81F3\u5C11\u4E24\u671F\u6570\u636E\u624D\u80FD\u8BA1\u7B97\u53D8\u52A8"]);
+  const rows = t.rows.map((r) => {
+    const last = r.values?.[r.values.length - 1];
+    const prev = r.values?.[r.values.length - 2];
+    if (last == null || prev == null || !Number.isFinite(last) || !Number.isFinite(prev) || prev === 0) return null;
+    const pct = (last - prev) / Math.abs(prev) * 100;
+    return { label: r.label, pct, magnitude: Math.abs(pct) };
+  }).filter((x) => x !== null).sort((a, b) => b.magnitude - a.magnitude).slice(0, 12);
+  if (!rows.length) return el("div", { class: "empty" }, ["\u65E0\u53EF\u8BA1\u7B97\u7684\u6709\u6548\u53D8\u52A8"]);
+  return el("div", { class: "col" }, [
+    el("div", { class: "page__sub" }, [`${shortPeriod(t.periods[t.periods.length - 2])} \u2192 ${shortPeriod(t.periods[t.periods.length - 1])} \u73AF\u6BD4\u53D8\u52A8`]),
+    table2(["\u6307\u6807", "\u73AF\u6BD4"], rows.map((r) => [r.label, (r.pct >= 0 ? "+" : "") + cell(r.pct, "pct")]))
+  ]);
+}
+function balanceBody(d) {
+  if (!d?.periods?.length) return el("div", { class: "empty" }, ["\u8D44\u4EA7\u8D1F\u503A\u6682\u65E0\u6570\u636E"]);
+  const ratioItems = Object.entries(d.ratios ?? {}).map(([k, v]) => {
+    const names = {
+      current_assets_pct: "\u6D41\u52A8\u8D44\u4EA7\u5360\u6BD4",
+      current_liab_pct: "\u6D41\u52A8\u8D1F\u503A\u5360\u6BD4",
+      debt_ratio: "\u8D44\u4EA7\u8D1F\u503A\u7387",
+      current_ratio: "\u6D41\u52A8\u6BD4\u7387",
+      quick_ratio: "\u901F\u52A8\u6BD4\u7387"
+    };
+    return [names[k] || k, cell(v, k.endsWith("_pct") || k === "debt_ratio" ? "pct" : "")];
+  });
+  return el("div", { class: "col" }, [
+    kvList(ratioItems),
+    table2(
+      ["\u79D1\u76EE", ...d.periods.map(shortPeriod)],
+      (d.rows ?? []).map((r) => [r.label, ...d.periods.map((_, i) => cell(r.values?.[i], r.kind))])
+    )
+  ]);
+}
+function cashflowBody(d) {
+  if (!d?.periods?.length) return el("div", { class: "empty" }, ["\u73B0\u91D1\u6D41\u6682\u65E0\u6570\u636E"]);
+  const q = d.quality ?? {};
+  const items = [
+    ["\u7ECF\u8425\u73B0\u91D1\u6D41/\u51C0\u5229", cell(q.ocf_to_np)],
+    ["\u9500\u552E\u73B0\u91D1\u6BD4\u7387", cell(q.cash_recovery, "pct")],
+    ["\u9500\u552E\u6536\u73B0/\u8425\u6536", cell(q.sales_cash_to_rev, "pct")],
+    ["\u6BCF\u80A1\u73B0\u91D1\u6D41", cell(q.cf_per_share)],
+    ["\u7ECF\u8425\u73B0\u91D1\u6D41TTM(\u4EBF)", cell(q.ocf_ttm_yi)]
+  ];
+  return el("div", { class: "col" }, [
+    kvList(items),
+    ...d.note ? [el("div", { class: "page__sub", style: { whiteSpace: "normal" } }, [d.note])] : [],
+    table2(
+      ["\u6307\u6807", ...d.periods.map(shortPeriod)],
+      (d.rows ?? []).map((r) => [r.label, ...d.periods.map((_, i) => cell(r.values?.[i], r.kind))])
+    )
+  ]);
+}
+function volumeBody(d) {
+  const latest = d?.latest;
+  if (!d?.periods?.length) return el("div", { class: "empty" }, ["\u672C\u5730\u91CF\u4EF7\u6682\u65E0\u6570\u636E"]);
+  const items = [
+    ["\u5468\u671F", shortPeriod(String(latest?.period ?? ""))],
+    ["\u6536\u76D8", cell(latest?.close)],
+    ["\u6DA8\u8DCC\u5E45", cell(latest?.chg_pct, "pct")],
+    ["\u653E\u91CF\u500D\u6570", cell(latest?.vol_ratio)],
+    ["\u6210\u4EA4\u989D(\u4EBF)", cell(latest?.amount_yi)],
+    ["\u91CF\u80FD\u8D8B\u52BF", cell(latest?.vol_trend_pct, "pct")],
+    ["\u91CF\u4EF7\u914D\u5408", String(latest?.pattern ?? "\u2014")]
+  ];
+  return el("div", { class: "col" }, [
+    kvList(items),
+    ...d.tip ? [el("div", { class: "page__sub", style: { whiteSpace: "normal" } }, [d.tip])] : []
+  ]);
+}
+function buildDtFinanceCard(data, error) {
+  let tab = "indicators";
+  const body = el("div", { class: "col" });
+  const tabs = el("div", { class: "seg seg--wrap" });
+  const paint = () => {
+    if (!data || data.error) {
+      body.replaceChildren(el("div", { class: "empty" }, [
+        `\u8D22\u52A1\u9762\u677F\u6682\u4E0D\u53EF\u7528\uFF1A${data?.error || error || "\u6570\u636E\u672A\u5C31\u7EEA"}`
+      ]));
+      return;
+    }
+    switch (tab) {
+      case "indicators":
+        body.replaceChildren(indicatorsBody(data.table));
+        break;
+      case "diagnose":
+        body.replaceChildren(diagnoseBody(data.diag));
+        break;
+      case "trend":
+        body.replaceChildren(trendBody2(data.card));
+        break;
+      case "valuation":
+        body.replaceChildren(valuationBody(data.card));
+        break;
+      case "dupont":
+        body.replaceChildren(dupontBody(data.dupont));
+        break;
+      case "quarterly":
+        body.replaceChildren(rowsBody(data.quarterly));
+        break;
+      case "changes":
+        body.replaceChildren(changesBody(data.table));
+        break;
+      case "cashflow":
+        body.replaceChildren(cashflowBody(data.cashflow));
+        break;
+      case "balance":
+        body.replaceChildren(balanceBody(data.balance));
+        break;
+      case "volume":
+        body.replaceChildren(volumeBody(data.volume));
+        break;
+    }
+  };
+  for (const t of TABS2) {
+    const btn = el("button", {
+      class: t.id === tab ? "is-on" : "",
+      title: `${t.name}\uFF08\u6765\u81EA\u672C\u5730\u8D22\u52A1\u9762\u677F\uFF09`,
+      onclick: () => {
+        tab = t.id;
+        tabs.querySelectorAll("button").forEach((b) => b.classList.remove("is-on"));
+        btn.classList.add("is-on");
+        paint();
+      }
+    }, [t.name]);
+    tabs.append(btn);
+  }
+  paint();
+  return el("div", { class: "card card--f10" }, [
+    el("div", { class: "card__title" }, [
+      "\u8D22\u52A1\u9762\u677F",
+      el("span", { class: "sp" }, [data?.source === "local_panel" ? "\u672C\u5730\u9762\u677F" : "\u2014"])
+    ]),
+    tabs,
+    body
+  ]);
+}
+var TABS2, DIM_NAMES;
+var init_dtFinance = __esm({
+  "src/pages/dtFinance.ts"() {
+    "use strict";
+    init_store();
+    init_table();
+    TABS2 = [
+      { id: "indicators", name: "\u8D22\u52A1\u6307\u6807" },
+      { id: "diagnose", name: "\u8D22\u52A1\u8BCA\u65AD" },
+      { id: "trend", name: "\u6210\u957F\u8D8B\u52BF" },
+      { id: "valuation", name: "\u4F30\u503C\u5206\u6790" },
+      { id: "dupont", name: "\u675C\u90A6\u5206\u6790" },
+      { id: "quarterly", name: "\u5355\u5B63\u5EA6" },
+      { id: "changes", name: "\u53D8\u52A8\u8BF4\u660E" },
+      { id: "cashflow", name: "\u73B0\u91D1\u6D41" },
+      { id: "balance", name: "\u8D44\u4EA7\u8D1F\u503A" },
+      { id: "volume", name: "\u672C\u5730\u91CF\u4EF7" }
+    ];
+    DIM_NAMES = {
+      profit: "\u76C8\u5229",
+      growth: "\u6210\u957F",
+      solvency: "\u507F\u503A",
+      cash: "\u73B0\u91D1\u6D41",
+      oper: "\u8FD0\u8425"
+    };
+  }
+});
+
 // src/pages/stock.ts
 var stock_exports = {};
 __export(stock_exports, {
@@ -14862,6 +15138,7 @@ async function render22(host, params) {
         ])
       ]));
     }
+    const financePromise = api.getDtFinanceFull(secid, quote?.price ?? 0).then((data) => ({ data })).catch((e) => ({ data: null, error: e.message }));
     let f10 = null;
     let f10Err = "";
     try {
@@ -14901,6 +15178,8 @@ async function render22(host, params) {
         el("div", { class: "page__sub" }, ["\u8D44\u91D1\u6D41\u5411\u6570\u636E\u6682\u4E0D\u53EF\u7528"])
       ]));
     }
+    const finance = await financePromise;
+    cards.push(buildDtFinanceCard(finance.data, finance.error));
     cards.push(buildF10Card({ fundamentals: f10, news: newsList, error: f10Err }));
     cards.push(el("div", { class: "card" }, [
       el("div", { class: "card__title" }, [`\u76F8\u5173\u8D44\u8BAF\uFF08${newsList.length}\uFF09`]),
@@ -14988,6 +15267,7 @@ var init_stock = __esm({
     init_multiselect();
     init_scriptPanel();
     init_f10();
+    init_dtFinance();
     init_table();
     KLT_OPTIONS3 = [
       { v: 5, n: "5\u5206" },
@@ -16315,12 +16595,8 @@ async function runCoreSelfTest() {
       navParams = p ?? {};
     } } }
   };
-  const origFetch = globalThis.fetch;
-  globalThis.fetch = async () => {
-    throw new Error("\u81EA\u68C0\u73AF\u5883\uFF1A\u5F15\u64CE\u63A2\u6D4B\u9884\u671F\u5931\u8D25");
-  };
   await openStock("1.600519");
-  check("openStock \u5F15\u64CE\u4E0D\u53EF\u7528\u65F6\u964D\u7EA7\u5230\u81EA\u5E26\u4E2A\u80A1\u8BE6\u60C5", navTarget === "stock", `\u5B9E\u9645\u8DF3\u5230 ${navTarget || "\uFF08\u65E0\uFF09"}`);
+  check("openStock \u56FA\u5B9A\u8DF3\u539F\u751F\u4E2A\u80A1\u8BE6\u60C5\u9875", navTarget === "stock", `\u5B9E\u9645\u8DF3\u5230 ${navTarget || "\uFF08\u65E0\uFF09"}`);
   check(
     "openStock \u5FC5\u987B\u5E26\u4E0A secid\uFF08\u5426\u5219\u8BE6\u60C5\u9875\u4E0D\u77E5\u9053\u770B\u54EA\u53EA\u7968\uFF09",
     String(navParams.secid ?? "") === "1.600519",
@@ -16345,7 +16621,6 @@ async function runCoreSelfTest() {
     navParams.crumbs === void 0 && String(navParams.secid) === "1.600519",
     JSON.stringify(navParams)
   );
-  globalThis.fetch = origFetch;
   delete globalThis.window;
   check(
     "\u5168\u5C40\u72B6\u6001\u5E26 activeParams\uFF08\u9875\u9762\u53C2\u6570\u53EF\u6301\u4E45\u5316\uFF09",
@@ -16628,7 +16903,7 @@ async function runCoreSelfTest() {
     check("\u9875\u9762 id \u65E0\u91CD\u590D", new Set(ids).size === ids.length, ids.join(","));
   }
   {
-    const origFetch2 = globalThis.fetch;
+    const origFetch = globalThis.fetch;
     const origNow = Date.now;
     let failNext = false;
     const calls = [];
@@ -16670,7 +16945,7 @@ async function runCoreSelfTest() {
         threw instanceof Error ? threw.message : String(threw)
       );
     } finally {
-      globalThis.fetch = origFetch2;
+      globalThis.fetch = origFetch;
       Date.now = origNow;
     }
   }

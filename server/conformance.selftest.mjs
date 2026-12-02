@@ -122,9 +122,10 @@ const ROUTES = [
 /*
  * 注册路由数契约（含参数化 user-data 与鉴权接口）—— 覆盖 server/index.mjs 里注册的全部端点。
  * 2026-12-01：deepthinkcomp_stock 全站集成新增 11 条端点（28 → 39）；
- * 行情 SSE 推送新增 /api/stream/quotes（39 → 40）。
+ * 行情 SSE 推送新增 /api/stream/quotes（39 → 40）；
+ * 2026-12-02：个股详情原生化新增 /api/deepthink/finance_full（40 → 41）。
  */
-const ROUTE_COUNT_EXPECTED = 40;
+const ROUTE_COUNT_EXPECTED = 41;
 
 {
   const passed = [];

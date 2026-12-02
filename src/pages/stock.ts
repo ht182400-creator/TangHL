@@ -32,6 +32,8 @@ import { INDICATORS } from '../indicators/registry';
 import { multiSelect } from '../ui/multiselect';
 import { openScriptPanel } from '../ui/scriptPanel';
 import { buildF10Card } from './f10';
+import { buildDtFinanceCard } from './dtFinance';
+import type { DtFinanceFull } from '../core/api';
 import { fmtAmount, fmtNum, fmtOrDash, pctClass } from './table';
 import type { Bar, CapitalFlowSummary, Fundamentals, Klt, KlineSeries, NewsItem, Quote, Security } from '../core/types';
 
@@ -455,6 +457,12 @@ export async function render(host: HTMLElement, params: Record<string, unknown>)
       ]));
     }
 
+    /* --- 深度分析财务面板（并发生成，不阻塞其它卡片） --- */
+    const financePromise: Promise<{ data: DtFinanceFull | null; error?: string }> =
+      api.getDtFinanceFull(secid, quote?.price ?? 0)
+        .then((data) => ({ data }))
+        .catch((e: Error) => ({ data: null, error: e.message }));
+
     /* --- F10（官网 9 个子页） --- */
     let f10: Fundamentals | null = null;
     let f10Err = '';
@@ -499,6 +507,10 @@ export async function render(host: HTMLElement, params: Record<string, unknown>)
         el('div', { class: 'page__sub' }, ['资金流向数据暂不可用']),
       ]));
     }
+
+    /* --- 深度分析财务面板（10 子视图） --- */
+    const finance = await financePromise;
+    cards.push(buildDtFinanceCard(finance.data, finance.error));
 
     /* --- F10 面板 --- */
     cards.push(buildF10Card({ fundamentals: f10, news: newsList, error: f10Err }));

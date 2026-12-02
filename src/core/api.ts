@@ -269,6 +269,77 @@ export function getDtFull(secid: SecId): Promise<Record<string, unknown>> {
   return request(`/deepthink/full${qs({ secid })}`);
 }
 
+/** 财务面板：一行财务指标（27 项之一） */
+export interface DtFinanceRow {
+  key: string;
+  label: string;
+  kind?: 'pct' | 'money' | 'plain' | string;
+  values: (number | null)[];
+}
+/** 财务面板：财务指标表 */
+export interface DtFinanceTable {
+  code: string;
+  periods: string[];
+  rows: DtFinanceRow[];
+  latest_period?: string;
+  source?: string;
+}
+/** 财务面板：五维诊断评分 */
+export interface DtFinanceDiag {
+  code: string;
+  period: string;
+  score: number;
+  dims: Record<string, number>;
+  detail?: Record<string, number | null>;
+  source?: string;
+}
+/** 财务面板：估值 / 最新指标 / 趋势 */
+export interface DtFinanceCard {
+  code: string;
+  latest?: Record<string, number | null>;
+  trend?: Record<string, unknown>;
+  valuation?: {
+    price?: number; pb?: number; eps_ttm?: number; pe_ttm?: number;
+    rev_per_share?: number; ps_ttm?: number;
+  };
+  source?: string;
+}
+/** 财务面板：杜邦分析 */
+export interface DtFinanceDupont {
+  code: string;
+  periods: string[];
+  roe?: (number | null)[];
+  npm?: (number | null)[];
+  turnover?: (number | null)[];
+  equity_mult?: (number | null)[];
+  driver?: string;
+  driver_desc?: string;
+  source?: string;
+}
+/** 财务面板：完整响应（10 个子视图，字段以 Python local_panel 为准） */
+export interface DtFinanceFull {
+  code: string;
+  error?: string;
+  source?: string;
+  table?: DtFinanceTable;
+  diag?: DtFinanceDiag;
+  card?: DtFinanceCard;
+  dupont?: DtFinanceDupont;
+  quarterly?: { code: string; periods: string[]; rows: DtFinanceRow[]; note?: string };
+  balance?: { code: string; periods: string[]; rows: DtFinanceRow[]; ratios?: Record<string, number | null>; source?: string };
+  cashflow?: { code: string; periods: string[]; rows: DtFinanceRow[]; quality?: Record<string, number | null>; note?: string };
+  volume?: { code: string; periods: string[]; latest?: Record<string, unknown>; tip?: string; note?: string };
+}
+
+/**
+ * 本地财务面板（10 子视图，零网络毫秒级）。
+ * 日更数据，缓存 5 分钟避免重复拉取。
+ */
+export function getDtFinanceFull(secid: SecId, price = 0, periods = 8): Promise<DtFinanceFull> {
+  return cached(`dt-finance:${secid}:${price}`, () =>
+    request<DtFinanceFull>(`/deepthink/finance_full${qs({ secid, price: price || undefined, periods })}`), 300_000);
+}
+
 /** 本地引擎回测绩效 */
 export function getDtBacktest(): Promise<Record<string, unknown>> {
   return request('/deepthink/backtest');
@@ -361,7 +432,7 @@ export const api = {
   getTiers, getAccount, getTestAccounts, requestLoginCode, login, logout, subscribe, restorePurchase,
   agentChat, generateTscript, runBacktest, getUserData, putUserData,
   getDtEngine, getDtHealth, searchDt, getDtQuote, getDtKline, getDtMinute,
-  getDtFundamentals, getDtFull, getDtBacktest, getDtWatchlist,
+  getDtFundamentals, getDtFull, getDtFinanceFull, getDtBacktest, getDtWatchlist,
   invalidateCache,
 };
 

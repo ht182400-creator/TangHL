@@ -2387,6 +2387,9 @@ function getDtFundamentals(secid, price = 0) {
 function getDtFull(secid) {
   return request(`/deepthink/full${qs({ secid })}`);
 }
+function getDtFinanceFull(secid, price = 0, periods = 8) {
+  return cached(`dt-finance:${secid}:${price}`, () => request(`/deepthink/finance_full${qs({ secid, price: price || void 0, periods })}`), 3e5);
+}
 function getDtBacktest() {
   return request("/deepthink/backtest");
 }
@@ -2470,6 +2473,7 @@ var api = {
   getDtMinute,
   getDtFundamentals,
   getDtFull,
+  getDtFinanceFull,
   getDtBacktest,
   getDtWatchlist,
   invalidateCache

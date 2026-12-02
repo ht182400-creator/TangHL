@@ -554,6 +554,20 @@ get('/api/deepthink/full', async (_req, res, _p, url) => {
   }
 });
 
+/** 本地财务面板（原生个股页财务 tab 数据源，零网络毫秒级） */
+get('/api/deepthink/finance_full', async (_req, res, _p, url) => {
+  const secid = url.searchParams.get('secid');
+  if (!secid || !validSecid(secid)) return json(res, { message: `secid 非法：${secid}` }, 400);
+  const price = Number(url.searchParams.get('price') || 0);
+  const periods = Number(url.searchParams.get('periods') || 8);
+  try {
+    json(res, await dt.getFinanceFull(secid, Number.isFinite(price) ? price : 0,
+      Number.isFinite(periods) && periods > 0 ? Math.min(Math.floor(periods), 20) : 8));
+  } catch (e) {
+    json(res, { message: String(e.message) }, 502);
+  }
+});
+
 get('/api/deepthink/backtest', async (_req, res) => {
   try {
     json(res, await dt.getBacktest());
