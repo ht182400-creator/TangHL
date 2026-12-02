@@ -114,6 +114,8 @@ export function createHeatRenderer(
   let selected: HeatItem | null = null;
 
   let enterStart = 0;
+  /** 上一次 base 层绘制的入场进度（1 = 已到最终态） */
+  let lastProgress = 0;
   let raf = 0;
   let destroyed = false;
 
@@ -206,8 +208,16 @@ export function createHeatRenderer(
 
       const labelMin = compact ? 24 : 34;
       if (r.w > labelMin && r.h > (compact ? 11 : 14)) {
+        // 块内两行显示（Finviz 风格）：名称 + 涨跌幅；高度不足时只显示名称
+        const twoLine = r.h > (compact ? 24 : 34);
+        const cy = twoLine ? r.y + r.h / 2 - 6 : r.y + r.h / 2;
         ctx.fillStyle = 'rgba(255,255,255,.92)';
-        ctx.fillText(r.item.name, r.x + 3, r.y + r.h / 2, r.w - 6);
+        ctx.fillText(r.item.name, r.x + 3, cy, r.w - 6);
+        if (twoLine) {
+          ctx.fillStyle = 'rgba(255,255,255,.75)';
+          const pctText = `${r.item.pct >= 0 ? '+' : ''}${r.item.pct.toFixed(2)}%`;
+          ctx.fillText(pctText, r.x + 3, r.y + r.h / 2 + 9, r.w - 6);
+        }
       }
       ctx.globalAlpha = 1;
     }
@@ -278,7 +288,20 @@ export function createHeatRenderer(
   function frame(now: number): void {
     if (destroyed) return;
     const p = Math.min(1, (now - enterStart) / ENTER_MS);
-    if (p < 1) drawBase(p);
+    if (p < 1) {
+      drawBase(p);
+      lastProgress = p;
+    } else if (lastProgress < 1) {
+      /*
+       * 后台标签页冻结 rAF 的修复（热力图「黑屏只剩几个框」的根因）：
+       * setData 时页面在后台 → drawBase(0) 全黑 → rAF 被浏览器冻结，
+       * 入场动画停在当时进度；用户切回前台时 now - enterStart 早已超过
+       * ENTER_MS，此分支原先直接跳过重绘 —— base 永远停留在低进度帧，
+       * 只剩 FX 层的极值呼吸框可见。这里补一次最终态绘制。
+       */
+      drawBase(1);
+      lastProgress = 1;
+    }
     drawFx(now);
     if (needAnimation()) {
       raf = requestAnimationFrame(frame);
@@ -337,6 +360,19 @@ export function createHeatRenderer(
   base.addEventListener('mouseleave', onLeave);
   base.addEventListener('click', onClick);
 
+  /*
+   * 页面切到后台时 rAF 冻结：入场动画未完成就直接跳到终态，
+   * 从源头避免「后台加载 → 回前台黑屏」（与 frame 里的补绘双保险）。
+   */
+  const onVisChange = () => {
+    if (destroyed || document.hidden) return;
+    if (lastProgress < 1) {
+      drawBase(1);
+      lastProgress = 1;
+    }
+  };
+  document.addEventListener('visibilitychange', onVisChange);
+
   /* ---------------------------- 尺寸 ---------------------------- */
 
   const ro = typeof ResizeObserver !== 'undefined'
@@ -361,7 +397,9 @@ export function createHeatRenderer(
       measure();
       relayout();
       enterStart = performance.now();
-      drawBase(REDUCED_MOTION?.matches ? 1 : 0);
+      const final = REDUCED_MOTION?.matches ? 1 : 0;
+      drawBase(final);
+      lastProgress = final;
       if (REDUCED_MOTION?.matches) drawFx(performance.now());
       startLoop();
     },
@@ -379,6 +417,7 @@ export function createHeatRenderer(
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
       ro?.disconnect();
+      document.removeEventListener('visibilitychange', onVisChange);
       base.removeEventListener('mousemove', onMove);
       base.removeEventListener('mouseleave', onLeave);
       base.removeEventListener('click', onClick);

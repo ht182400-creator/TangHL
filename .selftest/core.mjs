@@ -6854,6 +6854,7 @@ function createHeatRenderer(host, opts = {}) {
   let hover = null;
   let selected = null;
   let enterStart = 0;
+  let lastProgress = 0;
   let raf = 0;
   let destroyed = false;
   function measure() {
@@ -6915,8 +6916,15 @@ function createHeatRenderer(host, opts = {}) {
       ctx.fillRect(sx, sy, sw, sh);
       const labelMin = compact ? 24 : 34;
       if (r.w > labelMin && r.h > (compact ? 11 : 14)) {
+        const twoLine = r.h > (compact ? 24 : 34);
+        const cy = twoLine ? r.y + r.h / 2 - 6 : r.y + r.h / 2;
         ctx.fillStyle = "rgba(255,255,255,.92)";
-        ctx.fillText(r.item.name, r.x + 3, r.y + r.h / 2, r.w - 6);
+        ctx.fillText(r.item.name, r.x + 3, cy, r.w - 6);
+        if (twoLine) {
+          ctx.fillStyle = "rgba(255,255,255,.75)";
+          const pctText = `${r.item.pct >= 0 ? "+" : ""}${r.item.pct.toFixed(2)}%`;
+          ctx.fillText(pctText, r.x + 3, r.y + r.h / 2 + 9, r.w - 6);
+        }
       }
       ctx.globalAlpha = 1;
     }
@@ -6972,7 +6980,13 @@ function createHeatRenderer(host, opts = {}) {
   function frame(now) {
     if (destroyed) return;
     const p = Math.min(1, (now - enterStart) / ENTER_MS);
-    if (p < 1) drawBase(p);
+    if (p < 1) {
+      drawBase(p);
+      lastProgress = p;
+    } else if (lastProgress < 1) {
+      drawBase(1);
+      lastProgress = 1;
+    }
     drawFx(now);
     if (needAnimation()) {
       raf = requestAnimationFrame(frame);
@@ -7019,6 +7033,14 @@ function createHeatRenderer(host, opts = {}) {
   base.addEventListener("mousemove", onMove);
   base.addEventListener("mouseleave", onLeave);
   base.addEventListener("click", onClick);
+  const onVisChange = () => {
+    if (destroyed || document.hidden) return;
+    if (lastProgress < 1) {
+      drawBase(1);
+      lastProgress = 1;
+    }
+  };
+  document.addEventListener("visibilitychange", onVisChange);
   const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
     if (destroyed) return;
     if (measure()) {
@@ -7036,7 +7058,9 @@ function createHeatRenderer(host, opts = {}) {
       measure();
       relayout();
       enterStart = performance.now();
-      drawBase(REDUCED_MOTION?.matches ? 1 : 0);
+      const final = REDUCED_MOTION?.matches ? 1 : 0;
+      drawBase(final);
+      lastProgress = final;
       if (REDUCED_MOTION?.matches) drawFx(performance.now());
       startLoop();
     },
@@ -7052,6 +7076,7 @@ function createHeatRenderer(host, opts = {}) {
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
       ro?.disconnect();
+      document.removeEventListener("visibilitychange", onVisChange);
       base.removeEventListener("mousemove", onMove);
       base.removeEventListener("mouseleave", onLeave);
       base.removeEventListener("click", onClick);
