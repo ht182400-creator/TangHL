@@ -16,6 +16,19 @@
 import { api } from './api';
 import type { SecId } from './types';
 
+/**
+ * 面包屑节点：树形返回路径上的一级。
+ * 末级（当前打开的个股）不需要 pageId，渲染为不可点击的纯文字。
+ */
+export interface NavCrumb {
+  /** 显示文字，如「投研」「食品饮料」「贵州茅台」 */
+  label: string;
+  /** 点击返回的页面 id（如 research）；末级省略 */
+  pageId?: string;
+  /** 返回时带给目标页面的参数，用于恢复选中行业等上下文 */
+  params?: Record<string, unknown>;
+}
+
 /** 外壳句柄（main.ts 注入） */
 export interface ThlShell {
   go(pageId: string, params?: Record<string, unknown>): void;
@@ -69,10 +82,12 @@ async function isDeepthinkReady(): Promise<boolean> {
  * 返回 Promise 方便测试等待，但调用方（事件处理器）无需 await。
  *
  * @param secid 内部标的 id（如 1.600519）
+ * @param crumbs 树形返回路径（如 投研 › 行业 › 个股）；不传则个股页只有标题、无返回条
  */
-export function openStock(secid: SecId): Promise<void> {
+export function openStock(secid: SecId, crumbs: NavCrumb[] = []): Promise<void> {
   if (!secid) return Promise.resolve();
   return isDeepthinkReady().then((ready) => {
-    goPage(ready ? 'deepthink' : 'stock', { secid });
+    const pageId = ready ? 'deepthink' : 'stock';
+    goPage(pageId, crumbs.length ? { secid, crumbs } : { secid });
   });
 }

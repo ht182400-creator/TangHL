@@ -13,6 +13,8 @@
 
 import { api } from '../core/api';
 import { el } from '../core/store';
+import type { NavCrumb } from '../core/nav';
+import { renderCrumbs } from '../ui/crumbs';
 
 /**
  * 把糖葫芦 secid 转成深度分析的 hash 路由（#/stock/sh600519?from=research）。
@@ -29,6 +31,8 @@ function dtStockUrl(secid: string): string {
 export async function render(host: HTMLElement, params: Record<string, unknown> = {}): Promise<() => void> {
   /** 支持从其它页面带 secid 直达个股详情（如投研页成分股） */
   const secid = typeof params.secid === 'string' ? params.secid : '';
+  /** 树形返回路径：投研 › 行业 › 个股；有则返回条显示在工具条左侧 */
+  const crumbs = Array.isArray(params.crumbs) ? (params.crumbs as NavCrumb[]) : [];
   const status = el('span', { class: 'page__sub num' }, ['检测引擎…']);
   const frame = el('iframe', {
     class: 'dt-frame',
@@ -49,12 +53,18 @@ export async function render(host: HTMLElement, params: Record<string, unknown> 
     window.open('/dt/', '_blank', 'noopener');
   }
 
-  const bar = el('div', { class: 'dt-bar' }, [
+  /** 左侧：面包屑（若有）+ 原引擎标题，用 dt-bar__left 包住保持整体左对齐 */
+  const crumbNode = renderCrumbs(crumbs);
+  const left = el('div', { class: 'dt-bar__left' }, [
+    ...(crumbNode ? [crumbNode] : []),
     el('div', { class: 'dt-bar__title' }, [
       el('span', { class: 'dt-bar__dot' }),
       el('span', {}, ['深度分析 · DeepThinkCompStock']),
       status,
     ]),
+  ]);
+  const bar = el('div', { class: 'dt-bar' }, [
+    left,
     el('div', { class: 'dt-bar__tools' }, [
       el('button', { class: 'btn btn--sm', title: '刷新', onclick: reload }, ['↻ 刷新']),
       el('button', { class: 'btn btn--sm', title: '新窗口打开', onclick: openStandalone }, ['↗ 独立窗口']),

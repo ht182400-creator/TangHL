@@ -23,7 +23,8 @@ import { api } from '../core/api';
 import { el, store, toast } from '../core/store';
 import { displayCode } from '../core/secid';
 import { clampKlineLimit, indicatorLimit } from '../core/quota';
-import { openStock } from '../core/nav';
+import { openStock, type NavCrumb } from '../core/nav';
+import { renderCrumbs } from '../ui/crumbs';
 import { createChart, type ChartHandle } from '../chart/chart';
 import { attachIntradayHover, drawIntraday } from '../chart/intraday';
 import { buildChartSpec } from '../chart/plan';
@@ -92,7 +93,11 @@ export async function render(host: HTMLElement, params: Record<string, unknown>)
   const readout = el('div', { class: 'stock__readout' });
   const sideHost = el('div', { class: 'stock__side scroll-x' });
 
+  /** 树形返回路径（引擎离线时也会走到本降级页，返回条保持一致） */
+  const crumbs = Array.isArray(params.crumbs) ? (params.crumbs as NavCrumb[]) : [];
+  const crumbNode = renderCrumbs(crumbs);
   const root = el('div', { class: 'stock' }, [
+    ...(crumbNode ? [crumbNode] : []),
     headHost,
     toolbar,
     el('div', { class: 'stock__body' }, [

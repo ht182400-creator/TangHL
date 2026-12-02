@@ -9,9 +9,19 @@ import { fmtAmount, fmtPct, pctClass } from './table';
 
 type Tab = 'graph' | 'panorama' | 'leader' | 'search';
 
-export async function render(host: HTMLElement): Promise<() => void> {
-  let tab: Tab = 'graph';
-  let industry = '';
+/**
+ * 渲染投研页。
+ * 页面切换会销毁重建，因此从个股详情返回时，shell 传入的 params 负责恢复
+ * 「上次看的 Tab + 选中的行业」；左轨直接点进来时 params 为空，保持默认。
+ */
+export async function render(host: HTMLElement, params: Record<string, unknown> = {}): Promise<() => void> {
+  /** 从返回条带回的 Tab（白名单校验，防止非法值落到默认分支外） */
+  const wantTab = params.tab;
+  let tab: Tab = wantTab === 'graph' || wantTab === 'panorama' || wantTab === 'leader' || wantTab === 'search'
+    ? wantTab
+    : 'graph';
+  /** 从返回条带回的选中行业；个股详情返回时用它恢复到原行业全景 */
+  let industry = typeof params.industry === 'string' ? params.industry : '';
 
   const body = el('div');
   const input = el('input', { class: 'input', placeholder: '检索行业、产品、概念相关研报与资讯', style: { width: '320px' } });
@@ -120,9 +130,14 @@ export async function render(host: HTMLElement): Promise<() => void> {
                 {},
                 p.members.slice(0, 60).map((m) =>
                   el('tr', {
-                    // 成分股双击打开个股详情（K线 + 分时），与行情表一致
-                    ondblclick: () => openStock(m.secid),
-                    title: '双击查看个股详情',
+                    // 成分股双击打开个股详情（K线 + 分时），并带上树形返回路径：
+                    // 「投研」回行业图谱、「行业名」回行业全景并恢复本次选中行业
+                    ondblclick: () => openStock(m.secid, [
+                      { label: '投研', pageId: 'research', params: { tab: 'graph' } },
+                      { label: industry || '行业全景', pageId: 'research', params: { tab: 'panorama', industry } },
+                      { label: m.name },
+                    ]),
+                    title: '双击查看个股详情（可沿顶部路径返回本行业）',
                     style: { cursor: 'pointer' },
                   }, [
                     el('td', {}, [`${m.name} `, el('span', { class: 'tbl__code' }, [m.code])]),

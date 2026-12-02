@@ -434,6 +434,48 @@ body.is-resizing-rail {
   display: flex;
   gap: 6px;
 }
+/** 工具条左半区：面包屑 + 引擎标题，flex:1 让右半区工具按钮靠右 */
+.dt-bar__left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+/* ---------- 面包屑树形返回条（个股详情 → 来源页） ---------- */
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.crumbs__sep {
+  color: var(--text-3);
+  opacity: 0.7;
+}
+.crumbs__link {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  padding: 2px 5px;
+  border-radius: 4px;
+  font: inherit;
+}
+.crumbs__link:hover {
+  background: var(--surface-2);
+  text-decoration: underline;
+}
+.crumbs__cur {
+  color: var(--text-1);
+  font-weight: 600;
+  padding: 2px 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .dt-frame {
   display: block;
   width: 100%;

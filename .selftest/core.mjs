@@ -2452,10 +2452,11 @@ async function isDeepthinkReady() {
     deepthinkProbe = null;
   }
 }
-function openStock(secid) {
+function openStock(secid, crumbs = []) {
   if (!secid) return Promise.resolve();
   return isDeepthinkReady().then((ready) => {
-    goPage(ready ? "deepthink" : "stock", { secid });
+    const pageId = ready ? "deepthink" : "stock";
+    goPage(pageId, crumbs.length ? { secid, crumbs } : { secid });
   });
 }
 var deepthinkReady, DT_READY_TTL, deepthinkCheckedAt, deepthinkProbe;
@@ -2467,6 +2468,39 @@ var init_nav = __esm({
     DT_READY_TTL = 10 * 60 * 1e3;
     deepthinkCheckedAt = 0;
     deepthinkProbe = null;
+  }
+});
+
+// src/ui/crumbs.ts
+function renderCrumbs(crumbs) {
+  if (!Array.isArray(crumbs) || crumbs.length === 0) return null;
+  const wrap = el("div", { class: "crumbs", "aria-label": "\u8FD4\u56DE\u8DEF\u5F84" });
+  crumbs.forEach((crumb, index) => {
+    if (index > 0) wrap.append(el("span", { class: "crumbs__sep", "aria-hidden": "true" }, ["\u203A"]));
+    const isLast = index === crumbs.length - 1;
+    if (isLast || !crumb.pageId) {
+      wrap.append(el("span", { class: "crumbs__cur", title: crumb.label }, [crumb.label]));
+      return;
+    }
+    const target = crumb;
+    wrap.append(
+      el("button", {
+        class: "crumbs__link",
+        type: "button",
+        title: `\u8FD4\u56DE ${target.label}`,
+        onclick: () => {
+          goPage(target.pageId, target.params);
+        }
+      }, [target.label])
+    );
+  });
+  return wrap;
+}
+var init_crumbs = __esm({
+  "src/ui/crumbs.ts"() {
+    "use strict";
+    init_store();
+    init_nav();
   }
 });
 
@@ -2483,6 +2517,7 @@ function dtStockUrl(secid) {
 }
 async function render(host, params = {}) {
   const secid = typeof params.secid === "string" ? params.secid : "";
+  const crumbs = Array.isArray(params.crumbs) ? params.crumbs : [];
   const status = el("span", { class: "page__sub num" }, ["\u68C0\u6D4B\u5F15\u64CE\u2026"]);
   const frame = el("iframe", {
     class: "dt-frame",
@@ -2498,12 +2533,17 @@ async function render(host, params = {}) {
   function openStandalone() {
     window.open("/dt/", "_blank", "noopener");
   }
-  const bar = el("div", { class: "dt-bar" }, [
+  const crumbNode = renderCrumbs(crumbs);
+  const left = el("div", { class: "dt-bar__left" }, [
+    ...crumbNode ? [crumbNode] : [],
     el("div", { class: "dt-bar__title" }, [
       el("span", { class: "dt-bar__dot" }),
       el("span", {}, ["\u6DF1\u5EA6\u5206\u6790 \xB7 DeepThinkCompStock"]),
       status
-    ]),
+    ])
+  ]);
+  const bar = el("div", { class: "dt-bar" }, [
+    left,
     el("div", { class: "dt-bar__tools" }, [
       el("button", { class: "btn btn--sm", title: "\u5237\u65B0", onclick: reload }, ["\u21BB \u5237\u65B0"]),
       el("button", { class: "btn btn--sm", title: "\u65B0\u7A97\u53E3\u6253\u5F00", onclick: openStandalone }, ["\u2197 \u72EC\u7ACB\u7A97\u53E3"])
@@ -2524,6 +2564,7 @@ var init_deepthink = __esm({
     "use strict";
     init_api();
     init_store();
+    init_crumbs();
   }
 });
 
@@ -12243,9 +12284,10 @@ var research_exports = {};
 __export(research_exports, {
   render: () => render17
 });
-async function render17(host) {
-  let tab = "graph";
-  let industry = "";
+async function render17(host, params = {}) {
+  const wantTab = params.tab;
+  let tab = wantTab === "graph" || wantTab === "panorama" || wantTab === "leader" || wantTab === "search" ? wantTab : "graph";
+  let industry = typeof params.industry === "string" ? params.industry : "";
   const body = el("div");
   const input = el("input", { class: "input", placeholder: "\u68C0\u7D22\u884C\u4E1A\u3001\u4EA7\u54C1\u3001\u6982\u5FF5\u76F8\u5173\u7814\u62A5\u4E0E\u8D44\u8BAF", style: { width: "320px" } });
   const tabs = el("div", { class: "seg" });
@@ -12349,9 +12391,14 @@ async function render17(host) {
                 {},
                 p.members.slice(0, 60).map(
                   (m) => el("tr", {
-                    // 成分股双击打开个股详情（K线 + 分时），与行情表一致
-                    ondblclick: () => openStock(m.secid),
-                    title: "\u53CC\u51FB\u67E5\u770B\u4E2A\u80A1\u8BE6\u60C5",
+                    // 成分股双击打开个股详情（K线 + 分时），并带上树形返回路径：
+                    // 「投研」回行业图谱、「行业名」回行业全景并恢复本次选中行业
+                    ondblclick: () => openStock(m.secid, [
+                      { label: "\u6295\u7814", pageId: "research", params: { tab: "graph" } },
+                      { label: industry || "\u884C\u4E1A\u5168\u666F", pageId: "research", params: { tab: "panorama", industry } },
+                      { label: m.name }
+                    ]),
+                    title: "\u53CC\u51FB\u67E5\u770B\u4E2A\u80A1\u8BE6\u60C5\uFF08\u53EF\u6CBF\u9876\u90E8\u8DEF\u5F84\u8FD4\u56DE\u672C\u884C\u4E1A\uFF09",
                     style: { cursor: "pointer" }
                   }, [
                     el("td", {}, [`${m.name} `, el("span", { class: "tbl__code" }, [m.code])]),
@@ -14507,7 +14554,10 @@ async function render22(host, params) {
   const chartHost = el("div", { class: "stock__chart" });
   const readout = el("div", { class: "stock__readout" });
   const sideHost = el("div", { class: "stock__side scroll-x" });
+  const crumbs = Array.isArray(params.crumbs) ? params.crumbs : [];
+  const crumbNode = renderCrumbs(crumbs);
   const root = el("div", { class: "stock" }, [
+    ...crumbNode ? [crumbNode] : [],
     headHost,
     toolbar,
     el("div", { class: "stock__body" }, [
@@ -14930,6 +14980,7 @@ var init_stock = __esm({
     init_secid();
     init_quota();
     init_nav();
+    init_crumbs();
     init_chart();
     init_intraday();
     init_plan();
@@ -16274,6 +16325,25 @@ async function runCoreSelfTest() {
     "openStock \u5FC5\u987B\u5E26\u4E0A secid\uFF08\u5426\u5219\u8BE6\u60C5\u9875\u4E0D\u77E5\u9053\u770B\u54EA\u53EA\u7968\uFF09",
     String(navParams.secid ?? "") === "1.600519",
     `secid=${String(navParams.secid ?? "")}`
+  );
+  await openStock("0.002197", [
+    { label: "\u6295\u7814", pageId: "research", params: { tab: "graph" } },
+    { label: "\u98DF\u54C1\u996E\u6599", pageId: "research", params: { tab: "panorama", industry: "\u98DF\u54C1\u996E\u6599" } },
+    { label: "\u8D35\u5DDE\u8305\u53F0" }
+  ]);
+  const gotCrumbs = navParams.crumbs;
+  check(
+    "openStock \u900F\u4F20\u6811\u5F62\u8FD4\u56DE\u8DEF\u5F84",
+    Array.isArray(gotCrumbs) && gotCrumbs.length === 3,
+    `crumbs=${JSON.stringify(gotCrumbs)}`
+  );
+  check("\u8FD4\u56DE\u8DEF\u5F84\u9996\u7EA7\u5E26\u76EE\u6807\u9875\u4E0E\u53C2\u6570", gotCrumbs?.[0]?.pageId === "research" && gotCrumbs?.[0]?.params?.tab === "graph", JSON.stringify(gotCrumbs?.[0]));
+  check("\u8FD4\u56DE\u8DEF\u5F84\u672B\u7EA7\u4E3A\u5F53\u524D\u4E2A\u80A1\uFF08\u65E0 pageId\uFF0C\u4E0D\u53EF\u70B9\uFF09", !gotCrumbs?.[2]?.pageId && gotCrumbs?.[2]?.label === "\u8D35\u5DDE\u8305\u53F0", JSON.stringify(gotCrumbs?.[2]));
+  await openStock("1.600519");
+  check(
+    "openStock \u4E0D\u4F20 crumbs \u65F6\u4FDD\u6301\u65E7\u884C\u4E3A\uFF08\u4E0D\u6C61\u67D3 params\uFF09",
+    navParams.crumbs === void 0 && String(navParams.secid) === "1.600519",
+    JSON.stringify(navParams)
   );
   globalThis.fetch = origFetch;
   delete globalThis.window;

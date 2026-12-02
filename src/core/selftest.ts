@@ -225,6 +225,28 @@ export async function runCoreSelfTest(): Promise<SelfTestResult> {
     String(navParams.secid ?? '') === '1.600519',
     `secid=${String(navParams.secid ?? '')}`,
   );
+  /*
+   * 树形返回：从投研行业进入个股后，返回路径必须随 secid 一起透传，
+   * 否则个股页无从知道该回到哪个页面、哪个行业。
+   * 这里覆盖「正常三级路径」和「不传 crumbs 的兼容调用」两个分支。
+   */
+  await openStock('0.002197', [
+    { label: '投研', pageId: 'research', params: { tab: 'graph' } },
+    { label: '食品饮料', pageId: 'research', params: { tab: 'panorama', industry: '食品饮料' } },
+    { label: '贵州茅台' },
+  ]);
+  const gotCrumbs = navParams.crumbs as { label: string; pageId?: string; params?: Record<string, unknown> }[] | undefined;
+  check('openStock 透传树形返回路径', Array.isArray(gotCrumbs) && gotCrumbs.length === 3,
+    `crumbs=${JSON.stringify(gotCrumbs)}`);
+  check('返回路径首级带目标页与参数', gotCrumbs?.[0]?.pageId === 'research'
+    && (gotCrumbs?.[0]?.params?.tab === 'graph'), JSON.stringify(gotCrumbs?.[0]));
+  check('返回路径末级为当前个股（无 pageId，不可点）', !gotCrumbs?.[2]?.pageId
+    && gotCrumbs?.[2]?.label === '贵州茅台', JSON.stringify(gotCrumbs?.[2]));
+  await openStock('1.600519');
+  check('openStock 不传 crumbs 时保持旧行为（不污染 params）',
+    navParams.crumbs === undefined && String(navParams.secid) === '1.600519',
+    JSON.stringify(navParams));
+
   globalThis.fetch = origFetch;
   delete (globalThis as unknown as { window?: unknown }).window;
 
