@@ -50,6 +50,14 @@ const WEIGHT_MODES: { id: HeatWeightMode; name: string }[] = [
 /** 单页拉取上限（后端 /api/list 单页最多 500 条，这里分页取全市场） */
 const MARKET_LIMIT = 2500;
 const PAGE_SIZE = 500;
+/** 行业分组回填：最多拉取成交额前 N 个行业板块的成分股 */
+const INDUSTRY_BOARD_LIMIT = 80;
+/** 概念分组回填：最多拉取成交额前 N 个概念板块的成分股 */
+const CONCEPT_BOARD_LIMIT = 24;
+/** 单个板块成分股拉取上限（服务端硬顶 500） */
+const BOARD_MEMBER_LIMIT = 500;
+/** 板块成分股并发数，避免一次性打爆上游 */
+const BOARD_FETCH_CONCURRENCY = 8;
 
 export async function render(host: HTMLElement, _params: Record<string, unknown>): Promise<() => void> {
   let groupMode: GroupMode = 'industry';
@@ -58,6 +66,9 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
 
   let quotes: Quote[] = [];
   let codeMap = new Map<string, Quote>();
+  /** 个股 secid → 行业名；主通道行情缺 industry 时用板块成分股回填 */
+  let industryMap = new Map<string, string>();
+  /** 个股 secid → 概念名 */
   let conceptMap = new Map<string, string>();
   let boardMap = new Map<string, { pct: number; upCount: number; downCount: number }>();
   let layout: HeatLayout = { groups: [], rects: [] };
@@ -168,26 +179,48 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
     return out;
   }
 
-  async function buildConceptMap(): Promise<Map<string, string>> {
+  /**
+   * 构建「个股 secid → 板块名」映射。
+   * ------------------------------------------------------------------
+   * 主通道（东财清单）被限流时，`/api/list` 会降级到新浪清单，
+   * 而新浪清单**不带 industry 字段** —— 此时「行业」分组会全部掉进「其他」，
+   * 用户看到的就是「分组 / 面积 / 权重按钮点了没反应」。
+   * 这里用板块成分股接口把行业回填回来；概念分组也复用同一套逻辑。
+   */
+  async function buildBoardMemberMap(
+    type: 'industry' | 'concept',
+    boardLimit: number,
+  ): Promise<Map<string, string>> {
     const map = new Map<string, string>();
     try {
-      const boards = await api.getBoards('concept');
+      const boards = await api.getBoards(type);
       const top = boards
         .slice()
         .sort((a, b) => b.amount - a.amount)
-        .slice(0, 24);
-      await Promise.all(
-        top.map(async (b) => {
+        .slice(0, boardLimit);
+      let cursor = 0;
+      let failed = 0;
+      const worker = async (): Promise<void> => {
+        while (cursor < top.length) {
+          const b = top[cursor++];
           try {
-            const members = await api.getBoardMembers(b.secid, 120);
-            for (const m of members) if (!map.has(m.secid)) map.set(m.secid, b.name);
-          } catch {
-            /* 单个概念板块失败不影响整体 */
+            const members = await api.getBoardMembers(b.secid, BOARD_MEMBER_LIMIT);
+            for (const m of members) {
+              if (!map.has(m.secid)) map.set(m.secid, b.name);
+            }
+          } catch (e) {
+            failed++;
+            console.warn(`[heatmap] ${type} 板块 ${b.name} 成分股拉取失败`, e);
           }
-        }),
+        }
+      };
+      await Promise.all(
+        Array.from({ length: Math.min(BOARD_FETCH_CONCURRENCY, top.length) }, worker),
       );
-    } catch {
-      /* 概念板块不可用时退化为按行业分组 */
+      if (failed) console.warn(`[heatmap] ${type} 板块成分股失败 ${failed}/${top.length}`);
+    } catch (e) {
+      // 板块整体不可用时保留空映射，buildItems() 会退化为「其他」分组
+      console.warn(`[heatmap] ${type} 板块列表不可用`, e);
     }
     return map;
   }
@@ -207,7 +240,16 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
           { pct: b.pct, upCount: b.upCount, downCount: b.downCount },
         ]),
       );
-      conceptMap = await buildConceptMap();
+      // 主清单缺行业字段时才回填；概念分组始终需要成分股映射
+      const needIndustryFallback = quotes.some((q) => !q.industry);
+      const [industry, concept] = await Promise.all([
+        needIndustryFallback
+          ? buildBoardMemberMap('industry', INDUSTRY_BOARD_LIMIT)
+          : Promise.resolve(new Map<string, string>()),
+        buildBoardMemberMap('concept', CONCEPT_BOARD_LIMIT),
+      ]);
+      industryMap = industry;
+      conceptMap = concept;
     } catch (e) {
       toast(`全市场行情加载失败：${(e as Error).message}`, 'warn');
     }
@@ -231,7 +273,7 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
       const value = primary > 0 ? primary : (q.marketCap ?? 0);
       if (!(value > 0)) continue;
       let group = '全部';
-      if (groupMode === 'industry') group = q.industry || '其他';
+      if (groupMode === 'industry') group = q.industry || industryMap.get(q.secid) || '其他';
       else if (groupMode === 'concept') group = conceptMap.get(q.secid) || '其他';
       out.push({
         code: q.code,

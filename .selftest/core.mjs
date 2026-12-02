@@ -9272,6 +9272,7 @@ async function render8(host, _params) {
   let weightMode = "avg";
   let quotes = [];
   let codeMap = /* @__PURE__ */ new Map();
+  let industryMap = /* @__PURE__ */ new Map();
   let conceptMap = /* @__PURE__ */ new Map();
   let boardMap = /* @__PURE__ */ new Map();
   let layout = { groups: [], rects: [] };
@@ -9360,21 +9361,33 @@ async function render8(host, _params) {
     }
     return out;
   }
-  async function buildConceptMap() {
+  async function buildBoardMemberMap(type, boardLimit) {
     const map = /* @__PURE__ */ new Map();
     try {
-      const boards = await api.getBoards("concept");
-      const top = boards.slice().sort((a, b) => b.amount - a.amount).slice(0, 24);
-      await Promise.all(
-        top.map(async (b) => {
+      const boards = await api.getBoards(type);
+      const top = boards.slice().sort((a, b) => b.amount - a.amount).slice(0, boardLimit);
+      let cursor = 0;
+      let failed = 0;
+      const worker = async () => {
+        while (cursor < top.length) {
+          const b = top[cursor++];
           try {
-            const members = await api.getBoardMembers(b.secid, 120);
-            for (const m of members) if (!map.has(m.secid)) map.set(m.secid, b.name);
-          } catch {
+            const members = await api.getBoardMembers(b.secid, BOARD_MEMBER_LIMIT);
+            for (const m of members) {
+              if (!map.has(m.secid)) map.set(m.secid, b.name);
+            }
+          } catch (e) {
+            failed++;
+            console.warn(`[heatmap] ${type} \u677F\u5757 ${b.name} \u6210\u5206\u80A1\u62C9\u53D6\u5931\u8D25`, e);
           }
-        })
+        }
+      };
+      await Promise.all(
+        Array.from({ length: Math.min(BOARD_FETCH_CONCURRENCY, top.length) }, worker)
       );
-    } catch {
+      if (failed) console.warn(`[heatmap] ${type} \u677F\u5757\u6210\u5206\u80A1\u5931\u8D25 ${failed}/${top.length}`);
+    } catch (e) {
+      console.warn(`[heatmap] ${type} \u677F\u5757\u5217\u8868\u4E0D\u53EF\u7528`, e);
     }
     return map;
   }
@@ -9393,7 +9406,13 @@ async function render8(host, _params) {
           { pct: b.pct, upCount: b.upCount, downCount: b.downCount }
         ])
       );
-      conceptMap = await buildConceptMap();
+      const needIndustryFallback = quotes.some((q) => !q.industry);
+      const [industry, concept] = await Promise.all([
+        needIndustryFallback ? buildBoardMemberMap("industry", INDUSTRY_BOARD_LIMIT) : Promise.resolve(/* @__PURE__ */ new Map()),
+        buildBoardMemberMap("concept", CONCEPT_BOARD_LIMIT)
+      ]);
+      industryMap = industry;
+      conceptMap = concept;
     } catch (e) {
       toast(`\u5168\u5E02\u573A\u884C\u60C5\u52A0\u8F7D\u5931\u8D25\uFF1A${e.message}`, "warn");
     }
@@ -9407,7 +9426,7 @@ async function render8(host, _params) {
       const value = primary > 0 ? primary : q.marketCap ?? 0;
       if (!(value > 0)) continue;
       let group = "\u5168\u90E8";
-      if (groupMode === "industry") group = q.industry || "\u5176\u4ED6";
+      if (groupMode === "industry") group = q.industry || industryMap.get(q.secid) || "\u5176\u4ED6";
       else if (groupMode === "concept") group = conceptMap.get(q.secid) || "\u5176\u4ED6";
       out.push({
         code: q.code,
@@ -9556,7 +9575,7 @@ async function render8(host, _params) {
     renderer.destroy();
   };
 }
-var GROUP_MODES, METRIC_MODES, WEIGHT_MODES, MARKET_LIMIT2, PAGE_SIZE2;
+var GROUP_MODES, METRIC_MODES, WEIGHT_MODES, MARKET_LIMIT2, PAGE_SIZE2, INDUSTRY_BOARD_LIMIT, CONCEPT_BOARD_LIMIT, BOARD_MEMBER_LIMIT, BOARD_FETCH_CONCURRENCY;
 var init_heatmapPage = __esm({
   "src/pages/heatmapPage.ts"() {
     "use strict";
@@ -9584,6 +9603,10 @@ var init_heatmapPage = __esm({
     ];
     MARKET_LIMIT2 = 2500;
     PAGE_SIZE2 = 500;
+    INDUSTRY_BOARD_LIMIT = 80;
+    CONCEPT_BOARD_LIMIT = 24;
+    BOARD_MEMBER_LIMIT = 500;
+    BOARD_FETCH_CONCURRENCY = 8;
   }
 });
 
