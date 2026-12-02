@@ -2059,11 +2059,11 @@ function catmullRom(points) {
   }
   return out;
 }
-function cumulativeGain(s, frame) {
+function cumulativeGain(s, frame2) {
   const pct = s.pct;
   if (!pct || !pct.length) return 0;
   let e = 1;
-  const last = Math.min(frame, pct.length - 1);
+  const last = Math.min(frame2, pct.length - 1);
   for (let p = 0; p <= last; p++) {
     const v = pct[p];
     if (!isFinite(v)) continue;
@@ -2071,15 +2071,15 @@ function cumulativeGain(s, frame) {
   }
   return (e - 1) * 100;
 }
-function amountWeighted(s, frame) {
+function amountWeighted(s, frame2) {
   const pct = s.pct;
   const amt = s.amt;
-  const last = pct ? Math.min(frame, pct.length - 1) : frame;
+  const last = pct ? Math.min(frame2, pct.length - 1) : frame2;
   const useAmt = !!amt && amt.length > 0;
   let num3 = 0;
   let den = 0;
   for (let p = 0; p <= last; p++) {
-    const w = Math.pow(0.5, (frame - p) / RANK_DECAY);
+    const w = Math.pow(0.5, (frame2 - p) / RANK_DECAY);
     const pv = pct && p < pct.length && isFinite(pct[p]) ? pct[p] : 0;
     if (useAmt) {
       const a = p < amt.length && isFinite(amt[p]) ? amt[p] : 0;
@@ -2094,19 +2094,19 @@ function amountWeighted(s, frame) {
   num3 = 0;
   den = 0;
   for (let p = 0; p <= last; p++) {
-    const w = Math.pow(0.5, (frame - p) / RANK_DECAY);
+    const w = Math.pow(0.5, (frame2 - p) / RANK_DECAY);
     const pv = pct && p < pct.length && isFinite(pct[p]) ? pct[p] : 0;
     num3 += pv * w;
     den += w;
   }
   return den > 0 ? num3 / den : 0;
 }
-function avgAmplitude(s, frame) {
-  const start = Math.max(0, frame - RANK_AMP_WINDOW + 1);
+function avgAmplitude(s, frame2) {
+  const start = Math.max(0, frame2 - RANK_AMP_WINDOW + 1);
   const pick = (arr) => {
     if (!arr || !arr.length) return [];
     const out = [];
-    for (let p = start; p <= frame; p++) {
+    for (let p = start; p <= frame2; p++) {
       if (p < arr.length && isFinite(arr[p])) out.push(arr[p]);
     }
     return out;
@@ -2114,7 +2114,7 @@ function avgAmplitude(s, frame) {
   let vals = pick(s.amplitude);
   if (!vals.length && s.pct) {
     vals = [];
-    for (let p = start; p <= frame; p++) {
+    for (let p = start; p <= frame2; p++) {
       if (p < s.pct.length && isFinite(s.pct[p])) vals.push(Math.abs(s.pct[p]));
     }
   }
@@ -2306,14 +2306,14 @@ function rrgTailWindow(model, seriesIndex, frameIndex, days) {
   const frames = Math.max(1, model.frames);
   const d = Math.max(1, Math.min(frames, Math.floor(days ?? frames)));
   const lt = Math.max(0, Math.min(1, d / frames));
-  const frame = clamp(Math.floor(frameIndex), 0, Math.max(0, model.frames - 1));
+  const frame2 = clamp(Math.floor(frameIndex), 0, Math.max(0, model.frames - 1));
   const smooth = trail?.smooth ?? [];
   const raw = trail?.raw ?? [];
   const e = Math.max(0, smooth.length - 1);
-  const head = Math.min(e, Math.max(0, frame * 9));
+  const head = Math.min(e, Math.max(0, frame2 * 9));
   const start = Math.floor(Math.max(0, Math.min(e, head - e * lt)));
   const rawE = Math.max(0, raw.length - 1);
-  const cRaw = Math.min(rawE, Math.max(0, Math.min(raw.length, frame + 1) - 1));
+  const cRaw = Math.min(rawE, Math.max(0, Math.min(raw.length, frame2 + 1) - 1));
   const tailLen = Math.max(1, Math.min(rawE, Math.round(rawE * lt)));
   const rawStart = Math.max(0, Math.min(rawE, cRaw - tailLen));
   return { smoothStart: start, smoothEnd: head, rawStart, rawEnd: cRaw };
@@ -2322,14 +2322,14 @@ function rrgTrailSegments(model, seriesIndex, frameIndex, days) {
   const trail = model.trails[seriesIndex];
   const out = [];
   if (!trail || !trail.smooth.length) return out;
-  const frame = clamp(Math.floor(frameIndex), 0, Math.max(0, model.frames - 1));
-  const win = rrgTailWindow(model, seriesIndex, frame, days);
+  const frame2 = clamp(Math.floor(frameIndex), 0, Math.max(0, model.frames - 1));
+  const win = rrgTailWindow(model, seriesIndex, frame2, days);
   const smooth = trail.smooth;
   const head = win.smoothEnd;
   const start = win.smoothStart;
   const span = head - start;
   if (span <= 0) return out;
-  const weight = model.perframe[frame] && model.perframe[frame][seriesIndex] ? model.perframe[frame][seriesIndex] : 1;
+  const weight = model.perframe[frame2] && model.perframe[frame2][seriesIndex] ? model.perframe[frame2][seriesIndex] : 1;
   const segCount = RRG_TRAIL_SEGMENTS;
   const per = span / segCount;
   for (let k = 0; k < segCount; k++) {
@@ -2511,14 +2511,14 @@ async function render(host, params = {}) {
   const secid = typeof params.secid === "string" ? params.secid : "";
   const crumbs = Array.isArray(params.crumbs) ? params.crumbs : [];
   const status = el("span", { class: "page__sub num" }, ["\u68C0\u6D4B\u5F15\u64CE\u2026"]);
-  const frame = el("iframe", {
+  const frame2 = el("iframe", {
     class: "dt-frame",
     title: "\u6DF1\u5EA6\u5206\u6790\uFF08deepthinkcomp_stock\uFF09",
     src: secid ? dtStockUrl(secid) : "/dt/"
   });
   function reload() {
     try {
-      frame.contentWindow?.location.reload();
+      frame2.contentWindow?.location.reload();
     } catch {
     }
   }
@@ -2542,7 +2542,7 @@ async function render(host, params = {}) {
     ])
   ]);
   host.classList.add("page--flush");
-  host.append(bar, frame);
+  host.append(bar, frame2);
   try {
     const s = await api.getDtEngine();
     status.textContent = s.ready ? `\u5F15\u64CE\u5728\u7EBF \xB7 \u5185\u90E8\u7AEF\u53E3 ${s.port}${s.managed ? " \xB7 \u7531\u7CD6\u846B\u82A6\u6258\u7BA1" : ""}` : "\u5F15\u64CE\u672A\u5C31\u7EEA\uFF08\u8BF7\u786E\u8BA4\u5DF2\u5B89\u88C5 Python \u5E76\u914D\u7F6E DTROOT\uFF09";
@@ -3889,8 +3889,8 @@ function createStage(container, opts) {
       painters[i](ctx, w, h);
     }
   }
-  function frame() {
-    raf = requestAnimationFrame(frame);
+  function frame2() {
+    raf = requestAnimationFrame(frame2);
     paint();
   }
   function invalidate() {
@@ -4081,7 +4081,7 @@ function createStage(container, opts) {
       dirty = true;
       if (animated && !prefersReducedMotion()) {
         animating = true;
-        raf = requestAnimationFrame(frame);
+        raf = requestAnimationFrame(frame2);
       } else {
         animating = false;
         paint();
@@ -7189,7 +7189,7 @@ function drawMiniRrg(ctx, model, series, w, h, progress = 1, opts = {}) {
   const trailDays = Math.max(1, Math.floor(opts.trailPoints ?? MINI_RRG_TRAIL_DAYS));
   ctx.clearRect(0, 0, w, h);
   ctx.textBaseline = "middle";
-  const frame = rrgFrameAt(model, progress);
+  const frame2 = rrgFrameAt(model, progress);
   const cx = model.cx;
   const cy = model.cy;
   const quads = [
@@ -7224,7 +7224,7 @@ function drawMiniRrg(ctx, model, series, w, h, progress = 1, opts = {}) {
   ctx.fillText("100", cx + 4, cy - 4);
   for (let i = 0; i < model.trails.length; i++) {
     const trail = model.trails[i];
-    const segs = rrgTrailSegments(model, i, frame, trailDays);
+    const segs = rrgTrailSegments(model, i, frame2, trailDays);
     const c = RRG_QUAD_COLOR[trail.quad];
     for (const seg of segs) {
       if (seg.points.length < 2) continue;
@@ -7243,9 +7243,9 @@ function drawMiniRrg(ctx, model, series, w, h, progress = 1, opts = {}) {
   for (let i = 0; i < model.trails.length; i++) {
     const trail = model.trails[i];
     const raw = trail.raw;
-    const win = rrgTailWindow(model, i, frame, trailDays);
+    const win = rrgTailWindow(model, i, frame2, trailDays);
     if (win.rawEnd < 0) continue;
-    const weight = model.perframe[frame]?.[i] ?? 1;
+    const weight = model.perframe[frame2]?.[i] ?? 1;
     const c = RRG_QUAD_COLOR[trail.quad];
     const denom = win.rawEnd - 1 - win.rawStart;
     for (let j = win.rawStart; j < win.rawEnd; j++) {
@@ -7268,19 +7268,19 @@ function drawMiniRrg(ctx, model, series, w, h, progress = 1, opts = {}) {
     ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},0.9)`;
     ctx.fill();
     const name = trail.name;
-    const showName = w > 220 || Math.abs((series[i]?.r[Math.min(frame, (series[i]?.r.length ?? 1) - 1)] ?? 100) - 100) > 3;
+    const showName = w > 220 || Math.abs((series[i]?.r[Math.min(frame2, (series[i]?.r.length ?? 1) - 1)] ?? 100) - 100) > 3;
     if (showName) {
       ctx.fillStyle = "#EEF1F5";
       ctx.fillText(name, head[0] + hr + 3, head[1] + 3);
     }
   }
 }
-function miniQuadrants(model, series, frame) {
+function miniQuadrants(model, series, frame2) {
   const out = /* @__PURE__ */ new Map();
   for (let i = 0; i < model.trails.length; i++) {
     const s = series[i];
     if (!s) continue;
-    const idx = Math.min(frame, s.r.length - 1);
+    const idx = Math.min(frame2, s.r.length - 1);
     const r = s.r[idx];
     const m = s.m[idx];
     if (!Number.isFinite(r) || !Number.isFinite(m)) continue;
@@ -9380,18 +9380,18 @@ function createHeatRenderer(host, opts = {}) {
   function needAnimation() {
     return !REDUCED_MOTION?.matches && hot.length > 0;
   }
-  function frame(now) {
+  function frame2(now) {
     if (destroyed) return;
     drawFx(now);
     if (needAnimation()) {
-      raf = requestAnimationFrame(frame);
+      raf = requestAnimationFrame(frame2);
     } else {
       raf = 0;
     }
   }
   function startLoop() {
     if (raf) return;
-    raf = requestAnimationFrame(frame);
+    raf = requestAnimationFrame(frame2);
   }
   function hitTest(x, y) {
     for (let i = layout.rects.length - 1; i >= 0; i--) {
@@ -10097,7 +10097,7 @@ async function render9(host, _params) {
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    const frame = rrgFrameAt(model, progress);
+    const frame2 = rrgFrameAt(model, progress);
     const cx = model.cx;
     const cy = model.cy;
     const quads = [
@@ -10130,7 +10130,7 @@ async function render9(host, _params) {
     const days = trailDays > 0 ? trailDays : void 0;
     for (let i = 0; i < model.trails.length; i++) {
       const trail = model.trails[i];
-      const segs = rrgTrailSegments(model, i, frame, days);
+      const segs = rrgTrailSegments(model, i, frame2, days);
       const color = quadColor(trail.quad);
       for (const seg of segs) {
         if (seg.points.length < 2) continue;
@@ -10148,9 +10148,9 @@ async function render9(host, _params) {
     for (let i = 0; i < model.trails.length; i++) {
       const trail = model.trails[i];
       const raw = trail.raw;
-      const win = rrgTailWindow(model, i, frame, days);
+      const win = rrgTailWindow(model, i, frame2, days);
       if (win.rawEnd < 0) continue;
-      const weight = model.perframe[frame]?.[i] ?? 1;
+      const weight = model.perframe[frame2]?.[i] ?? 1;
       const color = quadColor(trail.quad);
       const denom = win.rawEnd - 1 - win.rawStart;
       for (let j = win.rawStart; j < win.rawEnd; j++) {
@@ -10176,20 +10176,20 @@ async function render9(host, _params) {
       ctx.font = '11px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
       ctx.fillText(trail.name, head[0] + hr + 3, head[1] + 3);
     }
-    frameLabel.textContent = `\u7B2C ${frame + 1} / ${model.frames} \u5E27`;
+    frameLabel.textContent = `\u7B2C ${frame2 + 1} / ${model.frames} \u5E27`;
     updateStepLabel();
-    renderSide(frame);
+    renderSide(frame2);
   }
-  function renderSide(frame) {
+  function renderSide(frame2) {
     if (!model) return;
     const md = model;
     const rows = md.trails.map((trail, i) => {
       const s = series[i];
-      const idx = Math.min(frame, s.r.length - 1);
+      const idx = Math.min(frame2, s.r.length - 1);
       const r = s.r[idx];
       const m = s.m[idx];
       const quad = Number.isFinite(r) && Number.isFinite(m) ? rrgQuadrant(r, m) : trail.quad;
-      const weight = md.perframe[frame]?.[i] ?? 1;
+      const weight = md.perframe[frame2]?.[i] ?? 1;
       return { trail, i, r, m, quad, weight };
     });
     rows.sort((a, b) => QUAD_ORDER[a.quad] - QUAD_ORDER[b.quad] || b.weight - a.weight);
@@ -10363,11 +10363,11 @@ function rrgIntensity(r, m) {
   const mv = safeAxis(m) - AXIS_BASE;
   return Math.hypot(rv, mv);
 }
-function computeRrgStats(model, series, frame, recentWindow = DEFAULT_RECENT_WINDOW) {
+function computeRrgStats(model, series, frame2, recentWindow = DEFAULT_RECENT_WINDOW) {
   try {
     const win = Number.isFinite(recentWindow) && recentWindow > 0 ? Math.floor(recentWindow) : DEFAULT_RECENT_WINDOW;
     const maxFrame = Math.max(0, model.frames - 1);
-    const f = Math.min(maxFrame, Math.max(0, Math.floor(Number.isFinite(frame) ? frame : 0)));
+    const f = Math.min(maxFrame, Math.max(0, Math.floor(Number.isFinite(frame2) ? frame2 : 0)));
     return series.map((s, i) => {
       const len = Math.min(s.r.length, s.m.length, model.frames);
       const idx = Math.min(f, Math.max(0, len - 1));
@@ -10522,7 +10522,7 @@ function createRrgScene3d(canvas, model, series, theme) {
       ctx.stroke();
     }
   }
-  function draw(frame, selected) {
+  function draw(frame2, selected) {
     const w = canvas.clientWidth || canvas.width;
     const h = canvas.clientHeight || canvas.height;
     const ctx = canvas.getContext("2d");
@@ -10530,7 +10530,7 @@ function createRrgScene3d(canvas, model, series, theme) {
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = theme.canvasBg;
     ctx.fillRect(0, 0, w, h);
-    const f = Math.min(model.frames - 1, Math.max(0, Math.floor(Number.isFinite(frame) ? frame : 0)));
+    const f = Math.min(model.frames - 1, Math.max(0, Math.floor(Number.isFinite(frame2) ? frame2 : 0)));
     const endT = f / Math.max(1, model.frames - 1);
     drawGrid(ctx, w, h, endT);
     headPoints = [];
@@ -10843,17 +10843,17 @@ async function render10(host, _params) {
   function draw() {
     syncViews();
     if (!model) return;
-    const frame = rrgFrameAt(model, progress);
-    frameLabel.textContent = `\u7B2C ${frame + 1} / ${model.frames} \u5E27`;
+    const frame2 = rrgFrameAt(model, progress);
+    frameLabel.textContent = `\u7B2C ${frame2 + 1} / ${model.frames} \u5E27`;
     updateStepLabel();
-    if (view === "stats") renderStats(frame);
-    else if (view === "matrix") renderMatrix(frame);
-    else if (view === "scene2d") renderScene2d(frame);
-    else if (view === "scene3d") renderScene3d(frame);
+    if (view === "stats") renderStats(frame2);
+    else if (view === "matrix") renderMatrix(frame2);
+    else if (view === "scene2d") renderScene2d(frame2);
+    else if (view === "scene3d") renderScene3d(frame2);
   }
-  function renderStats(frame) {
+  function renderStats(frame2) {
     if (!model) return;
-    const stats2 = computeRrgStats(model, series, frame, RECENT_WINDOW2);
+    const stats2 = computeRrgStats(model, series, frame2, RECENT_WINDOW2);
     stats2.sort((a, b) => {
       const av = a[sortKey];
       const bv = b[sortKey];
@@ -10880,7 +10880,7 @@ async function render10(host, _params) {
         class: "ra-tr" + (selected === i ? " is-selected" : ""),
         onclick: () => {
           selected = selected === i ? -1 : i;
-          renderStats(frame);
+          renderStats(frame2);
         }
       }, [
         el("span", { class: "ra-name" }, [
@@ -10914,7 +10914,7 @@ async function render10(host, _params) {
     if (col < 0 || col >= MATRIX_COLS || row < 0 || row >= series.length) return null;
     return { row, col };
   }
-  function renderMatrix(frame) {
+  function renderMatrix(frame2) {
     if (!model) return;
     const rect = matrixArea.getBoundingClientRect();
     const w = Math.max(320, rect.width || 720);
@@ -10929,9 +10929,9 @@ async function render10(host, _params) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
     const T = palette();
-    const matrix = buildQuadMatrix(series, frame, MATRIX_COLS, model.perframe);
+    const matrix = buildQuadMatrix(series, frame2, MATRIX_COLS, model.perframe);
     const colW = Math.max(1, (w - MATRIX_LABEL_W) / MATRIX_COLS);
-    const currentCol = Math.floor((frame + 1) / model.frames * MATRIX_COLS) - 1;
+    const currentCol = Math.floor((frame2 + 1) / model.frames * MATRIX_COLS) - 1;
     ctx.fillStyle = T.textSub;
     ctx.font = "10px ui-monospace, monospace";
     for (let c = 0; c < MATRIX_COLS; c += 10) {
@@ -10983,12 +10983,12 @@ async function render10(host, _params) {
     if (!hit || !model) return;
     selected = hit.row;
     const matrix = buildQuadMatrix(series, rrgFrameAt(model, progress), MATRIX_COLS, model.perframe);
-    const frame = matrix.colFrames[hit.col]?.[1] ?? 0;
-    progress = frame / Math.max(1, model.frames - 1);
+    const frame2 = matrix.colFrames[hit.col]?.[1] ?? 0;
+    progress = frame2 / Math.max(1, model.frames - 1);
     range.value = String(Math.round(progress * RANGE_MAX));
     draw();
   });
-  function renderScene2d(frame) {
+  function renderScene2d(frame2) {
     if (!model) return;
     const rect = scene2dArea.getBoundingClientRect();
     const w = Math.max(320, rect.width || 720);
@@ -11041,7 +11041,7 @@ async function render10(host, _params) {
         trail.smooth.forEach((p, k) => k === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1]));
         ctx.stroke();
       }
-      const last = Math.min(frame, trail.raw.length - 1);
+      const last = Math.min(frame2, trail.raw.length - 1);
       if (last < 0) return;
       const from = Math.max(0, last - SCENE2D_RECENT_WINDOW);
       if (last > from) {
@@ -11056,7 +11056,7 @@ async function render10(host, _params) {
         ctx.stroke();
       }
       const [x, y] = trail.raw[last];
-      const weight = md.perframe[frame]?.[i] ?? 1;
+      const weight = md.perframe[frame2]?.[i] ?? 1;
       const r = Math.max(3, Math.min(10, weight * 0.6));
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -11074,7 +11074,7 @@ async function render10(host, _params) {
       }
     });
   }
-  function renderScene3d(frame) {
+  function renderScene3d(frame2) {
     if (!model || !scene3d) return;
     const rect = scene3dArea.getBoundingClientRect();
     const w = Math.max(320, rect.width || 720);
@@ -11089,7 +11089,7 @@ async function render10(host, _params) {
     const ctx = scene3dCanvas.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    scene3d.draw(frame, selected);
+    scene3d.draw(frame2, selected);
   }
   scene3dCanvas.addEventListener("mousedown", (e) => {
     dragging = true;
@@ -14522,6 +14522,139 @@ var init_f10 = __esm({
   }
 });
 
+// src/ui/svgchart.ts
+function svg(tag, attrs = {}) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  return node;
+}
+function validPairs(values) {
+  return values.map((v, i) => ({ i, v })).filter((x) => x.v !== null && x.v !== void 0 && Number.isFinite(x.v));
+}
+function frame() {
+  return {
+    x: (i, total) => PAD + i / Math.max(total - 1, 1) * (W - 2 * PAD),
+    y: (v, min, span) => H - PAD - (v - min) / (span || 1) * (H - 2 * PAD)
+  };
+}
+function barChart(labels, series) {
+  const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", height: String(H), preserveAspectRatio: "none" });
+  const all = series.flatMap((s) => validPairs(s.values).map((x) => x.v));
+  if (!all.length || !labels.length) return root;
+  const min = Math.min(0, ...all);
+  const max = Math.max(0, ...all);
+  const span = max - min || 1;
+  const g = frame();
+  const zero = g.y(0, min, span);
+  const groupW = (W - 2 * PAD) / labels.length;
+  const barW = Math.max(2, (groupW - 4) / Math.max(series.length, 1));
+  root.append(svg("line", { x1: String(PAD), y1: String(zero), x2: String(W - PAD), y2: String(zero), stroke: "var(--outline)", "stroke-width": "1" }));
+  series.forEach((s, si) => {
+    validPairs(s.values).forEach(({ i, v }) => {
+      const y = g.y(v, min, span);
+      const x = PAD + i * groupW + 2 + si * barW;
+      root.append(svg("rect", {
+        x: x.toFixed(1),
+        y: Math.min(y, zero).toFixed(1),
+        width: (barW - 1).toFixed(1),
+        height: Math.max(Math.abs(zero - y), 0.5).toFixed(1),
+        fill: s.color,
+        opacity: "0.85",
+        rx: "1"
+      }));
+    });
+  });
+  return root;
+}
+function lineChart(labels, series) {
+  const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", height: String(H), preserveAspectRatio: "none" });
+  if (!labels.length) return root;
+  const g = frame();
+  series.forEach((s) => {
+    const pairs = validPairs(s.values);
+    if (pairs.length < 2) return;
+    const vals = pairs.map((x) => x.v);
+    const min = Math.min(...vals);
+    const max = Math.max(...vals);
+    const span = max - min || 1;
+    const pts = pairs.map(({ i, v }) => `${g.x(i, labels.length).toFixed(1)},${g.y(v, min, span).toFixed(1)}`).join(" ");
+    root.append(svg("polyline", { points: pts, fill: "none", stroke: s.color, "stroke-width": "1.6" }));
+  });
+  return root;
+}
+function radarChart(items) {
+  const root = svg("svg", {
+    viewBox: `0 0 ${RADAR_SIZE} ${RADAR_SIZE}`,
+    width: String(RADAR_SIZE),
+    height: String(RADAR_SIZE)
+  });
+  if (items.length < 3) return root;
+  const cx = RADAR_SIZE / 2;
+  const cy = RADAR_SIZE / 2;
+  const angle = (i) => Math.PI * 2 * i / items.length - Math.PI / 2;
+  const pt = (i, r) => [
+    cx + Math.cos(angle(i)) * r,
+    cy + Math.sin(angle(i)) * r
+  ];
+  for (const ratio of [0.33, 0.66, 1]) {
+    const pts = items.map((_, i) => pt(i, RADAR_R * ratio).map((n) => n.toFixed(1)).join(",")).join(" ");
+    root.append(svg("polygon", { points: pts, fill: "none", stroke: "var(--outline)", "stroke-width": "1" }));
+  }
+  items.forEach((_, i) => {
+    const [x, y] = pt(i, RADAR_R);
+    root.append(svg("line", { x1: String(cx), y1: String(cy), x2: x.toFixed(1), y2: y.toFixed(1), stroke: "var(--outline)" }));
+  });
+  const dataPts = items.map((it, i) => {
+    const v = Math.max(0, Math.min(100, Number(it.value) || 0));
+    return pt(i, v / 100 * RADAR_R).map((n) => n.toFixed(1)).join(",");
+  }).join(" ");
+  root.append(svg("polygon", {
+    points: dataPts,
+    fill: "var(--accent)",
+    "fill-opacity": "0.25",
+    stroke: "var(--accent)",
+    "stroke-width": "1.6"
+  }));
+  items.forEach((it, i) => {
+    const [x, y] = pt(i, RADAR_R + 10);
+    const text = svg("text", {
+      x: x.toFixed(1),
+      y: (y + 3).toFixed(1),
+      "text-anchor": "middle",
+      fill: "var(--text-3)",
+      "font-size": "10"
+    });
+    text.textContent = it.label;
+    root.append(text);
+  });
+  return root;
+}
+function chartLegend(series) {
+  const wrap = document.createElement("div");
+  wrap.className = "row";
+  wrap.style.cssText = "gap:12px;flex-wrap:wrap;justify-content:center";
+  for (const s of series) {
+    const item = document.createElement("span");
+    item.className = "page__sub";
+    const dot = document.createElement("span");
+    dot.style.cssText = `display:inline-block;width:8px;height:8px;border-radius:50%;background:${s.color};margin-right:4px`;
+    item.append(dot, document.createTextNode(s.name));
+    wrap.append(item);
+  }
+  return wrap;
+}
+var W, H, PAD, RADAR_SIZE, RADAR_R;
+var init_svgchart = __esm({
+  "src/ui/svgchart.ts"() {
+    "use strict";
+    W = 260;
+    H = 92;
+    PAD = 6;
+    RADAR_SIZE = 132;
+    RADAR_R = 48;
+  }
+});
+
 // src/pages/dtFinance.ts
 function cell(v, kind) {
   if (v === null || v === void 0 || !Number.isFinite(v)) return "\u2014";
@@ -14580,11 +14713,13 @@ function diagnoseBody(d) {
     };
     return [names[k] || k, cell(v)];
   });
+  const dimItems = Object.entries(d.dims ?? {}).map(([k, v]) => ({ label: DIM_NAMES[k] || k, value: v }));
   return el("div", { class: "col" }, [
     el("div", { class: "row", style: { alignItems: "baseline", gap: "12px" } }, [
       el("span", { class: "stat__v" }, [cell(d.score)]),
       el("span", { class: "page__sub" }, [`/ 100 \u7EFC\u5408\u8BC4\u5206 \xB7 ${d.period}`])
     ]),
+    el("div", { class: "row", style: { justifyContent: "center" } }, [radarChart(dimItems)]),
     el("div", { class: "grid grid--2" }, [kvList(dims), kvList(detail)])
   ]);
 }
@@ -14608,7 +14743,30 @@ function trendBody2(card) {
     const vals = raw[s.key];
     if (Array.isArray(vals)) rows.push([s.label, ...periods.map((_, i) => cell(vals[i], s.kind))]);
   }
-  return table2(["\u6307\u6807", ...periods.map(shortPeriod)], rows);
+  const rev = raw.rev_ttm_yi || [];
+  const np = raw.np_ttm_yi || [];
+  const roe = raw.roe_ttm || raw.roe || [];
+  const gp = raw.gp_margin || [];
+  const npMargin = raw.np_margin || [];
+  return el("div", { class: "col" }, [
+    barChart(periods, [
+      { name: "\u8425\u6536TTM(\u4EBF)", color: "var(--accent)", values: rev },
+      { name: "\u51C0\u5229TTM(\u4EBF)", color: "#f59e0b", values: np }
+    ]),
+    lineChart(periods, [
+      { name: "ROE", color: "#34d399", values: roe },
+      { name: "\u6BDB\u5229\u7387", color: "#60a5fa", values: gp },
+      { name: "\u51C0\u5229\u7387", color: "#f472b6", values: npMargin }
+    ]),
+    chartLegend([
+      { name: "\u8425\u6536TTM", color: "var(--accent)" },
+      { name: "\u51C0\u5229TTM", color: "#f59e0b" },
+      { name: "ROE", color: "#34d399" },
+      { name: "\u6BDB\u5229\u7387", color: "#60a5fa" },
+      { name: "\u51C0\u5229\u7387", color: "#f472b6" }
+    ]),
+    table2(["\u6307\u6807", ...periods.map(shortPeriod)], rows)
+  ]);
 }
 function valuationBody(card) {
   if (!card) return el("div", { class: "empty" }, ["\u4F30\u503C\u6570\u636E\u6682\u65E0"]);
@@ -14643,16 +14801,29 @@ function dupontBody(d) {
   ];
   return el("div", { class: "col" }, [
     el("div", { class: "page__sub", style: { whiteSpace: "normal" } }, [d.driver_desc || d.driver || ""]),
+    lineChart(d.periods, [
+      { name: "ROE", color: "var(--accent)", values: d.roe ?? [] },
+      { name: "\u9500\u552E\u51C0\u5229\u7387", color: "#f59e0b", values: d.npm ?? [] }
+    ]),
+    chartLegend([{ name: "ROE", color: "var(--accent)" }, { name: "\u9500\u552E\u51C0\u5229\u7387", color: "#f59e0b" }]),
     table2(["\u6307\u6807", ...d.periods.map(shortPeriod)], rows)
   ]);
 }
 function rowsBody(data) {
   if (!data?.rows?.length) return el("div", { class: "empty" }, ["\u6682\u65E0\u6570\u636E"]);
+  const rev = data.rows.find((r) => r.key === "rev_q")?.values ?? [];
+  const np = data.rows.find((r) => r.key === "np_q")?.values ?? [];
+  const periods = data.periods ?? [];
   return el("div", { class: "col" }, [
+    barChart(periods, [
+      { name: "\u8425\u4E1A\u603B\u6536\u5165(\u4EBF)", color: "var(--accent)", values: rev },
+      { name: "\u5F52\u6BCD\u51C0\u5229(\u4EBF)", color: "#f59e0b", values: np }
+    ]),
+    chartLegend([{ name: "\u8425\u4E1A\u603B\u6536\u5165", color: "var(--accent)" }, { name: "\u5F52\u6BCD\u51C0\u5229", color: "#f59e0b" }]),
     ...data.note ? [el("div", { class: "page__sub", style: { whiteSpace: "normal" } }, [data.note])] : [],
     table2(
-      ["\u6307\u6807", ...(data.periods ?? []).map(shortPeriod)],
-      data.rows.map((r) => [r.label, ...(data.periods ?? []).map((_, i) => cell(r.values?.[i], r.kind))])
+      ["\u6307\u6807", ...periods.map(shortPeriod)],
+      data.rows.map((r) => [r.label, ...periods.map((_, i) => cell(r.values?.[i], r.kind))])
     )
   ]);
 }
@@ -14683,7 +14854,18 @@ function balanceBody(d) {
     };
     return [names[k] || k, cell(v, k.endsWith("_pct") || k === "debt_ratio" ? "pct" : "")];
   });
+  const pick = (key) => (d.rows ?? []).find((r) => r.key === key)?.values ?? [];
   return el("div", { class: "col" }, [
+    barChart(d.periods, [
+      { name: "\u603B\u8D44\u4EA7", color: "var(--accent)", values: pick("ta") },
+      { name: "\u603B\u8D1F\u503A", color: "#f87171", values: pick("tl") },
+      { name: "\u51C0\u8D44\u4EA7", color: "#34d399", values: pick("te") }
+    ]),
+    chartLegend([
+      { name: "\u603B\u8D44\u4EA7", color: "var(--accent)" },
+      { name: "\u603B\u8D1F\u503A", color: "#f87171" },
+      { name: "\u51C0\u8D44\u4EA7", color: "#34d399" }
+    ]),
     kvList(ratioItems),
     table2(
       ["\u79D1\u76EE", ...d.periods.map(shortPeriod)],
@@ -14701,7 +14883,18 @@ function cashflowBody(d) {
     ["\u6BCF\u80A1\u73B0\u91D1\u6D41", cell(q.cf_per_share)],
     ["\u7ECF\u8425\u73B0\u91D1\u6D41TTM(\u4EBF)", cell(q.ocf_ttm_yi)]
   ];
+  const pick = (key) => (d.rows ?? []).find((r) => r.key === key)?.values ?? [];
   return el("div", { class: "col" }, [
+    barChart(d.periods, [
+      { name: "\u7ECF\u8425\u73B0\u91D1\u6D41", color: "var(--accent)", values: pick("ocf_q") },
+      { name: "\u8D44\u672C\u5F00\u652F", color: "#f87171", values: pick("capex_q") },
+      { name: "\u81EA\u7531\u73B0\u91D1\u6D41", color: "#34d399", values: pick("fcf_q") }
+    ]),
+    chartLegend([
+      { name: "\u7ECF\u8425\u73B0\u91D1\u6D41", color: "var(--accent)" },
+      { name: "\u8D44\u672C\u5F00\u652F", color: "#f87171" },
+      { name: "\u81EA\u7531\u73B0\u91D1\u6D41", color: "#34d399" }
+    ]),
     kvList(items),
     ...d.note ? [el("div", { class: "page__sub", style: { whiteSpace: "normal" } }, [d.note])] : [],
     table2(
@@ -14723,6 +14916,15 @@ function volumeBody(d) {
     ["\u91CF\u4EF7\u914D\u5408", String(latest?.pattern ?? "\u2014")]
   ];
   return el("div", { class: "col" }, [
+    /** 周度成交额柱图（亿元） */
+    barChart(d.periods, [
+      { name: "\u6210\u4EA4\u989D(\u4EBF)", color: "var(--accent)", values: d.amount_yi ?? [] }
+    ]),
+    /** 收盘价折线（独立归一化，仅看趋势） */
+    lineChart(d.periods, [
+      { name: "\u6536\u76D8\u4EF7", color: "#f59e0b", values: d.close ?? [] }
+    ]),
+    chartLegend([{ name: "\u6210\u4EA4\u989D", color: "var(--accent)" }, { name: "\u6536\u76D8\u4EF7(\u8D8B\u52BF)", color: "#f59e0b" }]),
     kvList(items),
     ...d.tip ? [el("div", { class: "page__sub", style: { whiteSpace: "normal" } }, [d.tip])] : []
   ]);
@@ -14799,6 +15001,7 @@ var init_dtFinance = __esm({
   "src/pages/dtFinance.ts"() {
     "use strict";
     init_store();
+    init_svgchart();
     init_table();
     TABS2 = [
       { id: "indicators", name: "\u8D22\u52A1\u6307\u6807" },

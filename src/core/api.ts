@@ -328,7 +328,20 @@ export interface DtFinanceFull {
   quarterly?: { code: string; periods: string[]; rows: DtFinanceRow[]; note?: string };
   balance?: { code: string; periods: string[]; rows: DtFinanceRow[]; ratios?: Record<string, number | null>; source?: string };
   cashflow?: { code: string; periods: string[]; rows: DtFinanceRow[]; quality?: Record<string, number | null>; note?: string };
-  volume?: { code: string; periods: string[]; latest?: Record<string, unknown>; tip?: string; note?: string };
+  /** 本地量价：周度序列 + 最新一期摘要；序列字段与 periods 一一对应 */
+  volume?: {
+    code: string;
+    periods: string[];
+    close?: number[];
+    volume_yi?: number[];
+    amount_yi?: number[];
+    chg_pct?: (number | null)[];
+    vol_ratio?: (number | null)[];
+    pattern?: string[];
+    latest?: Record<string, unknown>;
+    tip?: string;
+    note?: string;
+  };
 }
 
 /**

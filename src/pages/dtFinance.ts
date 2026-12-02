@@ -9,6 +9,7 @@
  */
 
 import { el } from '../core/store';
+import { barChart, chartLegend, lineChart, radarChart } from '../ui/svgchart';
 import { fmtNum, fmtOrDash } from './table';
 import type {
   DtFinanceFull, DtFinanceRow, DtFinanceTable,
@@ -98,11 +99,14 @@ function diagnoseBody(d: DtFinanceFull['diag']): HTMLElement {
     };
     return [names[k] || k, cell(v)] as [string, string];
   });
+  /** 五维雷达图：直观看出「盈利/成长/偿债/现金流/运营」短板 */
+  const dimItems = Object.entries(d.dims ?? {}).map(([k, v]) => ({ label: DIM_NAMES[k] || k, value: v }));
   return el('div', { class: 'col' }, [
     el('div', { class: 'row', style: { alignItems: 'baseline', gap: '12px' } }, [
       el('span', { class: 'stat__v' }, [cell(d.score)]),
       el('span', { class: 'page__sub' }, [`/ 100 综合评分 · ${d.period}`]),
     ]),
+    el('div', { class: 'row', style: { justifyContent: 'center' } }, [radarChart(dimItems)]),
     el('div', { class: 'grid grid--2' }, [kvList(dims), kvList(detail)]),
   ]);
 }
@@ -125,7 +129,28 @@ function trendBody(card: DtFinanceFull['card']): HTMLElement {
     const vals = raw[s.key];
     if (Array.isArray(vals)) rows.push([s.label, ...periods.map((_, i) => cell(vals[i] as number, s.kind))]);
   }
-  return table(['指标', ...periods.map(shortPeriod)], rows);
+  /** 柱：营收/净利 TTM（亿元，同量纲）；线：ROE/毛利率/净利率（各自归一化看趋势） */
+  const rev = (raw.rev_ttm_yi as number[]) || [];
+  const np = (raw.np_ttm_yi as number[]) || [];
+  const roe = (raw.roe_ttm as number[]) || (raw.roe as number[]) || [];
+  const gp = (raw.gp_margin as number[]) || [];
+  const npMargin = (raw.np_margin as number[]) || [];
+  return el('div', { class: 'col' }, [
+    barChart(periods, [
+      { name: '营收TTM(亿)', color: 'var(--accent)', values: rev },
+      { name: '净利TTM(亿)', color: '#f59e0b', values: np },
+    ]),
+    lineChart(periods, [
+      { name: 'ROE', color: '#34d399', values: roe },
+      { name: '毛利率', color: '#60a5fa', values: gp },
+      { name: '净利率', color: '#f472b6', values: npMargin },
+    ]),
+    chartLegend([
+      { name: '营收TTM', color: 'var(--accent)' }, { name: '净利TTM', color: '#f59e0b' },
+      { name: 'ROE', color: '#34d399' }, { name: '毛利率', color: '#60a5fa' }, { name: '净利率', color: '#f472b6' },
+    ]),
+    table(['指标', ...periods.map(shortPeriod)], rows),
+  ]);
 }
 
 /** 估值分析：PE/PB/PS + 每股 + 规模 */
@@ -157,6 +182,11 @@ function dupontBody(d: DtFinanceFull['dupont']): HTMLElement {
   ];
   return el('div', { class: 'col' }, [
     el('div', { class: 'page__sub', style: { whiteSpace: 'normal' } }, [d.driver_desc || d.driver || '']),
+    lineChart(d.periods, [
+      { name: 'ROE', color: 'var(--accent)', values: d.roe ?? [] },
+      { name: '销售净利率', color: '#f59e0b', values: d.npm ?? [] },
+    ]),
+    chartLegend([{ name: 'ROE', color: 'var(--accent)' }, { name: '销售净利率', color: '#f59e0b' }]),
     table(['指标', ...d.periods.map(shortPeriod)], rows),
   ]);
 }
@@ -164,10 +194,19 @@ function dupontBody(d: DtFinanceFull['dupont']): HTMLElement {
 /** 单季度：通用期表 */
 function rowsBody(data: { periods?: string[]; rows?: DtFinanceRow[]; note?: string } | undefined): HTMLElement {
   if (!data?.rows?.length) return el('div', { class: 'empty' }, ['暂无数据']);
+  /** 营业总收入/归母净利单季柱图（同量纲亿元） */
+  const rev = data.rows.find((r) => r.key === 'rev_q')?.values ?? [];
+  const np = data.rows.find((r) => r.key === 'np_q')?.values ?? [];
+  const periods = data.periods ?? [];
   return el('div', { class: 'col' }, [
+    barChart(periods, [
+      { name: '营业总收入(亿)', color: 'var(--accent)', values: rev },
+      { name: '归母净利(亿)', color: '#f59e0b', values: np },
+    ]),
+    chartLegend([{ name: '营业总收入', color: 'var(--accent)' }, { name: '归母净利', color: '#f59e0b' }]),
     ...(data.note ? [el('div', { class: 'page__sub', style: { whiteSpace: 'normal' } }, [data.note])] : []),
-    table(['指标', ...(data.periods ?? []).map(shortPeriod)],
-      data.rows.map((r) => [r.label, ...(data.periods ?? []).map((_, i) => cell(r.values?.[i], r.kind))])),
+    table(['指标', ...periods.map(shortPeriod)],
+      data.rows.map((r) => [r.label, ...periods.map((_, i) => cell(r.values?.[i], r.kind))])),
   ]);
 }
 
@@ -202,7 +241,19 @@ function balanceBody(d: DtFinanceFull['balance']): HTMLElement {
     };
     return [names[k] || k, cell(v, k.endsWith('_pct') || k === 'debt_ratio' ? 'pct' : '')] as [string, string];
   });
+  /** 总资产/总负债/净资产柱图（同量纲亿元） */
+  const pick = (key: string): (number | null)[] =>
+    (d.rows ?? []).find((r) => r.key === key)?.values ?? [];
   return el('div', { class: 'col' }, [
+    barChart(d.periods, [
+      { name: '总资产', color: 'var(--accent)', values: pick('ta') },
+      { name: '总负债', color: '#f87171', values: pick('tl') },
+      { name: '净资产', color: '#34d399', values: pick('te') },
+    ]),
+    chartLegend([
+      { name: '总资产', color: 'var(--accent)' }, { name: '总负债', color: '#f87171' },
+      { name: '净资产', color: '#34d399' },
+    ]),
     kvList(ratioItems),
     table(['科目', ...d.periods.map(shortPeriod)],
       (d.rows ?? []).map((r) => [r.label, ...d.periods.map((_, i) => cell(r.values?.[i], r.kind))])),
@@ -218,7 +269,19 @@ function cashflowBody(d: DtFinanceFull['cashflow']): HTMLElement {
     ['销售收现/营收', cell(q.sales_cash_to_rev, 'pct')], ['每股现金流', cell(q.cf_per_share)],
     ['经营现金流TTM(亿)', cell(q.ocf_ttm_yi)],
   ];
+  /** 经营现金流/资本开支/自由现金流柱图（同量纲亿元） */
+  const pick = (key: string): (number | null)[] =>
+    (d.rows ?? []).find((r) => r.key === key)?.values ?? [];
   return el('div', { class: 'col' }, [
+    barChart(d.periods, [
+      { name: '经营现金流', color: 'var(--accent)', values: pick('ocf_q') },
+      { name: '资本开支', color: '#f87171', values: pick('capex_q') },
+      { name: '自由现金流', color: '#34d399', values: pick('fcf_q') },
+    ]),
+    chartLegend([
+      { name: '经营现金流', color: 'var(--accent)' }, { name: '资本开支', color: '#f87171' },
+      { name: '自由现金流', color: '#34d399' },
+    ]),
     kvList(items),
     ...(d.note ? [el('div', { class: 'page__sub', style: { whiteSpace: 'normal' } }, [d.note])] : []),
     table(['指标', ...d.periods.map(shortPeriod)],
@@ -240,6 +303,15 @@ function volumeBody(d: DtFinanceFull['volume']): HTMLElement {
     ['量价配合', String(latest?.pattern ?? '—')],
   ];
   return el('div', { class: 'col' }, [
+    /** 周度成交额柱图（亿元） */
+    barChart(d.periods, [
+      { name: '成交额(亿)', color: 'var(--accent)', values: d.amount_yi ?? [] },
+    ]),
+    /** 收盘价折线（独立归一化，仅看趋势） */
+    lineChart(d.periods, [
+      { name: '收盘价', color: '#f59e0b', values: d.close ?? [] },
+    ]),
+    chartLegend([{ name: '成交额', color: 'var(--accent)' }, { name: '收盘价(趋势)', color: '#f59e0b' }]),
     kvList(items),
     ...(d.tip ? [el('div', { class: 'page__sub', style: { whiteSpace: 'normal' } }, [d.tip])] : []),
   ]);
