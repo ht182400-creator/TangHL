@@ -18,6 +18,8 @@ import {
   rrgHeadRadius,
   rrgHeadStrokeWidth,
   rrgQuadrant,
+  RRG_MIN_FRAME_MS,
+  RRG_MAX_FRAME_MS,
   rrgTailWindow,
   rrgTrailSegments,
   RRG_QUAD_LABEL,
@@ -82,7 +84,21 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
   const segSpeed = el('div', { class: 'seg' });
   const segPeriod = el('div', { class: 'seg' });
   const frameLabel = el('span', { class: 'page__sub num' }, ['—']);
+  /** 当前实际单帧间隔，随自动/手动与倍速变化 */
+  const stepLabel = el('span', { class: 'page__sub num' }, ['—']);
   const playBtn = el('button', { class: 'btn btn--sm' }, ['▶ 回放']);
+  /** 用户自定义的单帧时间（1x 基准毫秒）；null = 自动 */
+  let manualFrameMs: number | null = null;
+  const frameMsInput = el('input', {
+    type: 'number',
+    min: String(RRG_MIN_FRAME_MS),
+    max: String(RRG_MAX_FRAME_MS),
+    step: '50',
+    placeholder: '自动',
+    title: '单帧时间（毫秒，1x 基准）。留空=自动（约16秒一轮）；填 400 表示每帧 400ms，数值越大越慢；实际时间会按倍速缩放。',
+    style: { width: '76px' },
+    'aria-label': '单帧时间（毫秒）',
+  }) as HTMLInputElement;
 
   const trailSel = el('select', { class: 'select select--mini', 'aria-label': '尾迹天数' }, TRAIL_DAYS_OPTIONS.map((t) =>
     el('option', { value: String(t.v), selected: t.v === trailDays }, [t.n]),
@@ -105,6 +121,53 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
     },
   }) as HTMLInputElement;
 
+  /** 把毫秒限制在引擎允许的范围内 */
+  function clampFrameMs(ms: number): number {
+    return Math.min(RRG_MAX_FRAME_MS, Math.max(RRG_MIN_FRAME_MS, Math.round(ms)));
+  }
+
+  /** 当前实际单帧间隔：自动按总时长反推，手动按 1x 基准再除以倍速 */
+  function currentStepMs(): number {
+    if (manualFrameMs !== null) {
+      const sp = speed > 0 ? speed : 1;
+      return clampFrameMs(manualFrameMs / sp);
+    }
+    return model ? rrgFrameStepMs(model.frames, speed) : 0;
+  }
+
+  /** 更新界面上「当前每帧多少毫秒」的可见提示 */
+  function updateStepLabel(): void {
+    const ms = currentStepMs();
+    stepLabel.textContent = ms > 0 ? `· ${ms}ms/帧${manualFrameMs === null ? '（自动）' : '（手动）'}` : '';
+  }
+
+  /** 应用用户输入的单帧时间；留空恢复自动 */
+  function applyFrameMsInput(): void {
+    const raw = frameMsInput.value.trim();
+    if (!raw) {
+      manualFrameMs = null;
+      toast('已恢复自动帧间隔', 'ok');
+    } else {
+      const n = Number(raw);
+      if (!Number.isFinite(n) || n < RRG_MIN_FRAME_MS || n > RRG_MAX_FRAME_MS) {
+        frameMsInput.value = '';
+        manualFrameMs = null;
+        toast(`帧间隔需在 ${RRG_MIN_FRAME_MS}~${RRG_MAX_FRAME_MS}ms 之间，已恢复自动`, 'warn');
+      } else {
+        manualFrameMs = clampFrameMs(n);
+        frameMsInput.value = String(manualFrameMs);
+        toast(`已设为 ${manualFrameMs}ms/帧（1x 基准），倍速会再缩放`, 'ok');
+      }
+    }
+    updateStepLabel();
+    if (playing) {
+      stopPlay();
+      startPlay(false);
+    }
+  }
+
+  frameMsInput.addEventListener('change', applyFrameMsInput);
+
   function fillSeg(seg: HTMLElement, list: { id: string; name: string }[], current: string, onPick: (id: string) => void): void {
     seg.replaceChildren();
     for (const it of list) {
@@ -125,6 +188,7 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
     fillSeg(segRank, RANK_MODES, rankMode, (id) => { rankMode = id as RrgRankingMode; });
     fillSeg(segSpeed, RRG_SPEED_STEPS.map((s) => ({ id: String(s), name: `${s}x` })), String(speed), (id) => {
       speed = Number(id);
+      updateStepLabel();
       // 播放中切速度：按新速度重建定时器，保持当前帧不回退
       if (playing) {
         stopPlay();
@@ -328,6 +392,7 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
     }
 
     frameLabel.textContent = `第 ${frame + 1} / ${model.frames} 帧`;
+    updateStepLabel();
     renderSide(frame);
   }
 
@@ -405,7 +470,8 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
       // 立刻画首帧，不要等第一个定时器周期，否则点击后看起来「没反应」
       draw();
     }
-    const stepMs = rrgFrameStepMs(model.frames, speed);
+    const stepMs = currentStepMs();
+    updateStepLabel();
     timer = window.setInterval(() => {
       if (!model) return;
       progress += 1 / Math.max(1, model.frames - 1);
@@ -448,6 +514,14 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
       el('div', { class: 'row', style: { marginTop: '6px' } }, [
         range,
         frameLabel,
+        stepLabel,
+        el('span', { style: { flex: '1' } }),
+        el('span', {
+          class: 'page__sub',
+          title: '单帧时间（毫秒，1x 基准）。留空=自动（约16秒一轮）；填 400 表示每帧 400ms，数值越大越慢；实际时间会按倍速缩放。',
+        }, ['单帧时间(ms)']),
+        frameMsInput,
+        el('span', { class: 'page__sub', style: { fontSize: '11px' } }, ['留空=自动，越大越慢']),
       ]),
     ]),
     el('div', { style: { flex: '1', display: 'flex', minHeight: '0' } }, [chartArea, sideHost]),

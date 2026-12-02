@@ -556,8 +556,8 @@ export function rrgFrameAt(model: RrgModel, m: number): number {
 /** 回放总时长基准（毫秒）：用户反馈 1x 太快，基准从 8 秒放慢一倍到 16 秒 */
 const RRG_PLAYBACK_TOTAL_MS = 16000;
 /** 单帧最小/最大间隔，避免 4x 快到看不清、0.5x 慢到像卡住 */
-const RRG_MIN_FRAME_MS = 40;
-const RRG_MAX_FRAME_MS = 3000;
+export const RRG_MIN_FRAME_MS = 40;
+export const RRG_MAX_FRAME_MS = 3000;
 
 /**
  * 每帧步进毫秒。

@@ -1960,6 +1960,8 @@ var init_rrgTerms = __esm({
 // src/market/rrg.ts
 var rrg_exports = {};
 __export(rrg_exports, {
+  RRG_MAX_FRAME_MS: () => RRG_MAX_FRAME_MS,
+  RRG_MIN_FRAME_MS: () => RRG_MIN_FRAME_MS,
   RRG_QUAD_COLOR: () => RRG_QUAD_COLOR,
   RRG_QUAD_LABEL: () => RRG_QUAD_LABEL,
   RRG_SPEED_STEPS: () => RRG_SPEED_STEPS,
@@ -9824,7 +9826,19 @@ async function render9(host, _params) {
   const segSpeed = el("div", { class: "seg" });
   const segPeriod = el("div", { class: "seg" });
   const frameLabel = el("span", { class: "page__sub num" }, ["\u2014"]);
+  const stepLabel = el("span", { class: "page__sub num" }, ["\u2014"]);
   const playBtn = el("button", { class: "btn btn--sm" }, ["\u25B6 \u56DE\u653E"]);
+  let manualFrameMs = null;
+  const frameMsInput = el("input", {
+    type: "number",
+    min: String(RRG_MIN_FRAME_MS),
+    max: String(RRG_MAX_FRAME_MS),
+    step: "50",
+    placeholder: "\u81EA\u52A8",
+    title: "\u5355\u5E27\u65F6\u95F4\uFF08\u6BEB\u79D2\uFF0C1x \u57FA\u51C6\uFF09\u3002\u7559\u7A7A=\u81EA\u52A8\uFF08\u7EA616\u79D2\u4E00\u8F6E\uFF09\uFF1B\u586B 400 \u8868\u793A\u6BCF\u5E27 400ms\uFF0C\u6570\u503C\u8D8A\u5927\u8D8A\u6162\uFF1B\u5B9E\u9645\u65F6\u95F4\u4F1A\u6309\u500D\u901F\u7F29\u653E\u3002",
+    style: { width: "76px" },
+    "aria-label": "\u5355\u5E27\u65F6\u95F4\uFF08\u6BEB\u79D2\uFF09"
+  });
   const trailSel = el("select", { class: "select select--mini", "aria-label": "\u5C3E\u8FF9\u5929\u6570" }, TRAIL_DAYS_OPTIONS.map(
     (t) => el("option", { value: String(t.v), selected: t.v === trailDays }, [t.n])
   ));
@@ -9844,6 +9858,44 @@ async function render9(host, _params) {
       draw();
     }
   });
+  function clampFrameMs(ms) {
+    return Math.min(RRG_MAX_FRAME_MS, Math.max(RRG_MIN_FRAME_MS, Math.round(ms)));
+  }
+  function currentStepMs() {
+    if (manualFrameMs !== null) {
+      const sp = speed > 0 ? speed : 1;
+      return clampFrameMs(manualFrameMs / sp);
+    }
+    return model ? rrgFrameStepMs(model.frames, speed) : 0;
+  }
+  function updateStepLabel() {
+    const ms = currentStepMs();
+    stepLabel.textContent = ms > 0 ? `\xB7 ${ms}ms/\u5E27${manualFrameMs === null ? "\uFF08\u81EA\u52A8\uFF09" : "\uFF08\u624B\u52A8\uFF09"}` : "";
+  }
+  function applyFrameMsInput() {
+    const raw = frameMsInput.value.trim();
+    if (!raw) {
+      manualFrameMs = null;
+      toast("\u5DF2\u6062\u590D\u81EA\u52A8\u5E27\u95F4\u9694", "ok");
+    } else {
+      const n = Number(raw);
+      if (!Number.isFinite(n) || n < RRG_MIN_FRAME_MS || n > RRG_MAX_FRAME_MS) {
+        frameMsInput.value = "";
+        manualFrameMs = null;
+        toast(`\u5E27\u95F4\u9694\u9700\u5728 ${RRG_MIN_FRAME_MS}~${RRG_MAX_FRAME_MS}ms \u4E4B\u95F4\uFF0C\u5DF2\u6062\u590D\u81EA\u52A8`, "warn");
+      } else {
+        manualFrameMs = clampFrameMs(n);
+        frameMsInput.value = String(manualFrameMs);
+        toast(`\u5DF2\u8BBE\u4E3A ${manualFrameMs}ms/\u5E27\uFF081x \u57FA\u51C6\uFF09\uFF0C\u500D\u901F\u4F1A\u518D\u7F29\u653E`, "ok");
+      }
+    }
+    updateStepLabel();
+    if (playing) {
+      stopPlay();
+      startPlay(false);
+    }
+  }
+  frameMsInput.addEventListener("change", applyFrameMsInput);
   function fillSeg(seg, list, current, onPick) {
     seg.replaceChildren();
     for (const it of list) {
@@ -9865,6 +9917,7 @@ async function render9(host, _params) {
     });
     fillSeg(segSpeed, RRG_SPEED_STEPS.map((s) => ({ id: String(s), name: `${s}x` })), String(speed), (id) => {
       speed = Number(id);
+      updateStepLabel();
       if (playing) {
         stopPlay();
         startPlay(false);
@@ -10029,6 +10082,7 @@ async function render9(host, _params) {
       ctx.fillText(trail.name, head[0] + hr + 3, head[1] + 3);
     }
     frameLabel.textContent = `\u7B2C ${frame + 1} / ${model.frames} \u5E27`;
+    updateStepLabel();
     renderSide(frame);
   }
   function renderSide(frame) {
@@ -10099,7 +10153,8 @@ async function render9(host, _params) {
       range.value = "0";
       draw();
     }
-    const stepMs = rrgFrameStepMs(model.frames, speed);
+    const stepMs = currentStepMs();
+    updateStepLabel();
     timer = window.setInterval(() => {
       if (!model) return;
       progress += 1 / Math.max(1, model.frames - 1);
@@ -10141,7 +10196,15 @@ async function render9(host, _params) {
       ]),
       el("div", { class: "row", style: { marginTop: "6px" } }, [
         range,
-        frameLabel
+        frameLabel,
+        stepLabel,
+        el("span", { style: { flex: "1" } }),
+        el("span", {
+          class: "page__sub",
+          title: "\u5355\u5E27\u65F6\u95F4\uFF08\u6BEB\u79D2\uFF0C1x \u57FA\u51C6\uFF09\u3002\u7559\u7A7A=\u81EA\u52A8\uFF08\u7EA616\u79D2\u4E00\u8F6E\uFF09\uFF1B\u586B 400 \u8868\u793A\u6BCF\u5E27 400ms\uFF0C\u6570\u503C\u8D8A\u5927\u8D8A\u6162\uFF1B\u5B9E\u9645\u65F6\u95F4\u4F1A\u6309\u500D\u901F\u7F29\u653E\u3002"
+        }, ["\u5355\u5E27\u65F6\u95F4(ms)"]),
+        frameMsInput,
+        el("span", { class: "page__sub", style: { fontSize: "11px" } }, ["\u7559\u7A7A=\u81EA\u52A8\uFF0C\u8D8A\u5927\u8D8A\u6162"])
       ])
     ]),
     el("div", { style: { flex: "1", display: "flex", minHeight: "0" } }, [chartArea, sideHost])
