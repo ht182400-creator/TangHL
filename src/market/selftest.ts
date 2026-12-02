@@ -409,11 +409,11 @@ export function runMarketSelfTest(): { ok: boolean; details: string[] } {
     );
     check(
       'rrgFrameStepMs 步进公式',
-      rrgFrameStepMs(0.5, 1) === 1000 &&
-        rrgFrameStepMs(10, 1) === 800 &&
-        rrgFrameStepMs(10, 2) === 400 &&
+      rrgFrameStepMs(0.5, 1) === 3000 &&
+        rrgFrameStepMs(10, 1) === 1600 &&
+        rrgFrameStepMs(10, 2) === 800 &&
         rrgFrameStepMs(1000, 1) === 40,
-      '按 8000ms/frames/speed 反推，clamp(40,1000)；20帧1x=400ms（旧公式 10s/帧）',
+      '按 16000ms/frames/speed 反推，clamp(40,3000)；20帧1x=800ms（已放慢一倍）',
     );
     const segs = rrgTrailSegments(model, 0, model.frames - 1);
     check(

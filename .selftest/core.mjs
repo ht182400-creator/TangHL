@@ -2415,9 +2415,9 @@ var init_rrg = __esm({
     RRG_TRAIL_SEGMENTS = 8;
     RANK_DECAY = 5;
     RANK_AMP_WINDOW = 5;
-    RRG_PLAYBACK_TOTAL_MS = 8e3;
+    RRG_PLAYBACK_TOTAL_MS = 16e3;
     RRG_MIN_FRAME_MS = 40;
-    RRG_MAX_FRAME_MS = 1e3;
+    RRG_MAX_FRAME_MS = 3e3;
     RRG_TRAIL_DAYS = 5;
   }
 });
