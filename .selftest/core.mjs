@@ -7046,7 +7046,9 @@ function createHeatRenderer(host, opts = {}) {
     if (measure()) {
       relayout();
       enterStart = performance.now();
-      drawBase(REDUCED_MOTION?.matches ? 1 : 0);
+      const final = REDUCED_MOTION?.matches ? 1 : 0;
+      drawBase(final);
+      lastProgress = final;
       startLoop();
     }
   }) : null;
@@ -7068,6 +7070,7 @@ function createHeatRenderer(host, opts = {}) {
       if (measure()) {
         relayout();
         drawBase(1);
+        lastProgress = 1;
         drawFx(performance.now());
       }
     },

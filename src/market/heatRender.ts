@@ -381,7 +381,11 @@ export function createHeatRenderer(
       if (measure()) {
         relayout();
         enterStart = performance.now();
-        drawBase(REDUCED_MOTION?.matches ? 1 : 0);
+        // 尺寸变化会重画并重新播放入场动画，进度标记必须同步回退，
+        // 否则 rAF 被冻结时 visibilitychange 会误以为已经画过终态。
+        const final = REDUCED_MOTION?.matches ? 1 : 0;
+        drawBase(final);
+        lastProgress = final;
         startLoop();
       }
     })
@@ -408,6 +412,7 @@ export function createHeatRenderer(
       if (measure()) {
         relayout();
         drawBase(1);
+        lastProgress = 1;
         drawFx(performance.now());
       }
     },

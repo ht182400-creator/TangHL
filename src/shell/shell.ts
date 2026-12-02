@@ -230,6 +230,13 @@ export function mountShell(root: HTMLElement): ShellHandle {
 
   const pageCache = new Map<string, PageDef>();
   let currentCleanup: (() => void) | null = null;
+  /**
+   * 页面渲染序号。
+   * 快速切换页签 / 档位或主题变化时会出现多次异步 renderPage，
+   * 旧请求若在清除容器之后才完成，会把「刚清空的一页」重新挂回来，
+   * 用户看到的就是「点热力图闪一下就没了」。这里用序号丢弃过期渲染。
+   */
+  let renderSeq = 0;
 
   function pageDef(id: string): PageDef | undefined {
     if (pageCache.has(id)) return pageCache.get(id);
@@ -249,6 +256,8 @@ export function mountShell(root: HTMLElement): ShellHandle {
             closeTab(t.id);
             return;
           }
+          // 当前页签重复点击不应清空重渲染，避免热力图这类重绘页面闪一下
+          if (t.id === activeTabId) return;
           activate(t.id);
         },
       }, [
@@ -292,6 +301,7 @@ export function mountShell(root: HTMLElement): ShellHandle {
       clear(pageHost);
       return;
     }
+    const seq = ++renderSeq;
     currentCleanup?.();
     currentCleanup = null;
     clear(pageHost);
@@ -306,9 +316,17 @@ export function mountShell(root: HTMLElement): ShellHandle {
     pageHost.append(host);
     try {
       const mod = await def.load();
+      // 动态 import 期间用户可能已经切走，旧请求不得再往容器里挂内容
+      if (seq !== renderSeq) return;
       const cleanup = await mod.render(host, tab.params ?? {});
+      if (seq !== renderSeq) {
+        // 过期页面已不可见，但仍要释放它注册的监听，避免 canvas/定时器泄漏
+        if (typeof cleanup === 'function') cleanup();
+        return;
+      }
       if (typeof cleanup === 'function') currentCleanup = cleanup;
     } catch (e) {
+      if (seq !== renderSeq) return;
       host.append(el('div', { class: 'empty' }, [`页面加载失败：${(e as Error).message}`]));
       console.error('[shell] page render failed', def.id, e);
     }
@@ -434,8 +452,15 @@ export function mountShell(root: HTMLElement): ShellHandle {
   });
 
   /* ----------------------------- 行为 ----------------------------- */
+  /** 比较两个路由参数是否一致；参数都是普通对象，JSON 序列化足够稳定 */
+  function sameParams(a: Record<string, unknown> | undefined, b: Record<string, unknown> | undefined): boolean {
+    return JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+  }
+
   function go(pageId: string, params?: Record<string, unknown>): void {
     let tab = openTabs.find((t) => t.id === pageId);
+    // 左栏按钮重复点击当前页时不做任何事：页面没有变化，重渲染只会造成闪烁
+    if (pageId === activeTabId && (!params || sameParams(params, tab?.params))) return;
     if (!tab) {
       tab = { id: pageId, params, el: el('div') };
       openTabs.push(tab);
