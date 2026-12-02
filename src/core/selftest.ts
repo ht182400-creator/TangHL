@@ -212,13 +212,20 @@ export async function runCoreSelfTest(): Promise<SelfTestResult> {
   (globalThis as unknown as { window?: unknown }).window = {
     __thl: { shell: { go: (id: string, p?: Record<string, unknown>) => { navTarget = id; navParams = p ?? {}; } } },
   };
-  openStock('1.600519');
-  check('openStock 导航到个股详情页', navTarget === 'stock', `实际跳到 ${navTarget || '（无）'}`);
+  // openStock 现在先异步探测深度分析引擎：自检环境没有后端，必然走降级到 stock。
+  // 避免每个用例自己 mock fetch 污染全局，这里只验证「降级目标 + secid 透传」。
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    throw new Error('自检环境：引擎探测预期失败');
+  }) as typeof fetch;
+  await openStock('1.600519');
+  check('openStock 引擎不可用时降级到自带个股详情', navTarget === 'stock', `实际跳到 ${navTarget || '（无）'}`);
   check(
     'openStock 必须带上 secid（否则详情页不知道看哪只票）',
     String(navParams.secid ?? '') === '1.600519',
     `secid=${String(navParams.secid ?? '')}`,
   );
+  globalThis.fetch = origFetch;
   delete (globalThis as unknown as { window?: unknown }).window;
 
   /* ---------------------- 7. 页面参数持久化 ---------------------- */

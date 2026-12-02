@@ -2432,13 +2432,41 @@ function shell() {
 function goPage(pageId, params) {
   shell()?.go(pageId, params);
 }
-function openStock(secid) {
-  if (!secid) return;
-  goPage("stock", { secid });
+async function isDeepthinkReady() {
+  const now = Date.now();
+  if (deepthinkReady !== null && now - deepthinkCheckedAt < DT_READY_TTL) return deepthinkReady;
+  if (deepthinkProbe) return deepthinkProbe;
+  deepthinkProbe = (async () => {
+    try {
+      const s = await api.getDtEngine();
+      deepthinkReady = s.ready === true;
+    } catch {
+      deepthinkReady = false;
+    }
+    deepthinkCheckedAt = Date.now();
+    return deepthinkReady;
+  })();
+  try {
+    return await deepthinkProbe;
+  } finally {
+    deepthinkProbe = null;
+  }
 }
+function openStock(secid) {
+  if (!secid) return Promise.resolve();
+  return isDeepthinkReady().then((ready) => {
+    goPage(ready ? "deepthink" : "stock", { secid });
+  });
+}
+var deepthinkReady, DT_READY_TTL, deepthinkCheckedAt, deepthinkProbe;
 var init_nav = __esm({
   "src/core/nav.ts"() {
     "use strict";
+    init_api();
+    deepthinkReady = null;
+    DT_READY_TTL = 10 * 60 * 1e3;
+    deepthinkCheckedAt = 0;
+    deepthinkProbe = null;
   }
 });
 
@@ -14581,13 +14609,7 @@ async function render22(host, params) {
             renderHead();
             toast(watched ? "\u5DF2\u79FB\u51FA\u81EA\u9009" : "\u5DF2\u52A0\u5165\u81EA\u9009", watched ? "info" : "ok");
           }
-        }, [watched ? "\u2605 \u79FB\u51FA\u81EA\u9009" : "\u2606 \u52A0\u5165\u81EA\u9009"]),
-        el("button", {
-          class: "btn btn--sm",
-          title: "\u5728\u6DF1\u5EA6\u5206\u6790\u4E2D\u67E5\u770B\u8BE5\u80A1\u7684\u64CD\u4F5C\u5361\u3001\u63A8\u8350\u903B\u8F91\u4E0E\u5B8C\u6574\u62A5\u544A",
-          // 带 secid 跳深度分析页，对方前端用 hash 路由直达「个股详情」
-          onclick: () => goPage("deepthink", { secid: quote.secid })
-        }, ["\u6DF1\u5EA6\u5206\u6790"])
+        }, [watched ? "\u2605 \u79FB\u51FA\u81EA\u9009" : "\u2606 \u52A0\u5165\u81EA\u9009"])
       ])
     );
   }
@@ -15834,7 +15856,9 @@ init_nav();
 
 // src/pages/registry.ts
 var PAGES = [
-  { id: "deepthink", name: "\u6DF1\u5EA6\u5206\u6790", load: () => Promise.resolve().then(() => (init_deepthink(), deepthink_exports)) },
+  // 个股详情主入口：2026-12-02 全量替换为深度分析（内容远比自带页全面）。
+  // 与原 stock 页同档门控（Pro+），避免全量替换后绕过 stockDetail 权限。
+  { id: "deepthink", name: "\u6DF1\u5EA6\u5206\u6790", feature: "stockDetail", load: () => Promise.resolve().then(() => (init_deepthink(), deepthink_exports)) },
   { id: "home", name: "\u9996\u9875", load: () => Promise.resolve().then(() => (init_home(), home_exports)) },
   { id: "layout", name: "\u5E03\u5C40", flush: true, load: () => Promise.resolve().then(() => (init_layoutPage(), layoutPage_exports)) },
   { id: "quotes", name: "\u884C\u60C5", load: () => Promise.resolve().then(() => (init_quotes(), quotes_exports)) },
@@ -16240,13 +16264,18 @@ async function runCoreSelfTest() {
       navParams = p ?? {};
     } } }
   };
-  openStock("1.600519");
-  check("openStock \u5BFC\u822A\u5230\u4E2A\u80A1\u8BE6\u60C5\u9875", navTarget === "stock", `\u5B9E\u9645\u8DF3\u5230 ${navTarget || "\uFF08\u65E0\uFF09"}`);
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    throw new Error("\u81EA\u68C0\u73AF\u5883\uFF1A\u5F15\u64CE\u63A2\u6D4B\u9884\u671F\u5931\u8D25");
+  };
+  await openStock("1.600519");
+  check("openStock \u5F15\u64CE\u4E0D\u53EF\u7528\u65F6\u964D\u7EA7\u5230\u81EA\u5E26\u4E2A\u80A1\u8BE6\u60C5", navTarget === "stock", `\u5B9E\u9645\u8DF3\u5230 ${navTarget || "\uFF08\u65E0\uFF09"}`);
   check(
     "openStock \u5FC5\u987B\u5E26\u4E0A secid\uFF08\u5426\u5219\u8BE6\u60C5\u9875\u4E0D\u77E5\u9053\u770B\u54EA\u53EA\u7968\uFF09",
     String(navParams.secid ?? "") === "1.600519",
     `secid=${String(navParams.secid ?? "")}`
   );
+  globalThis.fetch = origFetch;
   delete globalThis.window;
   check(
     "\u5168\u5C40\u72B6\u6001\u5E26 activeParams\uFF08\u9875\u9762\u53C2\u6570\u53EF\u6301\u4E45\u5316\uFF09",
@@ -16529,7 +16558,7 @@ async function runCoreSelfTest() {
     check("\u9875\u9762 id \u65E0\u91CD\u590D", new Set(ids).size === ids.length, ids.join(","));
   }
   {
-    const origFetch = globalThis.fetch;
+    const origFetch2 = globalThis.fetch;
     const origNow = Date.now;
     let failNext = false;
     const calls = [];
@@ -16571,7 +16600,7 @@ async function runCoreSelfTest() {
         threw instanceof Error ? threw.message : String(threw)
       );
     } finally {
-      globalThis.fetch = origFetch;
+      globalThis.fetch = origFetch2;
       Date.now = origNow;
     }
   }

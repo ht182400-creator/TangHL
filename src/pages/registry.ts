@@ -28,7 +28,9 @@ export interface PageDef {
 }
 
 export const PAGES: PageDef[] = [
-  { id: 'deepthink', name: '深度分析', load: () => import('./deepthink') },
+  // 个股详情主入口：2026-12-02 全量替换为深度分析（内容远比自带页全面）。
+  // 与原 stock 页同档门控（Pro+），避免全量替换后绕过 stockDetail 权限。
+  { id: 'deepthink', name: '深度分析', feature: 'stockDetail', load: () => import('./deepthink') },
   { id: 'home', name: '首页', load: () => import('./home') },
   { id: 'layout', name: '布局', flush: true, load: () => import('./layoutPage') },
   { id: 'quotes', name: '行情', load: () => import('./quotes') },

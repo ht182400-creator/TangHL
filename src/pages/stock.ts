@@ -23,7 +23,7 @@ import { api } from '../core/api';
 import { el, store, toast } from '../core/store';
 import { displayCode } from '../core/secid';
 import { clampKlineLimit, indicatorLimit } from '../core/quota';
-import { goPage, openStock } from '../core/nav';
+import { openStock } from '../core/nav';
 import { createChart, type ChartHandle } from '../chart/chart';
 import { attachIntradayHover, drawIntraday } from '../chart/intraday';
 import { buildChartSpec } from '../chart/plan';
@@ -198,12 +198,6 @@ export async function render(host: HTMLElement, params: Record<string, unknown>)
             toast(watched ? '已移出自选' : '已加入自选', watched ? 'info' : 'ok');
           },
         }, [watched ? '★ 移出自选' : '☆ 加入自选']),
-        el('button', {
-          class: 'btn btn--sm',
-          title: '在深度分析中查看该股的操作卡、推荐逻辑与完整报告',
-          // 带 secid 跳深度分析页，对方前端用 hash 路由直达「个股详情」
-          onclick: () => goPage('deepthink', { secid: quote!.secid }),
-        }, ['深度分析']),
       ]),
     );
   }
