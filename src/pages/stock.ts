@@ -233,6 +233,15 @@ export async function render(host: HTMLElement, params: Record<string, unknown>)
       return;
     }
     bars = series.bars;
+    /*
+     * IPO 首日只有 1 根 bar 时，服务端拿不到真实昨收（发行价），
+     * prevClose 置 0 并标 prevCloseUnknown。这里用已加载的行情快照昨收
+     * 修正首根 bar 的涨跌幅，避免头部 +304% / K线 0.00% 自相矛盾。
+     */
+    if ((series as { prevCloseUnknown?: boolean }).prevCloseUnknown && quote?.prevClose && bars.length) {
+      const first = bars[0];
+      bars = [{ ...first, pct: ((first.close - quote.prevClose) / quote.prevClose) * 100 }, ...bars.slice(1)];
+    }
     chartHost.replaceChildren();
     chart?.destroy();
     chart = createChart(chartHost, { style, showVolume: true, theme: store.get().settings.theme });

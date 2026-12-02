@@ -1208,7 +1208,12 @@ export async function fetchKlineFallback({ secid, klt = 101, fqt = 1, limit = 12
     klt: Number(klt),
     fqt: Number(fqt),
     bars,
-    prevClose: bars.length > 1 ? bars[bars.length - 2].close : bars[0].open,
+    /*
+     * 单根 bar 时不能拿开盘价当昨收（IPO 首日开盘价 ≠ 发行价），
+     * 如实置 0 + prevCloseUnknown 标记，让前端用 quote.prevClose 修正。
+     */
+    prevClose: bars.length > 1 ? bars[bars.length - 2].close : 0,
+    ...(bars.length === 1 ? { prevCloseUnknown: true } : {}),
     /** 数据来源，便于上层标注降级原因 */
     source: hit.source,
     /** 实际复权口径：腾讯日/周/月为 qfq/hfq，腾讯分钟线与新浪固定不复权 */

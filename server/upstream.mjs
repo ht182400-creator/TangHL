@@ -887,7 +887,14 @@ async function fetchKlineEastmoney({ secid, klt = 101, fqt = 1, limit = 1200, be
     klt: Number(klt),
     fqt: Number(fqt),
     bars,
-    prevClose: bars.length > 1 ? bars[bars.length - 2].close : bars[0].open,
+    /*
+     * 只有 1 根 bar 时**不能**拿 bars[0].open 当昨收：
+     * IPO 首日的开盘价（实测 N傲拓 80.00）与真实昨收（发行价 18.18）完全不同，
+     * 会让 K 线涨跌幅显示 0.00%、与行情快照的 +304.13% 自相矛盾。
+     * 如实置 0（未知），由前端用已加载的 quote.prevClose 修正首根 bar 的 pct。
+     */
+    prevClose: bars.length > 1 ? bars[bars.length - 2].close : 0,
+    ...(bars.length === 1 ? { prevCloseUnknown: true } : {}),
   };
 }
 

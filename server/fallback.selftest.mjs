@@ -479,6 +479,22 @@ try {
     `${idxK.bars.length} 根，来源 ${idxK.source}`,
   );
 
+  /*
+   * IPO 首日只有 1 根 K 线：prevClose 绝不能拿开盘价冒充。
+   * 实测 N傲拓 SH688845：open=80、真实昨收（发行价）=18.18，
+   * 拿 80 当昨收会让 K 线涨跌幅显示 0.00%，与行情快照 +304.13% 矛盾。
+   */
+  try {
+    const ipoK = await fetchKlineFallback({ secid: '1.688845', klt: 101, fqt: 1, limit: 30 });
+    check(
+      '降级通道：IPO 首日单根 K 线不把开盘价当昨收',
+      ipoK.bars.length === 1 && ipoK.prevClose === 0 && ipoK.prevCloseUnknown === true,
+      `${ipoK.bars.length} 根 prevClose=${ipoK.prevClose} unknown=${ipoK.prevCloseUnknown} open=${ipoK.bars[0]?.open}`,
+    );
+  } catch (e) {
+    check('降级通道：IPO 首日 K 线冒烟', false, `异常：${e.message}`);
+  }
+
   // 腾讯对北交所的历史返回残缺（实测只给当日 1 根），必须落到新浪才能拿到完整历史
   const bjK = await fetchKlineFallback({ secid: '0.920000', klt: 101, fqt: 1, limit: 60 });
   check(

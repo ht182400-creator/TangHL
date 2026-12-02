@@ -15268,7 +15268,7 @@ function buildSentimentCard(d) {
   ]));
 }
 function buildMarginCard(d) {
-  const m = d.margin;
+  const m = Array.isArray(d.margin) ? d.margin[0] : null;
   if (!m || !m.date) return card("\u878D\u8D44\u878D\u5238", "\u2014", el("div", { class: "empty" }, ["\u4E24\u878D\u6570\u636E\u6682\u65E0"]));
   return card("\u878D\u8D44\u878D\u5238", m.date, el("div", { class: "col" }, [
     el("div", { class: "stock__kvgrid" }, [
@@ -15284,11 +15284,15 @@ function buildDay5FundCard(d) {
   const rows = d.day5_funds ?? [];
   if (!rows.length) return card("\u8FD15\u65E5\u4E3B\u529B", "\u2014", el("div", { class: "empty" }, ["\u8FD1 5 \u65E5\u4E3B\u529B\u8D44\u91D1\u6682\u65E0\u6570\u636E"]));
   const labels = rows.map((r) => (r.date ?? "").slice(4) || "\u2014");
-  const vals = rows.map((r) => r.main ?? null);
+  const vals = rows.map((r) => r.main_net ?? null);
   return card("\u8FD15\u65E5\u4E3B\u529B", `${rows.length} \u65E5`, el("div", { class: "col" }, [
     barChart(labels, [{ name: "\u4E3B\u529B\u51C0\u6D41\u5165", color: "var(--accent)", values: vals }]),
     chartLegend([{ name: "\u4E3B\u529B\u51C0\u6D41\u5165", color: "var(--accent)" }]),
-    el("div", { class: "stock__kvgrid" }, rows.map((r) => kv2(r.date ?? "\u2014", r.main == null ? "\u2014" : fmtAmount(r.main), r.main == null ? "" : pctClass(r.main))))
+    el("div", { class: "stock__kvgrid" }, rows.map((r) => kv2(
+      r.date ?? "\u2014",
+      r.main_net == null ? "\u2014" : fmtAmount(r.main_net * 1e4),
+      r.main_net == null ? "" : pctClass(r.main_net)
+    )))
   ]));
 }
 function buildDtMarketCards(full, price) {
@@ -15462,6 +15466,10 @@ async function render22(host, params) {
       return;
     }
     bars = series.bars;
+    if (series.prevCloseUnknown && quote?.prevClose && bars.length) {
+      const first = bars[0];
+      bars = [{ ...first, pct: (first.close - quote.prevClose) / quote.prevClose * 100 }, ...bars.slice(1)];
+    }
     chartHost.replaceChildren();
     chart?.destroy();
     chart = createChart(chartHost, { style, showVolume: true, theme: store.get().settings.theme });
