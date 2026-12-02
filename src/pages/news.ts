@@ -23,15 +23,31 @@ export async function render(host: HTMLElement): Promise<() => void> {
         return;
       }
       for (const it of items) {
-        body.append(
-          el('div', { class: 'card', style: { padding: '12px' } }, [
-            el('div', { class: 'card__title', style: { marginBottom: '6px' } }, [
-              el('span', { style: { whiteSpace: 'normal' } }, [it.title]),
-              el('span', { class: 'sp' }, [new Date(it.publishedAt).toLocaleDateString('zh-CN')]),
-            ]),
-            el('div', { class: 'page__sub', style: { whiteSpace: 'normal' } }, [it.summary || it.source]),
+        /** 展开/收起完整摘要（无原文链接时的兜底详情） */
+        const detail = el('div', {
+          class: 'page__sub',
+          style: { whiteSpace: 'normal', marginTop: '6px', display: 'none' },
+        }, [it.summary || '该条资讯暂无更多内容']);
+        const card = el('div', {
+          class: 'card',
+          style: { padding: '12px', cursor: it.url ? 'pointer' : 'default' },
+          title: it.url ? '点击打开原文' : '点击展开内容',
+          onclick: () => {
+            if (it.url) {
+              window.open(it.url, '_blank', 'noopener,noreferrer');
+              return;
+            }
+            detail.style.display = detail.style.display === 'none' ? '' : 'none';
+          },
+        }, [
+          el('div', { class: 'card__title', style: { marginBottom: '6px' } }, [
+            el('span', { style: { whiteSpace: 'normal' } }, [it.title]),
+            el('span', { class: 'sp' }, [new Date(it.publishedAt).toLocaleDateString('zh-CN')]),
           ]),
-        );
+          el('div', { class: 'page__sub', style: { whiteSpace: 'normal' } }, [it.summary || it.source]),
+          detail,
+        ]);
+        body.append(card);
       }
     } catch (e) {
       body.replaceChildren(el('div', { class: 'empty' }, [`加载失败：${(e as Error).message}`]));

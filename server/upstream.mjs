@@ -1660,10 +1660,12 @@ export async function fetchNews(secid, size = 30) {
     id: String(r.code ?? ''),
     title: strip(r.title),
     summary: strip(r.content).slice(0, 180),
-    source: '东方财富资讯',
+    source: String(r.mediaName ?? '东方财富资讯'),
     publishedAt: Date.parse(String(r.date ?? '').replace(' ', 'T')) || Date.now(),
     secid,
     tags: [],
+    // 上游搜索结果带 url，必须映射出来，否则资讯卡片点击后无处可去
+    url: String(r.url ?? ''),
   }));
 }
 

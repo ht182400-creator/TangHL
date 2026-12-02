@@ -12141,15 +12141,30 @@ async function render16(host) {
         return;
       }
       for (const it of items) {
-        body.append(
-          el("div", { class: "card", style: { padding: "12px" } }, [
-            el("div", { class: "card__title", style: { marginBottom: "6px" } }, [
-              el("span", { style: { whiteSpace: "normal" } }, [it.title]),
-              el("span", { class: "sp" }, [new Date(it.publishedAt).toLocaleDateString("zh-CN")])
-            ]),
-            el("div", { class: "page__sub", style: { whiteSpace: "normal" } }, [it.summary || it.source])
-          ])
-        );
+        const detail = el("div", {
+          class: "page__sub",
+          style: { whiteSpace: "normal", marginTop: "6px", display: "none" }
+        }, [it.summary || "\u8BE5\u6761\u8D44\u8BAF\u6682\u65E0\u66F4\u591A\u5185\u5BB9"]);
+        const card = el("div", {
+          class: "card",
+          style: { padding: "12px", cursor: it.url ? "pointer" : "default" },
+          title: it.url ? "\u70B9\u51FB\u6253\u5F00\u539F\u6587" : "\u70B9\u51FB\u5C55\u5F00\u5185\u5BB9",
+          onclick: () => {
+            if (it.url) {
+              window.open(it.url, "_blank", "noopener,noreferrer");
+              return;
+            }
+            detail.style.display = detail.style.display === "none" ? "" : "none";
+          }
+        }, [
+          el("div", { class: "card__title", style: { marginBottom: "6px" } }, [
+            el("span", { style: { whiteSpace: "normal" } }, [it.title]),
+            el("span", { class: "sp" }, [new Date(it.publishedAt).toLocaleDateString("zh-CN")])
+          ]),
+          el("div", { class: "page__sub", style: { whiteSpace: "normal" } }, [it.summary || it.source]),
+          detail
+        ]);
+        body.append(card);
       }
     } catch (e) {
       body.replaceChildren(el("div", { class: "empty" }, [`\u52A0\u8F7D\u5931\u8D25\uFF1A${e.message}`]));
