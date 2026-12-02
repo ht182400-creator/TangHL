@@ -64,6 +64,7 @@ const NAV_ICONS: Record<string, string> = {
   rrg: '◐',
   rrgAnalytics: '◈',
   capital: '⇅',
+  capitalFlow: '◉',
   rhythm: '≋',
   dragon: '≡',
   notes: '✎',

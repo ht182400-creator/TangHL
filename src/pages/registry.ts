@@ -45,6 +45,13 @@ export const PAGES: PageDef[] = [
     load: () => import('./rrgAnalyticsPage'),
   },
   { id: 'capital', name: '资金监控', feature: 'capital', load: () => import('./capital') },
+  {
+    id: 'capitalFlow',
+    name: '资金流向分析',
+    feature: 'capital',
+    flush: true,
+    load: () => import('./capitalFlowPage'),
+  },
   { id: 'rhythm', name: '节奏', load: () => import('./rhythm') },
   { id: 'dragon', name: '龙虎榜', load: () => import('./dragon') },
   { id: 'notes', name: '笔记', load: () => import('./notes') },

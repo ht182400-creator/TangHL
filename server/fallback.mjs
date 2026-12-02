@@ -1591,6 +1591,124 @@ function aggregateMembers(members, byCode) {
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* 板块主力净流入降级：新浪个股资金流聚合                               */
+/* ------------------------------------------------------------------ */
+
+/** 板块资金流聚合缓存有效期（毫秒）——资金是慢变量，5 分钟足够 */
+const BOARD_FLOW_TTL = 5 * 60 * 1000;
+/** 只聚合成交额前 N 个板块（资金榜用户只看头部，长尾拉了也看不过来） */
+const BOARD_FLOW_TOP_BOARDS = 20;
+/** 每个板块取成交额前 M 只成分股代表整个板块 */
+const BOARD_FLOW_TOP_MEMBERS = 20;
+/** 新浪资金流请求并发数——新浪对高频请求有限流，取保守值 */
+const BOARD_FLOW_CONCURRENCY = 8;
+
+/** 按板块类型缓存聚合结果；pending 表防止并发请求重复拉同一批个股 */
+let boardFlowCache = { at: 0, byType: new Map() };
+const boardFlowPending = new Map();
+
+/**
+ * 新浪个股资金流：只取超大单 + 大单净额（= 主力净额，与东财 f62 同口径）。
+ * 不调用 fetchSinaHqQuote —— 板块聚合只需要净额，少一次请求就少一份限流压力。
+ * @param {string} secid 个股 secid
+ * @returns {Promise<number|null>} 主力净额（元），数据缺失返回 null
+ */
+async function sinaMainNet(secid) {
+  const symbol = toSinaSymbol(secid);
+  const stats = await httpJson(`${SINA_FLOW}MoneyFlow.ssi_ssfx_flzjtj?daima=${symbol}`, {
+    headers: { Referer: 'https://finance.sina.com.cn/' },
+    timeout: 8000,
+  });
+  if (!stats || typeof stats !== 'object') throw new Error('新浪资金流接口无数据');
+
+  /** 净额 = 流入 − 流出；任一侧缺失都当无效，绝不用 0 冒充 */
+  const net = (inKey, outKey) => {
+    const a = Number(stats[inKey]);
+    const b = Number(stats[outKey]);
+    return Number.isFinite(a) && Number.isFinite(b) ? a - b : null;
+  };
+  const superLarge = net('r0_in', 'r0_out');
+  const large = net('r1_in', 'r1_out');
+  return superLarge === null || large === null ? null : superLarge + large;
+}
+
+/**
+ * 按板块成分股聚合主力净流入。
+ * ------------------------------------------------------------------
+ * 口径说明：东财 f62 是板块资金流的**整体净额**，这里用「头部成分股净额之和」近似，
+ * 覆盖的是成交额前 20 只权重股而非全部成分股，因此数值偏保守。
+ * 返回体必须带 flowSource='sina-aggregated'，让页面如实标注来源，
+ * 不能把聚合值伪装成上游原值。
+ *
+ * @param {string} type 板块类型
+ * @param {Array} quotes 已按成交额降序的板块行情
+ * @param {Object} membership boardCode -> 成分股代码数组
+ * @param {Map} byCode 股票代码 -> 新浪快照
+ * @returns {Promise<Map<string, number>>} boardCode -> 主力净额（元）
+ */
+async function aggregateBoardFlow(type, quotes, membership, byCode) {
+  const hit = boardFlowCache.byType.get(type);
+  if (hit && Date.now() - boardFlowCache.at < BOARD_FLOW_TTL) return hit;
+  if (boardFlowPending.has(type)) return boardFlowPending.get(type);
+
+  const pending = (async () => {
+    const targets = quotes.slice(0, BOARD_FLOW_TOP_BOARDS);
+    /** 每个板块的头部成分股（跨板块去重后再发请求） */
+    const picksOf = new Map();
+    const symbols = new Map(); // code -> secid
+    for (const b of targets) {
+      const picks = (membership[b.code] || [])
+        .map((c) => byCode.get(c))
+        .filter(Boolean)
+        .sort((a, c) => c.amount - a.amount)
+        .slice(0, BOARD_FLOW_TOP_MEMBERS);
+      picksOf.set(b.code, picks);
+      for (const p of picks) if (!symbols.has(p.code)) symbols.set(p.code, p.secid);
+    }
+
+    const list = [...symbols.entries()];
+    const flows = await withConcurrency(list, BOARD_FLOW_CONCURRENCY, async ([, secid]) => {
+      try {
+        return await sinaMainNet(secid);
+      } catch {
+        return null;
+      }
+    });
+    const byCodeFlow = new Map();
+    list.forEach(([code], i) => {
+      if (flows[i] !== null) byCodeFlow.set(code, flows[i]);
+    });
+
+    const out = new Map();
+    for (const b of targets) {
+      const picks = picksOf.get(b.code) || [];
+      let sum = 0;
+      let got = 0;
+      for (const p of picks) {
+        const v = byCodeFlow.get(p.code);
+        if (v !== null && v !== undefined) {
+          sum += v;
+          got++;
+        }
+      }
+      // 必须有足够多的成分股拿到真实资金流才给数；凑不齐就留 null（页面显示「—」）
+      if (picks.length && got >= Math.ceil(picks.length / 2)) out.set(b.code, Math.round(sum));
+    }
+
+    boardFlowCache = { at: Date.now(), byType: new Map(boardFlowCache.byType) };
+    boardFlowCache.byType.set(type, out);
+    return out;
+  })();
+
+  boardFlowPending.set(type, pending);
+  try {
+    return await pending;
+  } finally {
+    boardFlowPending.delete(type);
+  }
+}
+
 /** 降级通道的板块列表 */
 export async function fetchBoardsFallback(type = 'industry') {
   const { boards, membership } = await boardUniverse();
@@ -1629,12 +1747,27 @@ export async function fetchBoardsFallback(type = 'industry') {
       downCount: agg.downCount,
       leaderName: agg.leaderName,
       leaderPct: agg.leaderPct,
-      // 备用通道拿不到板块主力净流入，如实置 null（页面显示「—」）
       mainNetInflow: null,
     };
   });
 
-  return quotes.filter(Boolean).sort((a, b) => b.amount - a.amount);
+  const clean = quotes.filter(Boolean).sort((a, b) => b.amount - a.amount);
+
+  // 在主通道被限流时用新浪个股资金流聚合出板块主力净额；
+  // 聚合失败也不能影响板块行情本身，资金列保持 null（页面显示「—」）。
+  let flowMap = new Map();
+  try {
+    flowMap = await aggregateBoardFlow(type, clean, membership, byCode);
+  } catch (e) {
+    console.warn(`[fallback] ${type} 板块资金流聚合失败，资金列保持空值`, e.message);
+  }
+
+  return clean.map((b) => ({
+    ...b,
+    mainNetInflow: flowMap.has(b.code) ? flowMap.get(b.code) : null,
+    // 聚合口径与东财原值不同，必须带来源标记，由页面如实提示
+    ...(flowMap.has(b.code) ? { flowSource: 'sina-aggregated' } : {}),
+  }));
 }
 
 /** 降级通道的板块成分股 */
@@ -1775,6 +1908,83 @@ export async function fetchSinaHqQuote(secid) {
 const SINA_FLOW =
   'https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/';
 
+/** 历史资金流缓存有效期（毫秒）——日频数据一天更新一次，10 分钟足够 */
+const SINA_FLOW_HISTORY_TTL = 10 * 60 * 1000;
+/** 历史资金流缓存：secid -> { at, points } */
+const sinaFlowHistoryCache = new Map();
+/** 同一 secid 的并发请求合并，避免重复拉取 */
+const sinaFlowHistoryPending = new Map();
+
+/**
+ * 新浪历史资金流（lscjfb）：近 60 个交易日 × 14 字段。
+ * ------------------------------------------------------------------
+ * 实测口径：`netamount = r0_net + r1_net + r2_net + r3_net`（四档合计），
+ * 主力净额 = r0_net + r1_net（超大单 + 大单，与东财 f62 同口径）。
+ * 转成与东财 fflow 一致的 points 结构，调用方无需区分来源。
+ *
+ * @param {string} secid 个股 secid
+ * @param {number} headers 复用请求头（避免重复声明）
+ * @returns {Promise<Array<{t:number, main:number, small:number, medium:number, large:number, superLarge:number, mainRatio:null}>>}
+ */
+async function fetchSinaFlowHistory(secid, headers) {
+  const hit = sinaFlowHistoryCache.get(secid);
+  if (hit && Date.now() - hit.at < SINA_FLOW_HISTORY_TTL) return hit.points;
+  if (sinaFlowHistoryPending.has(secid)) return sinaFlowHistoryPending.get(secid);
+
+  const pending = (async () => {
+    const symbol = toSinaSymbol(secid);
+    /*
+     * 必须带分页 + 排序参数：不带时 lscjfb 固定返回 2010 年的前 60 条，
+     * 实测 page=1&num=60&sort=opendate&asc=0 才拿到最近 60 个交易日（倒序）。
+     */
+    const url = `${SINA_FLOW}MoneyFlow.ssl_qsfx_lscjfb?page=1&num=60&sort=opendate&asc=0&daima=${symbol}`;
+    const rows = await httpJson(url, { headers });
+    if (!Array.isArray(rows)) throw new Error('新浪历史资金流接口无数据');
+
+    const points = rows
+      .map((r) => {
+        /** 日期 "2010-05-31" → 毫秒时间戳（UTC+8 当天零点） */
+        const d = String(r.opendate ?? '');
+        const t = /^\d{4}-\d{2}-\d{2}$/.test(d) ? Date.parse(`${d}T00:00:00+08:00`) : NaN;
+        const superLarge = Number(r.r0_net);
+        const large = Number(r.r1_net);
+        const medium = Number(r.r2_net);
+        const small = Number(r.r3_net);
+        if (
+          !Number.isFinite(t) ||
+          !Number.isFinite(superLarge) ||
+          !Number.isFinite(large) ||
+          !Number.isFinite(medium) ||
+          !Number.isFinite(small)
+        ) {
+          return null;
+        }
+        return {
+          t,
+          main: Math.round(superLarge + large),
+          small: Math.round(small),
+          medium: Math.round(medium),
+          large: Math.round(large),
+          superLarge: Math.round(superLarge),
+          // lscjfb 没有主力净占比列，不能拿 netamount 的总占比冒充；如实置 null
+          mainRatio: null,
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.t - b.t);
+
+    sinaFlowHistoryCache.set(secid, { at: Date.now(), points });
+    return points;
+  })();
+
+  sinaFlowHistoryPending.set(secid, pending);
+  try {
+    return await pending;
+  } finally {
+    sinaFlowHistoryPending.delete(secid);
+  }
+}
+
 export async function fetchCapitalFlowFallback(secid) {
   const symbol = toSinaSymbol(secid);
   const headers = { Referer: 'https://finance.sina.com.cn/' };
@@ -1810,6 +2020,14 @@ export async function fetchCapitalFlowFallback(secid) {
   const mainRatio =
     main === null || !(amount > 0) ? null : Number(((main / amount) * 100).toFixed(2));
 
+  /** 日频历史序列：新浪单独拉 lscjfb；失败不影响当日四档，points 保持空数组 */
+  let points = [];
+  try {
+    points = await fetchSinaFlowHistory(secid, headers);
+  } catch (e) {
+    console.warn(`[fallback] ${secid} 历史资金流拉取失败`, e.message);
+  }
+
   return {
     secid,
     name: String(stats.name ?? quoteName ?? ''),
@@ -1825,7 +2043,9 @@ export async function fetchCapitalFlowFallback(secid) {
      */
     ratioSource: mainRatio === null ? 'unknown' : 'equivalent',
     source: 'sina',
-    /** 降级通道只有当日四档，没有日频历史序列 */
-    points: [],
+    /** 日频历史序列（lscjfb，近 60 交易日）；历史拉取失败时为空数组 */
+    points,
+    /** 历史来源口径，便于上层区分东财 fflow 与新浪 lscjfb */
+    historySource: points.length ? 'sina-lscjfb' : 'none',
   };
 }

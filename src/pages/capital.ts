@@ -18,6 +18,8 @@ export async function render(host: HTMLElement): Promise<() => void> {
       // 上游降级时拿不到板块主力净流入：这时不能把 null 当 0 排序，
       // 也不能继续叫「主力净流入排行」——改为按成交额排序并如实标注。
       const hasFlow = boards.some((b) => b.mainNetInflow !== null && b.mainNetInflow !== undefined);
+      /** 东财主通道被限流时，资金列来自新浪成分股聚合，必须如实标注口径 */
+      const aggregated = boards.some((b) => b.flowSource === 'sina-aggregated');
       const sorted = hasFlow
         ? [...boards].sort((a, b) => (b.mainNetInflow ?? 0) - (a.mainNetInflow ?? 0))
         : [...boards].sort((a, b) => b.amount - a.amount);
@@ -66,6 +68,12 @@ export async function render(host: HTMLElement): Promise<() => void> {
         children.push(
           el('div', { class: 'page__sub', style: { marginBottom: '10px' } }, [
             '当前上游未提供板块主力净流入，榜单已改为按成交额排序，「主力净流入」列显示「—」。',
+          ]),
+        );
+      } else if (aggregated) {
+        children.push(
+          el('div', { class: 'page__sub', style: { marginBottom: '10px' } }, [
+            '东财主通道暂不可用：主力净流入取自新浪资金流，按成交额前 20 大成分股聚合（口径偏保守，非上游原值）。',
           ]),
         );
       }

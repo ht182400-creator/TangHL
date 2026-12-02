@@ -9,7 +9,7 @@
  *   console.table(runMarketSelfTest().details);
  */
 
-import type { Bar } from '../core/types';
+import type { Bar, Board } from '../core/types';
 import {
   alignRrgAxes,
   catmullRom,
@@ -39,6 +39,12 @@ import {
   type HeatItem,
 } from './heatmap';
 import { computeMarketStyle, styleColor, STYLE_COLORS } from './style';
+import {
+  computeFlowMetrics,
+  findDivergences,
+  flowAlignment,
+  marketTemperature,
+} from './capitalFlow';
 import {
   ANALYTICS_QUAD_ORDER,
   buildQuadMatrix,
@@ -688,6 +694,89 @@ export function runMarketSelfTest(): { ok: boolean; details: string[] } {
       '市场风格：接口指定 color 时图例与曲线用同一个颜色',
       styleColor({ color: '#123456' }, 0) === '#123456' && styleColor({ color: '#123456' }, 3) === '#123456',
       'styleColor 是唯一取色入口 → 两边必然一致',
+    );
+  }
+
+  /* ---------------- 资金流向诊断 ---------------- */
+  {
+    const mk = (code: string, pct: number, flow: number | null, amount = 1e10, up = 8, down = 2): Board => ({
+      secid: `90.${code}` as Board['secid'],
+      code,
+      name: code,
+      type: 'industry',
+      pct,
+      price: 0,
+      change: 0,
+      amount,
+      upCount: up,
+      downCount: down,
+      leaderName: '',
+      leaderPct: 0,
+      mainNetInflow: flow,
+    });
+
+    const boards = [
+      mk('A', 2, 1e8),
+      mk('B', -2, 1e8),
+      mk('C', 2, -1e8),
+      mk('D', -2, -1e8),
+      mk('E', 1, null),
+    ];
+    const fm = computeFlowMetrics(boards);
+    check(
+      'computeFlowMetrics 四象限分类正确',
+      fm[0].quadrant === 'strongIn' && fm[1].quadrant === 'weakIn' &&
+        fm[2].quadrant === 'strongOut' && fm[3].quadrant === 'weakOut' && fm[4].quadrant === null,
+      `${fm.slice(0, 4).map((m) => m.quadrant).join('/')}；缺资金 → null`,
+    );
+    check(
+      'computeFlowMetrics 净流入率与广度',
+      approx(fm[0].netRate ?? 0, 1, 1e-9) && approx(fm[0].breadth, 0.8, 1e-9) && fm[4].netRate === null,
+      '1e8 / 1e10 = 1%；广度 8/(8+2) = 0.8；缺资金不冒充 0',
+    );
+
+    const hot = marketTemperature(computeFlowMetrics([
+      mk('A', 2, 1e8), mk('B', 1, 2e8), mk('C', 3, 1e8),
+    ]));
+    const cold = marketTemperature(computeFlowMetrics([
+      mk('X', 2, -1e8), mk('Y', 1, -2e8), mk('Z', -1, -1e8), mk('W', -2, -3e8),
+    ]));
+    const empty = marketTemperature([]);
+    check(
+      'marketTemperature 冷热两端与空数据',
+      hot.inflowCount === 3 && hot.label === 'RISK ON' &&
+        cold.inflowCount === 0 && cold.label === 'RISK OFF' && empty.label === 'QUIET',
+      `热 ${hot.score}/${hot.label}；冷 ${cold.score}/${cold.label}；空 ${empty.score}/${empty.label}`,
+    );
+
+    const div = findDivergences(fm, 2);
+    check(
+      'findDivergences 只取有资金数据且按背离分降序',
+      div.length === 2 && div.every((m) => m.netRate !== null) && div[0].divergence >= div[1].divergence,
+      `前 2 项背离分 ${div.map((m) => m.divergence.toFixed(2)).join('/')}，缺资金的 E 被排除`,
+    );
+
+    /** 三周期同向：用递增时间戳构造 20 日序列 */
+    const mkPoints = (sig: number) =>
+      Array.from({ length: 20 }, (_, i) => ({ t: 1700000000000 + i * 86400_000, main: sig * 1000 }));
+    const pos = flowAlignment(mkPoints(1));
+    const neg = flowAlignment(mkPoints(-1));
+    const mixed = flowAlignment([
+      ...mkPoints(1).slice(0, 19),
+      { t: 1700000000000 + 19 * 86400_000, main: -1000 },
+    ]);
+    const short = flowAlignment(mkPoints(1).slice(0, 10));
+    check(
+      'flowAlignment 三周期同向判定',
+      pos.aligned && pos.direction === 1 && neg.aligned && neg.direction === -1 &&
+        !mixed.aligned && mixed.direction === 0 && !short.aligned,
+      `全正=${pos.direction} 全负=${neg.direction} 末日反转=${mixed.direction} 仅10日=${short.direction}`,
+    );
+    check(
+      'flowAlignment 窗口合计与空序列',
+      pos.d1.sum === 1000 && pos.d5.sum === 5000 && pos.d20.sum === 20000 &&
+        !flowAlignment([]).aligned && flowAlignment([]).d20.sign === 0,
+      `1/5/20 日合计 ${pos.d1.sum}/${pos.d5.sum}/${pos.d20.sum}；空序列不误判为持续`,
     );
   }
 

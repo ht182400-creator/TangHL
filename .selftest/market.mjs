@@ -809,6 +809,105 @@ function computeMarketStyle(series, benchmarkBars) {
   return { styles, benchmark };
 }
 
+// src/market/capitalFlow.ts
+var STRENGTH_SCALE = 15;
+var TEMP_BREADTH_WEIGHT = 60;
+var TEMP_RATE_WEIGHT = 8;
+var TEMP_RATE_CLAMP = 3;
+var TEMP_RISK_ON = 70;
+var TEMP_MIXED = 55;
+var TEMP_QUIET = 40;
+function safeDivide(a, b) {
+  return Number.isFinite(a) && Number.isFinite(b) && b > 0 ? a / b : null;
+}
+function computeFlowMetrics(boards) {
+  const rates = boards.map((b) => safeDivide(b.mainNetInflow ?? NaN, b.amount)).filter((v) => v !== null).map((v) => v * 100);
+  const mean = rates.length ? rates.reduce((a, b) => a + b, 0) / rates.length : 0;
+  const variance = rates.length ? rates.reduce((sum, v) => sum + (v - mean) ** 2, 0) / rates.length : 0;
+  const sd = Math.sqrt(variance);
+  const metrics = boards.map((b) => {
+    const ratio = safeDivide(b.mainNetInflow ?? NaN, b.amount);
+    const netRate = ratio === null ? null : ratio * 100;
+    const breadthRaw = safeDivide(b.upCount, b.upCount + b.downCount);
+    const strength = netRate === null ? 50 : Math.max(0, Math.min(100, 50 + (sd > 0 ? (netRate - mean) / sd : 0) * STRENGTH_SCALE));
+    let quadrant = null;
+    if (netRate !== null) {
+      if (b.pct >= 0 && netRate >= 0) quadrant = "strongIn";
+      else if (b.pct < 0 && netRate >= 0) quadrant = "weakIn";
+      else if (b.pct >= 0 && netRate < 0) quadrant = "strongOut";
+      else quadrant = "weakOut";
+    }
+    return {
+      code: b.code,
+      name: b.name,
+      pct: b.pct,
+      amount: b.amount,
+      mainNetInflow: b.mainNetInflow ?? null,
+      netRate,
+      breadth: breadthRaw === null ? 0.5 : breadthRaw,
+      strength,
+      quadrant,
+      divergence: 0,
+      source: b.flowSource
+    };
+  });
+  const valid = metrics.filter((m) => m.netRate !== null);
+  const pctSorted = metrics.slice().sort((a, b) => a.pct - b.pct);
+  const rateSorted = valid.slice().sort((a, b) => (a.netRate ?? 0) - (b.netRate ?? 0));
+  const pctRank = new Map(pctSorted.map((m, i) => [m.code, i / Math.max(1, pctSorted.length - 1)]));
+  const rateRank = new Map(rateSorted.map((m, i) => [m.code, i / Math.max(1, rateSorted.length - 1)]));
+  for (const m of valid) {
+    const p = pctRank.get(m.code) ?? 0.5;
+    const r = rateRank.get(m.code) ?? 0.5;
+    m.divergence = Math.abs(p - r);
+  }
+  return metrics;
+}
+function marketTemperature(metrics) {
+  const valid = metrics.filter((m) => m.netRate !== null);
+  if (!valid.length) {
+    return { score: 50, label: "QUIET", validCount: 0, totalCount: metrics.length, inflowCount: 0, avgRate: 0 };
+  }
+  const inflowCount = valid.filter((m) => m.netRate > 0).length;
+  const positiveRatio = inflowCount / valid.length;
+  const avgRate = valid.reduce((sum, m) => sum + m.netRate, 0) / valid.length;
+  const rateTerm = Math.max(-TEMP_RATE_CLAMP, Math.min(TEMP_RATE_CLAMP, avgRate));
+  const score = Math.max(
+    0,
+    Math.min(100, 50 + (positiveRatio - 0.5) * TEMP_BREADTH_WEIGHT + rateTerm * TEMP_RATE_WEIGHT)
+  );
+  const label = score >= TEMP_RISK_ON ? "RISK ON" : score >= TEMP_MIXED ? "MIXED" : score >= TEMP_QUIET ? "QUIET" : "RISK OFF";
+  return {
+    score: Math.round(score),
+    label,
+    validCount: valid.length,
+    totalCount: metrics.length,
+    inflowCount,
+    avgRate: Number(avgRate.toFixed(2))
+  };
+}
+function findDivergences(metrics, limit) {
+  return metrics.filter((m) => m.netRate !== null).sort((a, b) => b.divergence - a.divergence).slice(0, Math.max(0, limit));
+}
+var WINDOW_D1 = 1;
+var WINDOW_D5 = 5;
+var WINDOW_D20 = 20;
+function sumWindow(points, days) {
+  const tail = points.filter((p) => Number.isFinite(p.main)).sort((a, b) => b.t - a.t).slice(0, days);
+  if (!tail.length) return { days, sum: 0, sign: 0 };
+  const sum = tail.reduce((a, p) => a + p.main, 0);
+  return { days, sum, sign: sum > 0 ? 1 : sum < 0 ? -1 : 0 };
+}
+function flowAlignment(points) {
+  const valid = points.filter((p) => Number.isFinite(p.main));
+  const d1 = sumWindow(valid, WINDOW_D1);
+  const d5 = sumWindow(valid, WINDOW_D5);
+  const d20 = sumWindow(valid, WINDOW_D20);
+  const enough = valid.length >= WINDOW_D20 && d1.sign !== 0 && d5.sign !== 0 && d20.sign !== 0;
+  const aligned = enough && d1.sign === d5.sign && d5.sign === d20.sign;
+  return { d1, d5, d20, aligned, direction: aligned ? d1.sign : 0 };
+}
+
 // src/market/rrgAnalytics.ts
 var ANALYTICS_QUAD_ORDER = ["leading", "improving", "lagging", "weakening"];
 var AXIS_BASE = 100;
@@ -1429,6 +1528,82 @@ function runMarketSelfTest() {
       "\u5E02\u573A\u98CE\u683C\uFF1A\u63A5\u53E3\u6307\u5B9A color \u65F6\u56FE\u4F8B\u4E0E\u66F2\u7EBF\u7528\u540C\u4E00\u4E2A\u989C\u8272",
       styleColor({ color: "#123456" }, 0) === "#123456" && styleColor({ color: "#123456" }, 3) === "#123456",
       "styleColor \u662F\u552F\u4E00\u53D6\u8272\u5165\u53E3 \u2192 \u4E24\u8FB9\u5FC5\u7136\u4E00\u81F4"
+    );
+  }
+  {
+    const mk = (code, pct, flow, amount = 1e10, up = 8, down = 2) => ({
+      secid: `90.${code}`,
+      code,
+      name: code,
+      type: "industry",
+      pct,
+      price: 0,
+      change: 0,
+      amount,
+      upCount: up,
+      downCount: down,
+      leaderName: "",
+      leaderPct: 0,
+      mainNetInflow: flow
+    });
+    const boards = [
+      mk("A", 2, 1e8),
+      mk("B", -2, 1e8),
+      mk("C", 2, -1e8),
+      mk("D", -2, -1e8),
+      mk("E", 1, null)
+    ];
+    const fm = computeFlowMetrics(boards);
+    check(
+      "computeFlowMetrics \u56DB\u8C61\u9650\u5206\u7C7B\u6B63\u786E",
+      fm[0].quadrant === "strongIn" && fm[1].quadrant === "weakIn" && fm[2].quadrant === "strongOut" && fm[3].quadrant === "weakOut" && fm[4].quadrant === null,
+      `${fm.slice(0, 4).map((m) => m.quadrant).join("/")}\uFF1B\u7F3A\u8D44\u91D1 \u2192 null`
+    );
+    check(
+      "computeFlowMetrics \u51C0\u6D41\u5165\u7387\u4E0E\u5E7F\u5EA6",
+      approx(fm[0].netRate ?? 0, 1, 1e-9) && approx(fm[0].breadth, 0.8, 1e-9) && fm[4].netRate === null,
+      "1e8 / 1e10 = 1%\uFF1B\u5E7F\u5EA6 8/(8+2) = 0.8\uFF1B\u7F3A\u8D44\u91D1\u4E0D\u5192\u5145 0"
+    );
+    const hot = marketTemperature(computeFlowMetrics([
+      mk("A", 2, 1e8),
+      mk("B", 1, 2e8),
+      mk("C", 3, 1e8)
+    ]));
+    const cold = marketTemperature(computeFlowMetrics([
+      mk("X", 2, -1e8),
+      mk("Y", 1, -2e8),
+      mk("Z", -1, -1e8),
+      mk("W", -2, -3e8)
+    ]));
+    const empty = marketTemperature([]);
+    check(
+      "marketTemperature \u51B7\u70ED\u4E24\u7AEF\u4E0E\u7A7A\u6570\u636E",
+      hot.inflowCount === 3 && hot.label === "RISK ON" && cold.inflowCount === 0 && cold.label === "RISK OFF" && empty.label === "QUIET",
+      `\u70ED ${hot.score}/${hot.label}\uFF1B\u51B7 ${cold.score}/${cold.label}\uFF1B\u7A7A ${empty.score}/${empty.label}`
+    );
+    const div = findDivergences(fm, 2);
+    check(
+      "findDivergences \u53EA\u53D6\u6709\u8D44\u91D1\u6570\u636E\u4E14\u6309\u80CC\u79BB\u5206\u964D\u5E8F",
+      div.length === 2 && div.every((m) => m.netRate !== null) && div[0].divergence >= div[1].divergence,
+      `\u524D 2 \u9879\u80CC\u79BB\u5206 ${div.map((m) => m.divergence.toFixed(2)).join("/")}\uFF0C\u7F3A\u8D44\u91D1\u7684 E \u88AB\u6392\u9664`
+    );
+    const mkPoints = (sig) => Array.from({ length: 20 }, (_, i) => ({ t: 17e11 + i * 864e5, main: sig * 1e3 }));
+    const pos = flowAlignment(mkPoints(1));
+    const neg = flowAlignment(mkPoints(-1));
+    const mixed = flowAlignment([
+      ...mkPoints(1).slice(0, 19),
+      { t: 17e11 + 19 * 864e5, main: -1e3 }
+    ]);
+    const short = flowAlignment(mkPoints(1).slice(0, 10));
+    check(
+      "flowAlignment \u4E09\u5468\u671F\u540C\u5411\u5224\u5B9A",
+      pos.aligned && pos.direction === 1 && neg.aligned && neg.direction === -1 && !mixed.aligned && mixed.direction === 0 && !short.aligned,
+      `\u5168\u6B63=${pos.direction} \u5168\u8D1F=${neg.direction} \u672B\u65E5\u53CD\u8F6C=${mixed.direction} \u4EC510\u65E5=${short.direction}`
+    );
+    check(
+      "flowAlignment \u7A97\u53E3\u5408\u8BA1\u4E0E\u7A7A\u5E8F\u5217",
+      pos.d1.sum === 1e3 && pos.d5.sum === 5e3 && pos.d20.sum === 2e4 && !flowAlignment([]).aligned && flowAlignment([]).d20.sign === 0,
+      `1/5/20 \u65E5\u5408\u8BA1 ${pos.d1.sum}/${pos.d5.sum}/${pos.d20.sum}\uFF1B\u7A7A\u5E8F\u5217\u4E0D\u8BEF\u5224\u4E3A\u6301\u7EED`
     );
   }
   return { ok, details };

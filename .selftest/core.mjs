@@ -4784,7 +4784,7 @@ function createChart(container, opts) {
     range = { i0: a, i1: b };
     stage.invalidate();
   }
-  function render23(ctx, w, h) {
+  function render24(ctx, w, h) {
     const theme = themeOf(spec.theme);
     const scale = stage.scale;
     const layout = computeLayout(w, h, spec);
@@ -5264,7 +5264,7 @@ function createChart(container, opts) {
   }
   const offPointer = stage.onPointer(onPointer);
   stage.onPaint((ctx, w, h) => {
-    if (!destroyed) render23(ctx, w, h);
+    if (!destroyed) render24(ctx, w, h);
   });
   stage.onResize(() => {
     if (userAdjusted || destroyed) return;
@@ -11227,6 +11227,7 @@ async function render11(host) {
     try {
       const boards = await api.getBoards("industry");
       const hasFlow = boards.some((b) => b.mainNetInflow !== null && b.mainNetInflow !== void 0);
+      const aggregated = boards.some((b) => b.flowSource === "sina-aggregated");
       const sorted = hasFlow ? [...boards].sort((a, b) => (b.mainNetInflow ?? 0) - (a.mainNetInflow ?? 0)) : [...boards].sort((a, b) => b.amount - a.amount);
       const top = sorted.slice(0, 20);
       const bottom = [...sorted].reverse().slice(0, 10);
@@ -11270,6 +11271,12 @@ async function render11(host) {
             "\u5F53\u524D\u4E0A\u6E38\u672A\u63D0\u4F9B\u677F\u5757\u4E3B\u529B\u51C0\u6D41\u5165\uFF0C\u699C\u5355\u5DF2\u6539\u4E3A\u6309\u6210\u4EA4\u989D\u6392\u5E8F\uFF0C\u300C\u4E3B\u529B\u51C0\u6D41\u5165\u300D\u5217\u663E\u793A\u300C\u2014\u300D\u3002"
           ])
         );
+      } else if (aggregated) {
+        children.push(
+          el("div", { class: "page__sub", style: { marginBottom: "10px" } }, [
+            "\u4E1C\u8D22\u4E3B\u901A\u9053\u6682\u4E0D\u53EF\u7528\uFF1A\u4E3B\u529B\u51C0\u6D41\u5165\u53D6\u81EA\u65B0\u6D6A\u8D44\u91D1\u6D41\uFF0C\u6309\u6210\u4EA4\u989D\u524D 20 \u5927\u6210\u5206\u80A1\u805A\u5408\uFF08\u53E3\u5F84\u504F\u4FDD\u5B88\uFF0C\u975E\u4E0A\u6E38\u539F\u503C\uFF09\u3002"
+          ])
+        );
       }
       children.push(
         el("div", { class: "grid grid--2" }, [
@@ -11305,12 +11312,525 @@ var init_capital = __esm({
   }
 });
 
+// src/market/capitalFlow.ts
+function safeDivide(a, b) {
+  return Number.isFinite(a) && Number.isFinite(b) && b > 0 ? a / b : null;
+}
+function computeFlowMetrics(boards) {
+  const rates = boards.map((b) => safeDivide(b.mainNetInflow ?? NaN, b.amount)).filter((v) => v !== null).map((v) => v * 100);
+  const mean = rates.length ? rates.reduce((a, b) => a + b, 0) / rates.length : 0;
+  const variance = rates.length ? rates.reduce((sum, v) => sum + (v - mean) ** 2, 0) / rates.length : 0;
+  const sd = Math.sqrt(variance);
+  const metrics = boards.map((b) => {
+    const ratio = safeDivide(b.mainNetInflow ?? NaN, b.amount);
+    const netRate = ratio === null ? null : ratio * 100;
+    const breadthRaw = safeDivide(b.upCount, b.upCount + b.downCount);
+    const strength = netRate === null ? 50 : Math.max(0, Math.min(100, 50 + (sd > 0 ? (netRate - mean) / sd : 0) * STRENGTH_SCALE));
+    let quadrant = null;
+    if (netRate !== null) {
+      if (b.pct >= 0 && netRate >= 0) quadrant = "strongIn";
+      else if (b.pct < 0 && netRate >= 0) quadrant = "weakIn";
+      else if (b.pct >= 0 && netRate < 0) quadrant = "strongOut";
+      else quadrant = "weakOut";
+    }
+    return {
+      code: b.code,
+      name: b.name,
+      pct: b.pct,
+      amount: b.amount,
+      mainNetInflow: b.mainNetInflow ?? null,
+      netRate,
+      breadth: breadthRaw === null ? 0.5 : breadthRaw,
+      strength,
+      quadrant,
+      divergence: 0,
+      source: b.flowSource
+    };
+  });
+  const valid = metrics.filter((m) => m.netRate !== null);
+  const pctSorted = metrics.slice().sort((a, b) => a.pct - b.pct);
+  const rateSorted = valid.slice().sort((a, b) => (a.netRate ?? 0) - (b.netRate ?? 0));
+  const pctRank = new Map(pctSorted.map((m, i) => [m.code, i / Math.max(1, pctSorted.length - 1)]));
+  const rateRank = new Map(rateSorted.map((m, i) => [m.code, i / Math.max(1, rateSorted.length - 1)]));
+  for (const m of valid) {
+    const p = pctRank.get(m.code) ?? 0.5;
+    const r = rateRank.get(m.code) ?? 0.5;
+    m.divergence = Math.abs(p - r);
+  }
+  return metrics;
+}
+function marketTemperature(metrics) {
+  const valid = metrics.filter((m) => m.netRate !== null);
+  if (!valid.length) {
+    return { score: 50, label: "QUIET", validCount: 0, totalCount: metrics.length, inflowCount: 0, avgRate: 0 };
+  }
+  const inflowCount = valid.filter((m) => m.netRate > 0).length;
+  const positiveRatio = inflowCount / valid.length;
+  const avgRate = valid.reduce((sum, m) => sum + m.netRate, 0) / valid.length;
+  const rateTerm = Math.max(-TEMP_RATE_CLAMP, Math.min(TEMP_RATE_CLAMP, avgRate));
+  const score = Math.max(
+    0,
+    Math.min(100, 50 + (positiveRatio - 0.5) * TEMP_BREADTH_WEIGHT + rateTerm * TEMP_RATE_WEIGHT)
+  );
+  const label = score >= TEMP_RISK_ON ? "RISK ON" : score >= TEMP_MIXED ? "MIXED" : score >= TEMP_QUIET ? "QUIET" : "RISK OFF";
+  return {
+    score: Math.round(score),
+    label,
+    validCount: valid.length,
+    totalCount: metrics.length,
+    inflowCount,
+    avgRate: Number(avgRate.toFixed(2))
+  };
+}
+function findDivergences(metrics, limit) {
+  return metrics.filter((m) => m.netRate !== null).sort((a, b) => b.divergence - a.divergence).slice(0, Math.max(0, limit));
+}
+var FLOW_QUADRANT_LABEL, STRENGTH_SCALE, TEMP_BREADTH_WEIGHT, TEMP_RATE_WEIGHT, TEMP_RATE_CLAMP, TEMP_RISK_ON, TEMP_MIXED, TEMP_QUIET;
+var init_capitalFlow = __esm({
+  "src/market/capitalFlow.ts"() {
+    "use strict";
+    FLOW_QUADRANT_LABEL = {
+      strongIn: "\u987A\u52BF\u62A2\u7B79",
+      weakIn: "\u9006\u52BF\u5438\u7B79",
+      strongOut: "\u9AD8\u4F4D\u6D3E\u53D1",
+      weakOut: "\u5F31\u52BF\u6740\u8DCC"
+    };
+    STRENGTH_SCALE = 15;
+    TEMP_BREADTH_WEIGHT = 60;
+    TEMP_RATE_WEIGHT = 8;
+    TEMP_RATE_CLAMP = 3;
+    TEMP_RISK_ON = 70;
+    TEMP_MIXED = 55;
+    TEMP_QUIET = 40;
+  }
+});
+
+// src/pages/capitalFlowPage.ts
+var capitalFlowPage_exports = {};
+__export(capitalFlowPage_exports, {
+  render: () => render12
+});
+async function render12(host, _params) {
+  let boardType = "industry";
+  let view = "quadrant";
+  let boards = [];
+  let metrics = [];
+  let selected = -1;
+  let timer = null;
+  const segView = el("div", { class: "seg" });
+  const segType = el("div", { class: "seg" });
+  const thermometer = el("div", { class: "cf-thermo" });
+  function fillSeg(seg, list, current, onPick) {
+    seg.replaceChildren();
+    for (const it of list) {
+      seg.append(
+        el("button", {
+          class: it.id === current ? "is-on" : "",
+          title: it.desc,
+          onclick: () => {
+            onPick(it.id);
+            syncSegs();
+            draw();
+          }
+        }, [it.name])
+      );
+    }
+  }
+  function syncSegs() {
+    fillSeg(segView, VIEW_MODES3, view, (id) => {
+      view = id;
+    });
+    fillSeg(segType, BOARD_TYPES, boardType, (id) => {
+      if (boardType === id) return;
+      boardType = id;
+      void load();
+    });
+  }
+  const quadCanvas = el("canvas", { class: "cf-canvas" });
+  const treeCanvas = el("canvas", { class: "cf-canvas" });
+  const tip = el("div", {
+    class: "card cf-tip",
+    style: { position: "absolute", pointerEvents: "none", display: "none", zIndex: "20" }
+  });
+  const quadArea = el("div", { class: "cf-view" }, [quadCanvas, tip]);
+  const treeArea = el("div", { class: "cf-view" }, [treeCanvas, tip]);
+  const divergenceHost = el("div", { class: "cf-table" });
+  const tableHost = el("div", { class: "cf-table" });
+  const viewHost = el("div", { class: "ra-host" }, [quadArea, treeArea, divergenceHost, tableHost]);
+  function syncViews() {
+    quadArea.style.display = view === "quadrant" ? "" : "none";
+    treeArea.style.display = view === "treemap" ? "" : "none";
+    divergenceHost.style.display = view === "divergence" ? "" : "none";
+    tableHost.style.display = view === "table" ? "" : "none";
+    tip.style.display = "none";
+  }
+  async function load() {
+    try {
+      boards = await api.getBoards(boardType);
+      metrics = computeFlowMetrics(boards);
+      selected = -1;
+      renderThermometer();
+      draw();
+    } catch (e) {
+      console.error("[capitalFlow] \u677F\u5757\u8D44\u91D1\u6570\u636E\u52A0\u8F7D\u5931\u8D25", e);
+      toast("\u8D44\u91D1\u6570\u636E\u52A0\u8F7D\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5", "warn");
+      tableHost.replaceChildren(el("div", { class: "empty" }, ["\u8D44\u91D1\u6570\u636E\u52A0\u8F7D\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5"]));
+    }
+  }
+  function renderThermometer() {
+    const t = marketTemperature(metrics);
+    const aggregated = metrics.some((m) => m.source === "sina-aggregated");
+    const note = aggregated ? "\u8D44\u91D1\u53E3\u5F84\uFF1A\u4E1C\u8D22\u4E3B\u901A\u9053\u6682\u4E0D\u53EF\u7528\uFF0C\u53D6\u81EA\u65B0\u6D6A\u8D44\u91D1\u6D41\u6309\u6210\u4EA4\u989D\u524D 20 \u5927\u6210\u5206\u80A1\u805A\u5408\uFF08\u504F\u4FDD\u5B88\uFF09" : "\u8D44\u91D1\u53E3\u5F84\uFF1A\u4E1C\u8D22\u4E3B\u529B\u51C0\u6D41\u5165\u539F\u503C\uFF08f62\uFF09";
+    const barColor = t.score >= 55 ? QUAD_COLORS.strongIn : t.score >= 40 ? QUAD_COLORS.strongOut : QUAD_COLORS.weakOut;
+    thermometer.replaceChildren(
+      el("div", { class: "cf-thermo__main" }, [
+        el("div", { class: "cf-thermo__score num", style: { color: barColor } }, [String(t.score)]),
+        el("div", {}, [
+          el("div", { class: "cf-thermo__label", style: { color: barColor } }, [t.label]),
+          el("div", { class: "page__sub" }, [
+            `${t.inflowCount}/${t.validCount} \u4E2A\u677F\u5757\u51C0\u6D41\u5165 \xB7 \u5E73\u5747\u51C0\u6D41\u5165\u7387 ${t.avgRate >= 0 ? "+" : ""}${t.avgRate}%`
+          ])
+        ])
+      ]),
+      el("div", { class: "cf-thermo__bar" }, [
+        el("i", { style: { width: `${t.score}%`, background: barColor } })
+      ]),
+      el("div", { class: "page__sub", style: { marginTop: "4px" } }, [note])
+    );
+  }
+  function draw() {
+    syncViews();
+    if (!metrics.length) return;
+    if (view === "quadrant") renderQuadrant();
+    else if (view === "treemap") renderTreemap();
+    else if (view === "divergence") renderDivergence();
+    else renderTable();
+  }
+  function renderQuadrant() {
+    const rect = quadArea.getBoundingClientRect();
+    const w = Math.max(320, rect.width || 720);
+    const h = Math.max(260, rect.height || 520);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    quadCanvas.width = Math.round(w * dpr);
+    quadCanvas.height = Math.round(h * dpr);
+    quadCanvas.style.width = `${w}px`;
+    quadCanvas.style.height = `${h}px`;
+    const ctx = quadCanvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const T = palette();
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = T.canvasBg;
+    ctx.fillRect(0, 0, w, h);
+    const valid = metrics.filter((m) => m.netRate !== null);
+    if (!valid.length) {
+      ctx.fillStyle = T.textSub;
+      ctx.font = '13px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+      ctx.fillText("\u5F53\u524D\u6CA1\u6709\u53EF\u7528\u7684\u677F\u5757\u8D44\u91D1\u6570\u636E\uFF0C\u65E0\u6CD5\u7ED8\u5236\u56DB\u8C61\u9650", 20, 28);
+      return;
+    }
+    const maxPct = Math.max(1, ...valid.map((m) => Math.abs(m.pct))) * 1.1;
+    const maxRate = Math.max(0.1, ...valid.map((m) => Math.abs(m.netRate ?? 0))) * 1.1;
+    const plotW = w - QUAD_PAD * 2;
+    const plotH = h - QUAD_PAD * 2;
+    const cx = QUAD_PAD + plotW / 2;
+    const cy = QUAD_PAD + plotH / 2;
+    const px = (pct) => cx + pct / maxPct * (plotW / 2);
+    const py = (rate) => cy - rate / maxRate * (plotH / 2);
+    const quads = [
+      { q: "strongIn", x: cx + 8, y: QUAD_PAD + 14, label: "\u987A\u52BF\u62A2\u7B79 \xB7 \u6DA8\u4E14\u6D41\u5165" },
+      { q: "weakIn", x: QUAD_PAD + 8, y: QUAD_PAD + 14, label: "\u9006\u52BF\u5438\u7B79 \xB7 \u8DCC\u4F46\u6D41\u5165" },
+      { q: "strongOut", x: cx + 8, y: h - QUAD_PAD + 16, label: "\u9AD8\u4F4D\u6D3E\u53D1 \xB7 \u6DA8\u4F46\u6D41\u51FA" },
+      { q: "weakOut", x: QUAD_PAD + 8, y: h - QUAD_PAD + 16, label: "\u5F31\u52BF\u6740\u8DCC \xB7 \u8DCC\u4E14\u6D41\u51FA" }
+    ];
+    for (const q of quads) {
+      ctx.fillStyle = withAlpha(QUAD_COLORS[q.q], 0.05);
+      ctx.fillRect(
+        q.q === "strongIn" || q.q === "strongOut" ? cx : QUAD_PAD,
+        q.q === "strongIn" || q.q === "weakIn" ? QUAD_PAD : cy,
+        plotW / 2,
+        plotH / 2
+      );
+      ctx.fillStyle = withAlpha(QUAD_COLORS[q.q], 0.75);
+      ctx.font = '12px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+      ctx.fillText(q.label, q.x, q.y);
+    }
+    ctx.strokeStyle = T.axis;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(cx, QUAD_PAD);
+    ctx.lineTo(cx, h - QUAD_PAD);
+    ctx.moveTo(QUAD_PAD, cy);
+    ctx.lineTo(w - QUAD_PAD, cy);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = T.textSub;
+    ctx.font = "10px ui-monospace, monospace";
+    ctx.fillText(`\u6DA8\u8DCC 0%`, cx + 4, cy - 4);
+    ctx.fillText(`\u8D44\u91D1 0%`, QUAD_PAD + 2, cy - 4);
+    ctx.fillText(`\xB1${maxPct.toFixed(1)}%`, w - QUAD_PAD - 44, cy + 14);
+    ctx.fillText(`\xB1${maxRate.toFixed(2)}%`, cx + 4, QUAD_PAD + 10);
+    const logMin = Math.log(Math.max(1, Math.min(...valid.map((m) => m.amount))));
+    const logMax = Math.log(Math.max(2, Math.max(...valid.map((m) => m.amount))));
+    valid.forEach((m) => {
+      const x = px(m.pct);
+      const y = py(m.netRate ?? 0);
+      const ratio = (Math.log(Math.max(1, m.amount)) - logMin) / Math.max(1e-6, logMax - logMin);
+      const r = BUBBLE_MIN + ratio * (BUBBLE_MAX - BUBBLE_MIN);
+      const dim = selected >= 0 && selected !== metrics.indexOf(m);
+      const color = m.quadrant ? QUAD_COLORS[m.quadrant] : T.primary;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = withAlpha(color, dim ? 0.15 : 0.7);
+      ctx.fill();
+      if (selected === metrics.indexOf(m)) {
+        ctx.strokeStyle = T.text;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      if (!dim && (r >= 10 || selected === metrics.indexOf(m))) {
+        ctx.fillStyle = T.text;
+        ctx.font = '10px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+        ctx.fillText(m.name, x + r + 2, y + 3);
+      }
+    });
+  }
+  function hitQuadrant(e) {
+    const rect = quadCanvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const valid = metrics.filter((m) => m.netRate !== null);
+    if (!valid.length) return -1;
+    const maxPct = Math.max(1, ...valid.map((m) => Math.abs(m.pct))) * 1.1;
+    const maxRate = Math.max(0.1, ...valid.map((m) => Math.abs(m.netRate ?? 0))) * 1.1;
+    const plotW = rect.width - QUAD_PAD * 2;
+    const plotH = rect.height - QUAD_PAD * 2;
+    const cx = QUAD_PAD + plotW / 2;
+    const cy = QUAD_PAD + plotH / 2;
+    let best = -1;
+    let bestD = BUBBLE_MAX + 2;
+    for (const m of valid) {
+      const mx = cx + m.pct / maxPct * (plotW / 2);
+      const my = cy - (m.netRate ?? 0) / maxRate * (plotH / 2);
+      const d = Math.hypot(mx - x, my - y);
+      if (d < bestD) {
+        bestD = d;
+        best = metrics.indexOf(m);
+      }
+    }
+    return best;
+  }
+  function showTip(m, e) {
+    tip.replaceChildren(
+      el("div", {}, [m.name]),
+      el("div", { class: "page__sub" }, [
+        `\u6DA8\u8DCC ${m.pct >= 0 ? "+" : ""}${m.pct.toFixed(2)}% \xB7 \u51C0\u6D41\u5165\u7387 ${m.netRate !== null ? `${m.netRate >= 0 ? "+" : ""}${m.netRate.toFixed(2)}%` : "\u2014"}`
+      ]),
+      el("div", { class: "page__sub num" }, [
+        `\u51C0\u989D ${fmtAmount2(m.mainNetInflow)} \xB7 \u6210\u4EA4\u989D ${fmtAmount2(m.amount)}`
+      ]),
+      el("div", { class: "page__sub" }, [
+        m.quadrant ? FLOW_QUADRANT_LABEL[m.quadrant] : "\u8D44\u91D1\u6570\u636E\u4E0D\u53EF\u7528"
+      ])
+    );
+    tip.style.display = "";
+    tip.style.left = `${e.offsetX + 12}px`;
+    tip.style.top = `${e.offsetY + 12}px`;
+  }
+  quadCanvas.addEventListener("mousemove", (e) => {
+    if (view !== "quadrant") return;
+    const idx = hitQuadrant(e);
+    if (idx < 0) {
+      tip.style.display = "none";
+      return;
+    }
+    showTip(metrics[idx], e);
+  });
+  quadCanvas.addEventListener("mouseleave", () => {
+    tip.style.display = "none";
+  });
+  quadCanvas.addEventListener("click", (e) => {
+    const idx = hitQuadrant(e);
+    selected = selected === idx ? -1 : idx;
+    renderQuadrant();
+  });
+  function renderTreemap() {
+    const rect = treeArea.getBoundingClientRect();
+    const w = Math.max(320, rect.width || 720);
+    const h = Math.max(260, rect.height || 520);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    treeCanvas.width = Math.round(w * dpr);
+    treeCanvas.height = Math.round(h * dpr);
+    treeCanvas.style.width = `${w}px`;
+    treeCanvas.style.height = `${h}px`;
+    const ctx = treeCanvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const T = palette();
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = T.canvasBg;
+    ctx.fillRect(0, 0, w, h);
+    const items = metrics.filter((m) => m.amount > 0).map((m) => ({
+      code: m.code,
+      name: m.name,
+      value: m.amount,
+      pct: m.pct,
+      group: m.code,
+      groupName: m.name
+    }));
+    const rects = squarify(items, { x: 0, y: 0, w, h });
+    const maxRate = Math.max(0.1, ...metrics.map((m) => Math.abs(m.netRate ?? 0)));
+    for (const r of rects) {
+      const m = metrics.find((x) => x.code === r.item.code);
+      if (!m) continue;
+      const rate = m.netRate;
+      const color = rate === null ? T.textSub : rate >= 0 ? T.up : T.down;
+      const alpha = rate === null ? 0.1 : Math.min(0.85, 0.12 + Math.abs(rate) / maxRate * 0.7);
+      ctx.fillStyle = withAlpha(color, alpha);
+      ctx.fillRect(r.x + 1, r.y + 1, Math.max(0, r.w - 2), Math.max(0, r.h - 2));
+      if (r.w > 44 && r.h > 24) {
+        ctx.fillStyle = T.text;
+        ctx.font = '11px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+        ctx.fillText(m.name, r.x + 5, r.y + 16);
+        ctx.fillStyle = withAlpha(T.text, 0.8);
+        ctx.font = "10px ui-monospace, monospace";
+        ctx.fillText(
+          rate === null ? "\u2014" : `${rate >= 0 ? "+" : ""}${rate.toFixed(2)}%`,
+          r.x + 5,
+          r.y + 30
+        );
+      }
+    }
+  }
+  function tableRows(rows) {
+    return rows.map(
+      (m) => el("div", { class: "ra-tr" }, [
+        el("span", { class: "ra-name" }, [m.name]),
+        el("span", { class: `num ${m.pct >= 0 ? "up" : "down"}` }, [`${m.pct >= 0 ? "+" : ""}${m.pct.toFixed(2)}%`]),
+        el("span", { class: `num ${(m.mainNetInflow ?? 0) >= 0 ? "up" : "down"}` }, [fmtAmount2(m.mainNetInflow)]),
+        el("span", { class: "num" }, [`${m.netRate !== null ? `${m.netRate >= 0 ? "+" : ""}${m.netRate.toFixed(2)}%` : "\u2014"}`]),
+        el("span", { class: "num" }, [m.strength.toFixed(0)]),
+        el("span", { class: "num" }, [m.divergence.toFixed(2)]),
+        el("span", { class: "ra-tag", style: { color: m.quadrant ? QUAD_COLORS[m.quadrant] : void 0 } }, [
+          m.quadrant ? FLOW_QUADRANT_LABEL[m.quadrant] : "\u2014"
+        ])
+      ])
+    );
+  }
+  function renderDivergence() {
+    const rows = findDivergences(metrics, DIVERGENCE_LIMIT);
+    divergenceHost.replaceChildren(
+      el("div", { class: "cf-warn" }, ["\u5355\u65E5\u5F02\u52A8\u4E0D\u7B49\u4E8E\u4E70\u5356\u4FE1\u53F7\uFF1A\u9700\u7ED3\u5408\u5F53\u65E5/5\u65E5/20\u65E5\u4E09\u4E2A\u5468\u671F\u540C\u5411\u624D\u53EB\u6301\u7EED"]),
+      el("div", { class: "ra-tr ra-tr--head" }, [
+        el("span", {}, ["\u677F\u5757"]),
+        el("span", {}, ["\u6DA8\u8DCC"]),
+        el("span", {}, ["\u4E3B\u529B\u51C0\u989D"]),
+        el("span", {}, ["\u51C0\u6D41\u5165\u7387"]),
+        el("span", {}, ["\u5F3A\u5EA6"]),
+        el("span", {}, ["\u80CC\u79BB\u5206"]),
+        el("span", {}, ["\u8C61\u9650"])
+      ]),
+      ...tableRows(rows)
+    );
+  }
+  function renderTable() {
+    const rows = metrics.filter((m) => m.mainNetInflow !== null).sort((a, b) => (b.mainNetInflow ?? 0) - (a.mainNetInflow ?? 0));
+    tableHost.replaceChildren(
+      el("div", { class: "ra-tr ra-tr--head" }, [
+        el("span", {}, ["\u677F\u5757"]),
+        el("span", {}, ["\u6DA8\u8DCC"]),
+        el("span", {}, ["\u4E3B\u529B\u51C0\u989D"]),
+        el("span", {}, ["\u51C0\u6D41\u5165\u7387"]),
+        el("span", {}, ["\u5F3A\u5EA6"]),
+        el("span", {}, ["\u80CC\u79BB\u5206"]),
+        el("span", {}, ["\u8C61\u9650"])
+      ]),
+      ...tableRows(rows)
+    );
+  }
+  function palette() {
+    return themeOf(store.get().settings.theme);
+  }
+  function fmtAmount2(v) {
+    if (v === null || !Number.isFinite(v)) return "\u2014";
+    const a = Math.abs(v);
+    if (a >= 1e8) return `${(v / 1e8).toFixed(2)}\u4EBF`;
+    if (a >= 1e4) return `${(v / 1e4).toFixed(2)}\u4E07`;
+    return v.toFixed(0);
+  }
+  const root = el("div", {
+    style: { position: "absolute", inset: "0", display: "flex", flexDirection: "column" }
+  }, [
+    el("div", {
+      style: { padding: "8px 14px", borderBottom: "1px solid var(--border)", background: "var(--surface-solid)" }
+    }, [
+      el("div", { class: "row" }, [
+        el("b", {}, ["\u8D44\u91D1\u6D41\u5411\u5206\u6790"]),
+        el("span", { class: "page__sub" }, ["\u56DB\u8C61\u9650\u8BCA\u65AD \xB7 \u8D44\u91D1\u70ED\u529B \xB7 \u80CC\u79BB\u5F02\u52A8"]),
+        el("span", { style: { flex: "1" } }),
+        el("span", { class: "page__sub" }, ["\u89C6\u56FE"]),
+        segView,
+        el("span", { class: "page__sub" }, ["\u8303\u56F4"]),
+        segType,
+        el("button", { class: "btn btn--sm", onclick: () => void load() }, ["\u5237\u65B0"])
+      ])
+    ]),
+    thermometer,
+    viewHost
+  ]);
+  host.style.position = "relative";
+  host.style.height = "100%";
+  host.append(root);
+  syncSegs();
+  await load();
+  const onResize = () => draw();
+  window.addEventListener("resize", onResize);
+  timer = window.setInterval(() => void load(), POLL_INTERVAL);
+  return () => {
+    if (timer) window.clearInterval(timer);
+    window.removeEventListener("resize", onResize);
+  };
+}
+var VIEW_MODES3, BOARD_TYPES, QUAD_COLORS, QUAD_PAD, BUBBLE_MIN, BUBBLE_MAX, DIVERGENCE_LIMIT, POLL_INTERVAL;
+var init_capitalFlowPage = __esm({
+  "src/pages/capitalFlowPage.ts"() {
+    "use strict";
+    init_api();
+    init_store();
+    init_theme();
+    init_heatmap();
+    init_capitalFlow();
+    VIEW_MODES3 = [
+      { id: "quadrant", name: "\u56DB\u8C61\u9650", desc: "x=\u6DA8\u8DCC\u5E45\u3001y=\u4E3B\u529B\u51C0\u6D41\u5165\u7387\uFF1B\u4E00\u773C\u8BC6\u522B\u62A2\u7B79/\u5438\u7B79/\u6D3E\u53D1/\u6740\u8DCC" },
+      { id: "treemap", name: "\u8D44\u91D1\u70ED\u529B", desc: "\u9762\u79EF=\u6210\u4EA4\u989D\u3001\u989C\u8272=\u4E3B\u529B\u51C0\u6D41\u5165\u7387\uFF1B\u7EA2=\u5438\u91D1\uFF0C\u7EFF=\u5931\u8840" },
+      { id: "divergence", name: "\u80CC\u79BB\u699C", desc: "\u6DA8\u8DCC\u6392\u540D\u4E0E\u8D44\u91D1\u6392\u540D\u5DEE\u5F02\u6700\u5927\u7684\u677F\u5757\uFF1B\u4EC5\u4EE3\u8868\u5355\u65E5\u5F02\u52A8" },
+      { id: "table", name: "\u660E\u7EC6\u8868", desc: "\u5168\u90E8\u6709\u8D44\u91D1\u6570\u636E\u7684\u677F\u5757\uFF0C\u6309\u4E3B\u529B\u51C0\u989D\u6392\u5E8F" }
+    ];
+    BOARD_TYPES = [
+      { id: "industry", name: "\u884C\u4E1A" },
+      { id: "concept", name: "\u6982\u5FF5" }
+    ];
+    QUAD_COLORS = {
+      strongIn: "#F23645",
+      weakIn: "#089981",
+      strongOut: "#F0A020",
+      weakOut: "#5F92FF"
+    };
+    QUAD_PAD = 56;
+    BUBBLE_MIN = 4;
+    BUBBLE_MAX = 18;
+    DIVERGENCE_LIMIT = 15;
+    POLL_INTERVAL = 6e4;
+  }
+});
+
 // src/pages/rhythm.ts
 var rhythm_exports = {};
 __export(rhythm_exports, {
-  render: () => render12
+  render: () => render13
 });
-async function render12(host) {
+async function render13(host) {
   const body = el("div");
   async function load() {
     body.replaceChildren(el("div", { class: "empty" }, ["\u52A0\u8F7D\u4E2D\u2026"]));
@@ -11410,9 +11930,9 @@ var init_rhythm = __esm({
 // src/pages/dragon.ts
 var dragon_exports = {};
 __export(dragon_exports, {
-  render: () => render13
+  render: () => render14
 });
-async function render13(host) {
+async function render14(host) {
   const body = el("div");
   async function load() {
     body.replaceChildren(el("div", { class: "empty" }, ["\u52A0\u8F7D\u4E2D\u2026"]));
@@ -11481,12 +12001,12 @@ var init_dragon = __esm({
 // src/pages/notes.ts
 var notes_exports = {};
 __export(notes_exports, {
-  render: () => render14
+  render: () => render15
 });
 function newId() {
   return `n_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
-async function render14(host) {
+async function render15(host) {
   const list = el("div", { class: "col" });
   const editor = el("textarea", { class: "textarea", placeholder: "\u8BB0\u5F55\u4F60\u7684\u590D\u76D8\u601D\u8DEF\u3001\u4EA4\u6613\u8BA1\u5212\u4E0E\u7ED3\u8BBA\u2026" });
   const titleInput = el("input", { class: "input", placeholder: "\u6807\u9898" });
@@ -11596,9 +12116,9 @@ var init_notes = __esm({
 // src/pages/news.ts
 var news_exports = {};
 __export(news_exports, {
-  render: () => render15
+  render: () => render16
 });
-async function render15(host) {
+async function render16(host) {
   const body = el("div", { class: "col" });
   const input = el("input", {
     class: "input",
@@ -11665,9 +12185,9 @@ var init_news = __esm({
 // src/pages/research.ts
 var research_exports = {};
 __export(research_exports, {
-  render: () => render16
+  render: () => render17
 });
-async function render16(host) {
+async function render17(host) {
   let tab = "graph";
   let industry = "";
   const body = el("div");
@@ -11950,7 +12470,7 @@ var init_style = __esm({
 // src/pages/style.ts
 var style_exports = {};
 __export(style_exports, {
-  render: () => render17
+  render: () => render18
 });
 function cnDayStr(t) {
   const d = new Date(t + 8 * 36e5);
@@ -11968,7 +12488,7 @@ function buildModel(series) {
   });
   return { series, timeline, values };
 }
-async function render17(host) {
+async function render18(host) {
   const body = el("div");
   let cleanup = null;
   const theme = store.get().settings.theme;
@@ -12262,9 +12782,9 @@ var init_style2 = __esm({
 // src/pages/backtest.ts
 var backtest_exports = {};
 __export(backtest_exports, {
-  render: () => render18
+  render: () => render19
 });
-async function render18(host, _params) {
+async function render19(host, _params) {
   let secid = "1.600519";
   let secName = "\u8D35\u5DDE\u8305\u53F0";
   let klt = 101;
@@ -12743,9 +13263,9 @@ var init_backtest = __esm({
 // src/pages/stats.ts
 var stats_exports = {};
 __export(stats_exports, {
-  render: () => render19
+  render: () => render20
 });
-async function render19(host) {
+async function render20(host) {
   const body = el("div");
   async function load() {
     body.replaceChildren(el("div", { class: "empty" }, ["\u52A0\u8F7D\u4E2D\u2026"]));
@@ -12865,9 +13385,9 @@ var init_stats = __esm({
 // src/pages/me.ts
 var me_exports = {};
 __export(me_exports, {
-  render: () => render20
+  render: () => render21
 });
-async function render20(host, _params) {
+async function render21(host, _params) {
   let cycle = "monthly";
   let tiers = store.get().tiers;
   let codeSent = false;
@@ -12927,7 +13447,7 @@ async function render20(host, _params) {
         const t = store.get().tiers.find((x) => x.id === account.user?.tier) ?? store.get().tier;
         store.set({ tier: t });
         toast("\u767B\u5F55\u6210\u529F", "ok");
-        render23();
+        render24();
       }).catch((e) => {
         toast(`\u767B\u5F55\u5931\u8D25\uFF1A${e.message}`, "warn");
       }).finally(() => {
@@ -12970,7 +13490,7 @@ async function render20(host, _params) {
           onclick: () => {
             void store.pushCloud().then(() => {
               toast("\u5DF2\u63A8\u9001\u81EA\u9009\u3001\u7B14\u8BB0\u4E0E\u63D0\u9192\u5230\u4E91\u7AEF", "ok");
-              render23();
+              render24();
             });
           }
         }, ["\u7ACB\u5373\u540C\u6B65"]),
@@ -12979,7 +13499,7 @@ async function render20(host, _params) {
           onclick: () => {
             void store.logout().then(() => {
               toast("\u5DF2\u9000\u51FA\u767B\u5F55", "info");
-              render23();
+              render24();
             });
           }
         }, ["\u9000\u51FA\u767B\u5F55"])
@@ -13044,7 +13564,7 @@ async function render20(host, _params) {
       const t = store.get().tiers.find((x) => x.id === account.user?.tier) ?? store.get().tier;
       store.set({ tier: t });
       toast(`\u5DF2\u767B\u5F55\u6D4B\u8BD5\u4F1A\u5458\uFF1A${account.user?.nickname ?? phone}`, "ok");
-      render23();
+      render24();
     } catch (e) {
       toast(`\u6D4B\u8BD5\u767B\u5F55\u5931\u8D25\uFF1A${e.message}`, "warn");
     }
@@ -13057,7 +13577,7 @@ async function render20(host, _params) {
     try {
       await store.purchaseTier(tierId, "yearly");
       toast(`\u5DF2\u5207\u6362\u5230 ${tiers.find((t) => t.id === tierId)?.name ?? tierId}`, "ok");
-      render23();
+      render24();
     } catch (e) {
       toast(`\u5207\u6362\u5931\u8D25\uFF1A${e.message}`, "warn");
     }
@@ -13219,7 +13739,7 @@ async function render20(host, _params) {
     try {
       await store.purchaseTier(tierId, cycle);
       toast("\u8BA2\u9605\u6210\u529F", "ok");
-      render23();
+      render24();
     } catch (e) {
       toast(`\u8BA2\u9605\u5931\u8D25\uFF1A${e.message}`, "warn");
     }
@@ -13238,7 +13758,7 @@ async function render20(host, _params) {
         store.set({ tier: t });
       }
       toast("\u5DF2\u6062\u590D\u8D2D\u4E70\u8BB0\u5F55", "ok");
-      render23();
+      render24();
     } catch (e) {
       toast(`\u6062\u590D\u8D2D\u4E70\u5931\u8D25\uFF1A${e.message}`, "warn");
     }
@@ -13253,7 +13773,7 @@ async function render20(host, _params) {
           onclick: () => {
             store.set({ settings: { ...store.get().settings, theme: t.id } });
             applyTheme(t.id);
-            render23();
+            render24();
           }
         }, [t.n])
       );
@@ -13287,7 +13807,7 @@ async function render20(host, _params) {
             const cur = store.get().settings.defaultIndicators;
             const next = on ? cur.filter((x) => x !== ind.id) : [...cur, ind.id];
             store.set({ settings: { ...store.get().settings, defaultIndicators: next } });
-            render23();
+            render24();
           }
         }, [ind.name]);
       })
@@ -13306,7 +13826,7 @@ async function render20(host, _params) {
       ])
     ]);
   }
-  function render23() {
+  function render24() {
     const user = store.get().account.user;
     const children = [];
     if (!user) {
@@ -13351,7 +13871,7 @@ async function render20(host, _params) {
   } catch {
     testAccounts = [];
   }
-  render23();
+  render24();
   return () => void 0;
 }
 var CYCLES, CANDLE_STYLES;
@@ -13894,13 +14414,13 @@ var init_f10 = __esm({
 var stock_exports = {};
 __export(stock_exports, {
   openStock: () => openStock,
-  render: () => render21
+  render: () => render22
 });
 function cnDayStr2(t) {
   const d = new Date(t + 8 * 36e5);
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
 }
-async function render21(host, params) {
+async function render22(host, params) {
   let secid = params.secid ? String(params.secid) : "";
   let klt = 101;
   let fqt = 1;
@@ -15060,9 +15580,9 @@ var init_drawing = __esm({
 // src/pages/drawing.ts
 var drawing_exports = {};
 __export(drawing_exports, {
-  render: () => render22
+  render: () => render23
 });
-async function render22(host, _params) {
+async function render23(host, _params) {
   const settings = store.get().settings;
   let tool = "none";
   let chart = null;
@@ -15280,6 +15800,13 @@ var PAGES = [
     load: () => Promise.resolve().then(() => (init_rrgAnalyticsPage(), rrgAnalyticsPage_exports))
   },
   { id: "capital", name: "\u8D44\u91D1\u76D1\u63A7", feature: "capital", load: () => Promise.resolve().then(() => (init_capital(), capital_exports)) },
+  {
+    id: "capitalFlow",
+    name: "\u8D44\u91D1\u6D41\u5411\u5206\u6790",
+    feature: "capital",
+    flush: true,
+    load: () => Promise.resolve().then(() => (init_capitalFlowPage(), capitalFlowPage_exports))
+  },
   { id: "rhythm", name: "\u8282\u594F", load: () => Promise.resolve().then(() => (init_rhythm(), rhythm_exports)) },
   { id: "dragon", name: "\u9F99\u864E\u699C", load: () => Promise.resolve().then(() => (init_dragon(), dragon_exports)) },
   { id: "notes", name: "\u7B14\u8BB0", load: () => Promise.resolve().then(() => (init_notes(), notes_exports)) },

@@ -159,6 +159,12 @@ export interface Board {
   leaderPct: number;
   /** 主力净流入（上游缺失时为 null，页面显示「—」） */
   mainNetInflow: number | null;
+  /**
+   * 主力净流入的来源口径。
+   * 'sina-aggregated' = 东财主通道被限流时，用新浪个股资金流按头部成分股聚合，
+   * 覆盖前 20 大成分股，数值偏保守；未标注则为上游原值。
+   */
+  flowSource?: string;
 }
 
 export interface MarketRhythm {
