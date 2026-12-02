@@ -340,6 +340,60 @@ export function getDtFinanceFull(secid: SecId, price = 0, periods = 8): Promise<
     request<DtFinanceFull>(`/deepthink/finance_full${qs({ secid, price: price || undefined, periods })}`), 300_000);
 }
 
+/** 股东户数趋势（最近 5 期） */
+export interface DtShareholders {
+  total?: number | null;
+  avg_holding?: number | null;
+  change_pct?: number | null;
+  trend?: { date: string; holders: number; change_pct: number | null }[];
+  error?: string;
+}
+/** 龙虎榜历史条目 */
+export interface DtLhbRow { date: string; amount: number; explain: string; change_pct: number | null }
+/** 北向资金持股（holdings 单位：万股） */
+export interface DtNorth {
+  latest_date?: string;
+  holdings?: number;
+  hold_value?: number;
+  ratio?: number | null;
+  change_pct?: number | null;
+  rows?: { date: string; holdings: number; hold_value: number; ratio: number | null; change_pct: number | null }[];
+  error?: string;
+}
+/** 公告正文 */
+export interface DtAnnouncement { title?: string; date?: string; content?: string; pdf_url?: string; error?: string }
+
+/**
+ * 股东户数趋势。单数据接口，冷缓存约 0.8s，前端缓存 5 分钟。
+ */
+export function getDtShareholders(secid: SecId): Promise<DtShareholders> {
+  return cached(`dt-holders:${secid}`, () =>
+    request<DtShareholders>(`/deepthink/shareholders${qs({ secid })}`), 300_000);
+}
+
+/**
+ * 个股龙虎榜历史。前端缓存 5 分钟。
+ */
+export function getDtLhb(secid: SecId, limit = 5): Promise<{ rows: DtLhbRow[]; count: number; error?: string }> {
+  return cached(`dt-lhb:${secid}:${limit}`, () =>
+    request<{ rows: DtLhbRow[]; count: number; error?: string }>(`/deepthink/lhb${qs({ secid, limit })}`), 300_000);
+}
+
+/**
+ * 北向资金持股。前端缓存 5 分钟。
+ */
+export function getDtNorth(secid: SecId, limit = 5): Promise<DtNorth> {
+  return cached(`dt-north:${secid}:${limit}`, () =>
+    request<DtNorth>(`/deepthink/north${qs({ secid, limit })}`), 300_000);
+}
+
+/**
+ * 公告正文（artCode 来自 getNews 返回的 id）。
+ */
+export function getDtAnnouncement(artCode: string): Promise<DtAnnouncement> {
+  return request<DtAnnouncement>(`/deepthink/announcement${qs({ artCode })}`);
+}
+
 /** 本地引擎回测绩效 */
 export function getDtBacktest(): Promise<Record<string, unknown>> {
   return request('/deepthink/backtest');
@@ -433,6 +487,7 @@ export const api = {
   agentChat, generateTscript, runBacktest, getUserData, putUserData,
   getDtEngine, getDtHealth, searchDt, getDtQuote, getDtKline, getDtMinute,
   getDtFundamentals, getDtFull, getDtFinanceFull, getDtBacktest, getDtWatchlist,
+  getDtShareholders, getDtLhb, getDtNorth, getDtAnnouncement,
   invalidateCache,
 };
 

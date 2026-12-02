@@ -33,7 +33,8 @@ import { multiSelect } from '../ui/multiselect';
 import { openScriptPanel } from '../ui/scriptPanel';
 import { buildF10Card } from './f10';
 import { buildDtFinanceCard } from './dtFinance';
-import type { DtFinanceFull } from '../core/api';
+import { buildShareholdersCard, buildLhbCard, buildNorthCard, openAnnouncement } from './dtExtra';
+import type { DtFinanceFull, DtShareholders, DtNorth } from '../core/api';
 import { fmtAmount, fmtNum, fmtOrDash, pctClass } from './table';
 import type { Bar, CapitalFlowSummary, Fundamentals, Klt, KlineSeries, NewsItem, Quote, Security } from '../core/types';
 
@@ -457,11 +458,18 @@ export async function render(host: HTMLElement, params: Record<string, unknown>)
       ]));
     }
 
-    /* --- 深度分析财务面板（并发生成，不阻塞其它卡片） --- */
+    /* --- 深度分析数据（并发生成，不阻塞彼此） --- */
     const financePromise: Promise<{ data: DtFinanceFull | null; error?: string }> =
       api.getDtFinanceFull(secid, quote?.price ?? 0)
         .then((data) => ({ data }))
         .catch((e: Error) => ({ data: null, error: e.message }));
+    /** 股东户数 / 龙虎榜 / 北向：单数据接口，冷缓存 0.6~0.9s，失败各自降级不影响整页 */
+    const holdersPromise: Promise<{ data: DtShareholders | null; error?: string }> =
+      api.getDtShareholders(secid).then((data) => ({ data })).catch((e: Error) => ({ data: null, error: e.message }));
+    const lhbPromise: Promise<{ data: Awaited<ReturnType<typeof api.getDtLhb>> | null; error?: string }> =
+      api.getDtLhb(secid, 5).then((data) => ({ data })).catch((e: Error) => ({ data: null, error: e.message }));
+    const northPromise: Promise<{ data: DtNorth | null; error?: string }> =
+      api.getDtNorth(secid, 5).then((data) => ({ data })).catch((e: Error) => ({ data: null, error: e.message }));
 
     /* --- F10（官网 9 个子页） --- */
     let f10: Fundamentals | null = null;
@@ -508,24 +516,38 @@ export async function render(host: HTMLElement, params: Record<string, unknown>)
       ]));
     }
 
-    /* --- 深度分析财务面板（10 子视图） --- */
+    /* --- 深度分析财务面板 + 剩余面板（股东/龙虎榜/北向） --- */
     const finance = await financePromise;
     cards.push(buildDtFinanceCard(finance.data, finance.error));
+    const holders = await holdersPromise;
+    cards.push(buildShareholdersCard(holders.data, holders.error));
+    const lhb = await lhbPromise;
+    cards.push(buildLhbCard(lhb.data, lhb.error));
+    const north = await northPromise;
+    cards.push(buildNorthCard(north.data, north.error));
 
     /* --- F10 面板 --- */
     cards.push(buildF10Card({ fundamentals: f10, news: newsList, error: f10Err }));
 
-    /* --- 相关资讯 --- */
+    /* --- 相关资讯（公司公告带 id 的点击看正文） --- */
     cards.push(el('div', { class: 'card' }, [
       el('div', { class: 'card__title' }, [`相关资讯（${newsList.length}）`]),
       newsList.length
-        ? el('div', { class: 'col' }, newsList.slice(0, 8).map((n) =>
-          el('div', { class: 'stock__news' }, [
+        ? el('div', { class: 'col' }, newsList.slice(0, 8).map((n) => {
+          /** 只有公司公告（有 art_code）才绑定正文弹窗，普通资讯保持纯展示 */
+          const annId = n.source === '公司公告' && n.id ? n.id : '';
+          return el('div', {
+            class: 'stock__news',
+            title: annId ? '点击查看公告正文' : '',
+            style: annId ? { cursor: 'pointer' } : {},
+            onclick: annId ? () => void openAnnouncement(annId) : undefined,
+          }, [
             el('div', { class: 'stock__newst' }, [n.title]),
             el('div', { class: 'page__sub' }, [
               `${n.source || '—'} · ${new Date(n.publishedAt).toLocaleDateString('zh-CN')}`,
             ]),
-          ])))
+          ]);
+        }))
         : el('div', { class: 'page__sub' }, ['暂无关联资讯']),
     ]));
 

@@ -2390,6 +2390,18 @@ function getDtFull(secid) {
 function getDtFinanceFull(secid, price = 0, periods = 8) {
   return cached(`dt-finance:${secid}:${price}`, () => request(`/deepthink/finance_full${qs({ secid, price: price || void 0, periods })}`), 3e5);
 }
+function getDtShareholders(secid) {
+  return cached(`dt-holders:${secid}`, () => request(`/deepthink/shareholders${qs({ secid })}`), 3e5);
+}
+function getDtLhb(secid, limit = 5) {
+  return cached(`dt-lhb:${secid}:${limit}`, () => request(`/deepthink/lhb${qs({ secid, limit })}`), 3e5);
+}
+function getDtNorth(secid, limit = 5) {
+  return cached(`dt-north:${secid}:${limit}`, () => request(`/deepthink/north${qs({ secid, limit })}`), 3e5);
+}
+function getDtAnnouncement(artCode) {
+  return request(`/deepthink/announcement${qs({ artCode })}`);
+}
 function getDtBacktest() {
   return request("/deepthink/backtest");
 }
@@ -2476,6 +2488,10 @@ var api = {
   getDtFinanceFull,
   getDtBacktest,
   getDtWatchlist,
+  getDtShareholders,
+  getDtLhb,
+  getDtNorth,
+  getDtAnnouncement,
   invalidateCache
 };
 

@@ -188,6 +188,40 @@ export function getFinanceFull(secid, price = 0, periods = 8) {
 }
 
 /**
+ * 股东户数趋势（最近 5 期，含户均持股）。单数据接口，冷缓存约 0.8s。
+ * @param {string} secid 糖葫芦标的标识
+ */
+export function getShareholders(secid) {
+  return call('/api/stock/shareholders', { code: toDtCode(secid) });
+}
+
+/**
+ * 个股龙虎榜历史（date/amount/explain/change_pct）。单数据接口。
+ * @param {string} secid 糖葫芦标的标识
+ * @param {number} limit 条数
+ */
+export function getLhb(secid, limit = 5) {
+  return call('/api/stock/lhb', { code: toDtCode(secid), limit });
+}
+
+/**
+ * 北向资金持股（最新日期/持股万股/市值/占比/变化）。单数据接口，冷缓存约 0.6s。
+ * @param {string} secid 糖葫芦标的标识
+ * @param {number} limit 期数
+ */
+export function getNorth(secid, limit = 5) {
+  return call('/api/stock/north', { code: toDtCode(secid), limit });
+}
+
+/**
+ * 公告正文（按东财 art_code）。用于个股页公告弹窗。
+ * @param {string} artCode 公告代码（api.getNews 返回的 id）
+ */
+export function getAnnouncement(artCode) {
+  return call('/api/announcement', { code: artCode });
+}
+
+/**
  * 回测绩效（deepthink 预生成的 JSON，不是实时计算）。
  */
 export function getBacktest() {

@@ -568,6 +568,54 @@ get('/api/deepthink/finance_full', async (_req, res, _p, url) => {
   }
 });
 
+/** 股东户数趋势（单数据接口，原生个股页按需加载） */
+get('/api/deepthink/shareholders', async (_req, res, _p, url) => {
+  const secid = url.searchParams.get('secid');
+  if (!secid || !validSecid(secid)) return json(res, { message: `secid 非法：${secid}` }, 400);
+  try {
+    json(res, await dt.getShareholders(secid));
+  } catch (e) {
+    json(res, { message: String(e.message) }, 502);
+  }
+});
+
+/** 个股龙虎榜历史 */
+get('/api/deepthink/lhb', async (_req, res, _p, url) => {
+  const secid = url.searchParams.get('secid');
+  if (!secid || !validSecid(secid)) return json(res, { message: `secid 非法：${secid}` }, 400);
+  const limit = Number(url.searchParams.get('limit') || 5);
+  try {
+    json(res, await dt.getLhb(secid, Number.isFinite(limit) && limit > 0 ? Math.min(Math.floor(limit), 20) : 5));
+  } catch (e) {
+    json(res, { message: String(e.message) }, 502);
+  }
+});
+
+/** 北向资金持股 */
+get('/api/deepthink/north', async (_req, res, _p, url) => {
+  const secid = url.searchParams.get('secid');
+  if (!secid || !validSecid(secid)) return json(res, { message: `secid 非法：${secid}` }, 400);
+  const limit = Number(url.searchParams.get('limit') || 5);
+  try {
+    json(res, await dt.getNorth(secid, Number.isFinite(limit) && limit > 0 ? Math.min(Math.floor(limit), 20) : 5));
+  } catch (e) {
+    json(res, { message: String(e.message) }, 502);
+  }
+});
+
+/** 公告正文（artCode 来自 /api/news 返回的 id） */
+get('/api/deepthink/announcement', async (_req, res, _p, url) => {
+  const artCode = url.searchParams.get('artCode');
+  if (!artCode || !/^[A-Za-z0-9_-]+$/.test(artCode)) {
+    return json(res, { message: `artCode 非法：${artCode}` }, 400);
+  }
+  try {
+    json(res, await dt.getAnnouncement(artCode));
+  } catch (e) {
+    json(res, { message: String(e.message) }, 502);
+  }
+});
+
 get('/api/deepthink/backtest', async (_req, res) => {
   try {
     json(res, await dt.getBacktest());

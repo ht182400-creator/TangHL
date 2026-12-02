@@ -196,6 +196,18 @@ function getDtFull(secid) {
 function getDtFinanceFull(secid, price = 0, periods = 8) {
   return cached(`dt-finance:${secid}:${price}`, () => request(`/deepthink/finance_full${qs({ secid, price: price || void 0, periods })}`), 3e5);
 }
+function getDtShareholders(secid) {
+  return cached(`dt-holders:${secid}`, () => request(`/deepthink/shareholders${qs({ secid })}`), 3e5);
+}
+function getDtLhb(secid, limit = 5) {
+  return cached(`dt-lhb:${secid}:${limit}`, () => request(`/deepthink/lhb${qs({ secid, limit })}`), 3e5);
+}
+function getDtNorth(secid, limit = 5) {
+  return cached(`dt-north:${secid}:${limit}`, () => request(`/deepthink/north${qs({ secid, limit })}`), 3e5);
+}
+function getDtAnnouncement(artCode) {
+  return request(`/deepthink/announcement${qs({ artCode })}`);
+}
 function getDtBacktest() {
   return request("/deepthink/backtest");
 }
@@ -298,6 +310,10 @@ var init_api = __esm({
       getDtFinanceFull,
       getDtBacktest,
       getDtWatchlist,
+      getDtShareholders,
+      getDtLhb,
+      getDtNorth,
+      getDtAnnouncement,
       invalidateCache
     };
   }
@@ -7755,7 +7771,7 @@ async function render3(host) {
     try {
       const quotes = await api.getQuotes(secids.slice(0, 40));
       for (const q of quotes) paneNamesCache[q.secid] = q.name;
-      const table3 = renderQuoteTable(quotes, {
+      const table4 = renderQuoteTable(quotes, {
         watchable: false,
         onRow: (q) => apply(q),
         onRowDbl: (q) => {
@@ -7768,7 +7784,7 @@ async function render3(host) {
         targetSel,
         el("span", { class: "page__sub" }, ["\xB7 \u53CC\u51FB\u6253\u5F00\u4E2A\u80A1\u8BE6\u60C5"])
       ]);
-      body.replaceChildren(el("div", { class: "pane__stack" }, [bar, table3]));
+      body.replaceChildren(el("div", { class: "pane__stack" }, [bar, table4]));
       body.querySelectorAll(".tbl tbody tr").forEach((tr) => {
         tr.setAttribute("draggable", "true");
         tr.addEventListener("dragstart", (e) => {
@@ -14238,19 +14254,19 @@ function empty(text) {
 }
 function overviewBody(f) {
   const rows = [];
-  const kv = (k, v) => {
+  const kv2 = (k, v) => {
     rows.push(el("div", { class: "stock__kv" }, [
       el("span", { class: "stock__k" }, [k]),
       el("span", { class: "stock__v num" }, [v])
     ]));
   };
-  kv("\u6240\u5C5E\u884C\u4E1A", f.industry || "\u2014");
-  kv("\u4E0A\u5E02\u65E5\u671F", f.listDate || "\u2014");
-  kv("\u603B\u80A1\u672C", fmtAmount(f.totalShares));
-  kv("\u6D41\u901A\u80A1\u672C", fmtAmount(f.floatShares));
-  kv("\u5458\u5DE5\u4EBA\u6570", f.employees === null ? "\u2014" : String(f.employees));
-  kv("\u5B98\u7F51", f.website || "\u2014");
-  kv("\u4E3B\u8425\u753B\u50CF", f.portrait?.text ? f.portrait.text.slice(0, 40) + "\u2026" : "\u2014");
+  kv2("\u6240\u5C5E\u884C\u4E1A", f.industry || "\u2014");
+  kv2("\u4E0A\u5E02\u65E5\u671F", f.listDate || "\u2014");
+  kv2("\u603B\u80A1\u672C", fmtAmount(f.totalShares));
+  kv2("\u6D41\u901A\u80A1\u672C", fmtAmount(f.floatShares));
+  kv2("\u5458\u5DE5\u4EBA\u6570", f.employees === null ? "\u2014" : String(f.employees));
+  kv2("\u5B98\u7F51", f.website || "\u2014");
+  kv2("\u4E3B\u8425\u753B\u50CF", f.portrait?.text ? f.portrait.text.slice(0, 40) + "\u2026" : "\u2014");
   return el("div", { class: "col" }, [
     el("div", { class: "stock__kvgrid" }, rows),
     f.mainBusiness ? el("div", { class: "stock__desc" }, [el("b", {}, ["\u4E3B\u8425\u4E1A\u52A1"]), el("span", {}, [f.mainBusiness])]) : null,
@@ -14806,6 +14822,174 @@ var init_dtFinance = __esm({
   }
 });
 
+// src/pages/dtExtra.ts
+function sparkline(values, color) {
+  const wrap = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  wrap.setAttribute("viewBox", `0 0 ${CHART_W} ${CHART_H}`);
+  wrap.setAttribute("width", "100%");
+  wrap.setAttribute("height", String(CHART_H));
+  wrap.setAttribute("preserveAspectRatio", "none");
+  const valid = values.filter((v) => Number.isFinite(v));
+  if (valid.length < 2) return wrap;
+  const min = Math.min(...valid);
+  const max = Math.max(...valid);
+  const span = max - min || 1;
+  const y = (v) => CHART_PAD + (1 - (v - min) / span) * (CHART_H - 2 * CHART_PAD);
+  const x = (i) => CHART_PAD + i / Math.max(values.length - 1, 1) * (CHART_W - 2 * CHART_PAD);
+  const pts = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const area = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+  area.setAttribute("points", `${CHART_PAD},${CHART_H - CHART_PAD} ${pts} ${CHART_W - CHART_PAD},${CHART_H - CHART_PAD}`);
+  area.setAttribute("fill", color);
+  area.setAttribute("opacity", "0.16");
+  const line = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+  line.setAttribute("points", pts);
+  line.setAttribute("fill", "none");
+  line.setAttribute("stroke", color);
+  line.setAttribute("stroke-width", "1.6");
+  wrap.append(area, line);
+  return wrap;
+}
+function kv(label, value, cls = "") {
+  return el("div", { class: "stock__kv" }, [
+    el("span", { class: "stock__k" }, [label]),
+    el("span", { class: `stock__v num ${cls}` }, [value])
+  ]);
+}
+function table3(headers, rows) {
+  return el("div", { class: "tbl-wrap" }, [
+    el("table", { class: "tbl tbl--mini" }, [
+      el("thead", {}, [el("tr", {}, headers.map((h) => el("th", {}, [h])))]),
+      el("tbody", {}, rows.map((r) => el("tr", {}, r.map(
+        (c) => el("td", {}, [c === null || c === void 0 || c === "" ? "\u2014" : String(c)])
+      ))))
+    ])
+  ]);
+}
+function cardShell(title, badge, body) {
+  return el("div", { class: "card" }, [
+    el("div", { class: "card__title" }, [title, el("span", { class: "sp" }, [badge])]),
+    body
+  ]);
+}
+function buildShareholdersCard(data, error) {
+  if (!data || data.error || error) {
+    return cardShell("\u80A1\u4E1C\u6237\u6570", "\u2014", el("div", { class: "empty" }, [
+      `\u80A1\u4E1C\u6237\u6570\u6682\u4E0D\u53EF\u7528\uFF1A${data?.error || error || "\u6570\u636E\u672A\u5C31\u7EEA"}`
+    ]));
+  }
+  const trend = data.trend ?? [];
+  if (!trend.length) return cardShell("\u80A1\u4E1C\u6237\u6570", "\u2014", el("div", { class: "empty" }, ["\u80A1\u4E1C\u6237\u6570\u6682\u65E0\u6570\u636E"]));
+  const newest = trend[0];
+  const changeCls = newest.change_pct == null ? "" : pctClass(-newest.change_pct);
+  const body = el("div", { class: "col" }, [
+    el("div", { class: "stock__kvgrid" }, [
+      kv("\u6700\u65B0\u6237\u6570", fmtNum(newest.holders ?? data.total ?? 0, 0)),
+      kv("\u8F83\u4E0A\u671F", newest.change_pct == null ? "\u2014" : `${fmtNum(newest.change_pct)}%`, changeCls),
+      kv("\u6237\u5747\u6301\u80A1", fmtNum(data.avg_holding ?? 0, 0))
+    ]),
+    sparkline([...trend].reverse().map((r) => r.holders), "var(--accent)"),
+    el("div", { class: "page__sub" }, [`${trend[trend.length - 1].date} \u2192 ${newest.date}`])
+  ]);
+  return cardShell("\u80A1\u4E1C\u6237\u6570", `${trend.length} \u671F`, body);
+}
+function buildLhbCard(data, error) {
+  const rows = data?.rows ?? [];
+  if (!data || data.error || error || !rows.length) {
+    return cardShell("\u9F99\u864E\u699C", "\u2014", el("div", { class: "empty" }, [
+      data?.error || error ? `\u9F99\u864E\u699C\u6682\u4E0D\u53EF\u7528\uFF1A${data?.error || error}` : "\u8FD1\u671F\u65E0\u4E0A\u699C\u8BB0\u5F55"
+    ]));
+  }
+  const tableRows = rows.map((r) => [
+    r.date,
+    fmtAmount(r.amount),
+    r.explain || "\u2014",
+    r.change_pct == null ? "\u2014" : `${fmtNum(r.change_pct)}%`
+  ]);
+  return cardShell("\u9F99\u864E\u699C", `${rows.length} \u6B21`, table3(["\u65E5\u671F", "\u6210\u4EA4\u989D", "\u4E0A\u699C\u539F\u56E0", "\u6DA8\u8DCC"], tableRows));
+}
+function buildNorthCard(data, error) {
+  if (!data || data.error || error) {
+    return cardShell("\u5317\u5411\u8D44\u91D1", "\u2014", el("div", { class: "empty" }, [
+      `\u5317\u5411\u8D44\u91D1\u6682\u4E0D\u53EF\u7528\uFF1A${data?.error || error || "\u6570\u636E\u672A\u5C31\u7EEA"}`
+    ]));
+  }
+  const rows = data.rows ?? [];
+  if (!rows.length && !data.latest_date) {
+    return cardShell("\u5317\u5411\u8D44\u91D1", "\u2014", el("div", { class: "empty" }, ["\u8BE5\u80A1\u65E0\u5317\u5411\u6301\u80A1\u6570\u636E"]));
+  }
+  const ratio = data.ratio ?? null;
+  const body = el("div", { class: "col" }, [
+    el("div", { class: "stock__kvgrid" }, [
+      kv("\u6700\u65B0\u65E5\u671F", data.latest_date || "\u2014"),
+      kv("\u6301\u80A1", data.holdings == null ? "\u2014" : `${fmtNum(data.holdings)} \u4E07\u80A1`),
+      kv("\u6301\u80A1\u5E02\u503C", fmtAmount(data.hold_value ?? null)),
+      kv("\u5360\u6BD4", ratio == null ? "\u2014" : `${fmtNum(ratio)}%`, ratio == null ? "" : pctClass(ratio))
+    ]),
+    ...rows.length >= 2 ? [sparkline([...rows].reverse().map((r) => r.holdings), "#34d399")] : []
+  ]);
+  return cardShell("\u5317\u5411\u8D44\u91D1", data.latest_date || "\u2014", body);
+}
+async function openAnnouncement(artCode) {
+  if (!artCode) return;
+  const mask = el("div", {
+    class: "modal-mask",
+    style: { position: "fixed", inset: "0", zIndex: "9999", background: "rgba(0,0,0,.55)", display: "flex", alignItems: "center", justifyContent: "center" }
+  });
+  const title = el("div", { class: "card__title" }, ["\u516C\u544A\u6B63\u6587"]);
+  const content = el("div", {
+    class: "page__sub",
+    style: { whiteSpace: "pre-wrap", maxHeight: `${ANN_BODY_MAX_H}px`, overflow: "auto", lineHeight: "1.7" }
+  }, ["\u52A0\u8F7D\u4E2D\u2026"]);
+  const closeBtn = el("button", { class: "btn btn--sm" }, ["\u5173\u95ED"]);
+  const pdfLink = el("a", { class: "btn btn--sm", target: "_blank", rel: "noopener", style: { display: "none" } }, ["\u6253\u5F00 PDF"]);
+  const close2 = () => {
+    mask.remove();
+    document.removeEventListener("keydown", onKey);
+  };
+  const onKey = (e) => {
+    if (e.key === "Escape") close2();
+  };
+  closeBtn.addEventListener("click", close2);
+  mask.addEventListener("click", (e) => {
+    if (e.target === mask) close2();
+  });
+  document.addEventListener("keydown", onKey);
+  mask.append(el("div", { class: "card", style: { width: "min(720px, 92vw)", maxHeight: "86vh", overflow: "auto" } }, [
+    title,
+    content,
+    el("div", { class: "row", style: { justifyContent: "flex-end", gap: "8px", marginTop: "12px" } }, [pdfLink, closeBtn])
+  ]));
+  document.body.append(mask);
+  try {
+    const d = await api.getDtAnnouncement(artCode);
+    if (d.error) {
+      content.textContent = `\u516C\u544A\u6B63\u6587\u83B7\u53D6\u5931\u8D25\uFF1A${d.error}`;
+      return;
+    }
+    title.textContent = `${d.date ? d.date + "  " : ""}${d.title || "\u516C\u544A"}`;
+    content.textContent = d.content || "\uFF08\u65E0\u6B63\u6587\u5185\u5BB9\uFF09";
+    if (d.pdf_url) {
+      pdfLink.href = d.pdf_url;
+      pdfLink.style.display = "";
+    }
+  } catch (e) {
+    content.textContent = `\u516C\u544A\u6B63\u6587\u83B7\u53D6\u5931\u8D25\uFF1A${e.message}`;
+  }
+}
+var CHART_W, CHART_H, CHART_PAD, ANN_BODY_MAX_H;
+var init_dtExtra = __esm({
+  "src/pages/dtExtra.ts"() {
+    "use strict";
+    init_store();
+    init_table();
+    init_api();
+    CHART_W = 220;
+    CHART_H = 52;
+    CHART_PAD = 4;
+    ANN_BODY_MAX_H = 420;
+  }
+});
+
 // src/pages/stock.ts
 var stock_exports = {};
 __export(stock_exports, {
@@ -15023,16 +15207,16 @@ async function render22(host, params) {
     const panel = el("div", { class: "modal__panel daydetail" }, [
       el("h3", { class: "modal__title" }, [`\u65E5K\u8BE6\u60C5 \xB7 ${dayCn} ${quote?.name ?? ""}`]),
       el("div", { class: "stock__kvgrid" }, [
-        kv("\u5F00\u76D8", fmtNum(bar.open)),
-        kv("\u6700\u9AD8", fmtNum(bar.high)),
-        kv("\u6700\u4F4E", fmtNum(bar.low)),
-        kv("\u6536\u76D8", fmtNum(bar.close)),
-        kv("\u6DA8\u8DCC\u989D", `${change >= 0 ? "+" : ""}${fmtNum(change)}`, pctClass(change)),
-        kv("\u6DA8\u8DCC\u5E45", `${pct >= 0 ? "+" : ""}${fmtNum(pct)}%`, pctClass(pct)),
-        kv("\u632F\u5E45", amplitude === null ? "\u2014" : `${fmtNum(amplitude)}%`),
-        kv("\u6210\u4EA4\u91CF", fmtAmount(bar.volume)),
-        kv("\u6210\u4EA4\u989D", fmtAmount(bar.amount)),
-        kv("\u6362\u624B\u7387", bar.turnover > 0 ? `${fmtNum(bar.turnover)}%` : "\u2014")
+        kv2("\u5F00\u76D8", fmtNum(bar.open)),
+        kv2("\u6700\u9AD8", fmtNum(bar.high)),
+        kv2("\u6700\u4F4E", fmtNum(bar.low)),
+        kv2("\u6536\u76D8", fmtNum(bar.close)),
+        kv2("\u6DA8\u8DCC\u989D", `${change >= 0 ? "+" : ""}${fmtNum(change)}`, pctClass(change)),
+        kv2("\u6DA8\u8DCC\u5E45", `${pct >= 0 ? "+" : ""}${fmtNum(pct)}%`, pctClass(pct)),
+        kv2("\u632F\u5E45", amplitude === null ? "\u2014" : `${fmtNum(amplitude)}%`),
+        kv2("\u6210\u4EA4\u91CF", fmtAmount(bar.volume)),
+        kv2("\u6210\u4EA4\u989D", fmtAmount(bar.amount)),
+        kv2("\u6362\u624B\u7387", bar.turnover > 0 ? `${fmtNum(bar.turnover)}%` : "\u2014")
       ]),
       chartBox,
       note,
@@ -15073,7 +15257,7 @@ async function render22(host, params) {
       }
     })();
   }
-  function kv(label, value, cls = "") {
+  function kv2(label, value, cls = "") {
     return el("div", { class: "stock__kv" }, [
       el("span", { class: "stock__k" }, [label]),
       el("span", { class: `stock__v num ${cls}` }, [value])
@@ -15119,26 +15303,29 @@ async function render22(host, params) {
       cards.push(el("div", { class: "card" }, [
         el("div", { class: "card__title" }, ["\u884C\u60C5\u5FEB\u7167"]),
         el("div", { class: "stock__kvgrid" }, [
-          kv("\u6700\u65B0\u4EF7", fmtNum(quote.price), pctClass(quote.pct)),
-          kv("\u6DA8\u8DCC\u989D", `${quote.change >= 0 ? "+" : ""}${fmtNum(quote.change)}`, pctClass(quote.pct)),
-          kv("\u6DA8\u8DCC\u5E45", `${quote.pct >= 0 ? "+" : ""}${fmtNum(quote.pct)}%`, pctClass(quote.pct)),
-          kv("\u6628\u6536", fmtNum(quote.prevClose)),
-          kv("\u4ECA\u5F00", fmtNum(quote.open)),
-          kv("\u6700\u9AD8", fmtNum(quote.high)),
-          kv("\u6700\u4F4E", fmtNum(quote.low)),
-          kv("\u632F\u5E45", `${fmtNum((quote.high - quote.low) / Math.max(quote.prevClose, 1e-4) * 100)}%`),
-          kv("\u6210\u4EA4\u91CF", fmtAmount(quote.volume)),
-          kv("\u6210\u4EA4\u989D", fmtAmount(quote.amount)),
-          kv("\u6362\u624B\u7387", `${fmtOrDash(quote.turnover)}%`),
-          kv("\u91CF\u6BD4", fmtOrDash(quote.volumeRatio)),
-          kv("\u5E02\u76C8\u7387", quote.pe ? fmtNum(quote.pe) : "\u2014"),
-          kv("\u5E02\u51C0\u7387", quote.pb ? fmtNum(quote.pb) : "\u2014"),
-          kv("\u603B\u5E02\u503C", fmtAmount(quote.marketCap)),
-          kv("\u6D41\u901A\u5E02\u503C", fmtAmount(quote.floatCap))
+          kv2("\u6700\u65B0\u4EF7", fmtNum(quote.price), pctClass(quote.pct)),
+          kv2("\u6DA8\u8DCC\u989D", `${quote.change >= 0 ? "+" : ""}${fmtNum(quote.change)}`, pctClass(quote.pct)),
+          kv2("\u6DA8\u8DCC\u5E45", `${quote.pct >= 0 ? "+" : ""}${fmtNum(quote.pct)}%`, pctClass(quote.pct)),
+          kv2("\u6628\u6536", fmtNum(quote.prevClose)),
+          kv2("\u4ECA\u5F00", fmtNum(quote.open)),
+          kv2("\u6700\u9AD8", fmtNum(quote.high)),
+          kv2("\u6700\u4F4E", fmtNum(quote.low)),
+          kv2("\u632F\u5E45", `${fmtNum((quote.high - quote.low) / Math.max(quote.prevClose, 1e-4) * 100)}%`),
+          kv2("\u6210\u4EA4\u91CF", fmtAmount(quote.volume)),
+          kv2("\u6210\u4EA4\u989D", fmtAmount(quote.amount)),
+          kv2("\u6362\u624B\u7387", `${fmtOrDash(quote.turnover)}%`),
+          kv2("\u91CF\u6BD4", fmtOrDash(quote.volumeRatio)),
+          kv2("\u5E02\u76C8\u7387", quote.pe ? fmtNum(quote.pe) : "\u2014"),
+          kv2("\u5E02\u51C0\u7387", quote.pb ? fmtNum(quote.pb) : "\u2014"),
+          kv2("\u603B\u5E02\u503C", fmtAmount(quote.marketCap)),
+          kv2("\u6D41\u901A\u5E02\u503C", fmtAmount(quote.floatCap))
         ])
       ]));
     }
     const financePromise = api.getDtFinanceFull(secid, quote?.price ?? 0).then((data) => ({ data })).catch((e) => ({ data: null, error: e.message }));
+    const holdersPromise = api.getDtShareholders(secid).then((data) => ({ data })).catch((e) => ({ data: null, error: e.message }));
+    const lhbPromise = api.getDtLhb(secid, 5).then((data) => ({ data })).catch((e) => ({ data: null, error: e.message }));
+    const northPromise = api.getDtNorth(secid, 5).then((data) => ({ data })).catch((e) => ({ data: null, error: e.message }));
     let f10 = null;
     let f10Err = "";
     try {
@@ -15158,17 +15345,17 @@ async function render22(host, params) {
       cards.push(el("div", { class: "card" }, [
         el("div", { class: "card__title" }, ["\u8D44\u91D1\u6D41\u5411"]),
         el("div", { class: "stock__kvgrid" }, [
-          kv("\u4E3B\u529B\u51C0\u6D41\u5165", fmtAmount(cf.main), mainCls),
+          kv2("\u4E3B\u529B\u51C0\u6D41\u5165", fmtAmount(cf.main), mainCls),
           el("div", { class: "stock__kv" }, [
             el("span", { class: "stock__k", title: ratioTitle(cf) }, ["\u4E3B\u529B\u51C0\u5360\u6BD4"]),
             el("span", { class: "stock__v num" }, [
               cf.mainRatio === null ? "\u2014" : `${fmtNum(cf.mainRatio)}%`
             ])
           ]),
-          kv("\u8D85\u5927\u5355", fmtAmount(cf.superLarge)),
-          kv("\u5927\u5355", fmtAmount(cf.large)),
-          kv("\u4E2D\u5355", fmtAmount(cf.medium)),
-          kv("\u5C0F\u5355", fmtAmount(cf.small))
+          kv2("\u8D85\u5927\u5355", fmtAmount(cf.superLarge)),
+          kv2("\u5927\u5355", fmtAmount(cf.large)),
+          kv2("\u4E2D\u5355", fmtAmount(cf.medium)),
+          kv2("\u5C0F\u5355", fmtAmount(cf.small))
         ]),
         ...flowNotes(cf)
       ]));
@@ -15180,15 +15367,29 @@ async function render22(host, params) {
     }
     const finance = await financePromise;
     cards.push(buildDtFinanceCard(finance.data, finance.error));
+    const holders = await holdersPromise;
+    cards.push(buildShareholdersCard(holders.data, holders.error));
+    const lhb = await lhbPromise;
+    cards.push(buildLhbCard(lhb.data, lhb.error));
+    const north = await northPromise;
+    cards.push(buildNorthCard(north.data, north.error));
     cards.push(buildF10Card({ fundamentals: f10, news: newsList, error: f10Err }));
     cards.push(el("div", { class: "card" }, [
       el("div", { class: "card__title" }, [`\u76F8\u5173\u8D44\u8BAF\uFF08${newsList.length}\uFF09`]),
-      newsList.length ? el("div", { class: "col" }, newsList.slice(0, 8).map((n) => el("div", { class: "stock__news" }, [
-        el("div", { class: "stock__newst" }, [n.title]),
-        el("div", { class: "page__sub" }, [
-          `${n.source || "\u2014"} \xB7 ${new Date(n.publishedAt).toLocaleDateString("zh-CN")}`
-        ])
-      ]))) : el("div", { class: "page__sub" }, ["\u6682\u65E0\u5173\u8054\u8D44\u8BAF"])
+      newsList.length ? el("div", { class: "col" }, newsList.slice(0, 8).map((n) => {
+        const annId = n.source === "\u516C\u53F8\u516C\u544A" && n.id ? n.id : "";
+        return el("div", {
+          class: "stock__news",
+          title: annId ? "\u70B9\u51FB\u67E5\u770B\u516C\u544A\u6B63\u6587" : "",
+          style: annId ? { cursor: "pointer" } : {},
+          onclick: annId ? () => void openAnnouncement(annId) : void 0
+        }, [
+          el("div", { class: "stock__newst" }, [n.title]),
+          el("div", { class: "page__sub" }, [
+            `${n.source || "\u2014"} \xB7 ${new Date(n.publishedAt).toLocaleDateString("zh-CN")}`
+          ])
+        ]);
+      })) : el("div", { class: "page__sub" }, ["\u6682\u65E0\u5173\u8054\u8D44\u8BAF"])
     ]));
     sideHost.replaceChildren(...cards);
   }
@@ -15268,6 +15469,7 @@ var init_stock = __esm({
     init_scriptPanel();
     init_f10();
     init_dtFinance();
+    init_dtExtra();
     init_table();
     KLT_OPTIONS3 = [
       { v: 5, n: "5\u5206" },
