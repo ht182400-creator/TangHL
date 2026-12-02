@@ -301,11 +301,13 @@ function rrgFrameAt(model, m) {
   const p = clamp(isFinite(m) ? m : 0, 0, 1);
   return clamp(Math.round(p * (n - 1)), 0, n - 1);
 }
-function rrgFrameStepMs(budget, speed) {
-  const b = isFinite(budget) ? budget : 0;
-  if (b <= 1) return 1e3;
+var RRG_PLAYBACK_TOTAL_MS = 8e3;
+var RRG_MIN_FRAME_MS = 40;
+var RRG_MAX_FRAME_MS = 1e3;
+function rrgFrameStepMs(frames, speed) {
+  const n = isFinite(frames) && frames > 1 ? frames : 1;
   const sp = speed > 0 ? speed : 1;
-  return clamp(b * 500 / sp, 200, 3e5);
+  return Math.round(clamp(RRG_PLAYBACK_TOTAL_MS / n / sp, RRG_MIN_FRAME_MS, RRG_MAX_FRAME_MS));
 }
 var RRG_TRAIL_DAYS = 5;
 function rrgTailWindow(model, seriesIndex, frameIndex, days) {
@@ -1120,8 +1122,8 @@ function runMarketSelfTest() {
     );
     check(
       "rrgFrameStepMs \u6B65\u8FDB\u516C\u5F0F",
-      rrgFrameStepMs(0.5, 1) === 1e3 && rrgFrameStepMs(10, 1) === 5e3 && rrgFrameStepMs(10, 2) === 2500 && rrgFrameStepMs(1e3, 1) === 3e5,
-      "B<=1 \u2192 1000ms\uFF1B\u5426\u5219 clamp(B*500/speed, 200, 300000)"
+      rrgFrameStepMs(0.5, 1) === 1e3 && rrgFrameStepMs(10, 1) === 800 && rrgFrameStepMs(10, 2) === 400 && rrgFrameStepMs(1e3, 1) === 40,
+      "\u6309 8000ms/frames/speed \u53CD\u63A8\uFF0Cclamp(40,1000)\uFF1B20\u5E271x=400ms\uFF08\u65E7\u516C\u5F0F 10s/\u5E27\uFF09"
     );
     const segs = rrgTrailSegments(model, 0, model.frames - 1);
     check(

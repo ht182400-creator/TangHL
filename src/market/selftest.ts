@@ -410,10 +410,10 @@ export function runMarketSelfTest(): { ok: boolean; details: string[] } {
     check(
       'rrgFrameStepMs 步进公式',
       rrgFrameStepMs(0.5, 1) === 1000 &&
-        rrgFrameStepMs(10, 1) === 5000 &&
-        rrgFrameStepMs(10, 2) === 2500 &&
-        rrgFrameStepMs(1000, 1) === 300000,
-      'B<=1 → 1000ms；否则 clamp(B*500/speed, 200, 300000)',
+        rrgFrameStepMs(10, 1) === 800 &&
+        rrgFrameStepMs(10, 2) === 400 &&
+        rrgFrameStepMs(1000, 1) === 40,
+      '按 8000ms/frames/speed 反推，clamp(40,1000)；20帧1x=400ms（旧公式 10s/帧）',
     );
     const segs = rrgTrailSegments(model, 0, model.frames - 1);
     check(

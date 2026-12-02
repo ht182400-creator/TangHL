@@ -553,12 +553,22 @@ export function rrgFrameAt(model: RrgModel, m: number): number {
   return clamp(Math.round(p * (n - 1)), 0, n - 1);
 }
 
-/** 每帧步进毫秒：step = B<=1 ? 1000 : clamp(B*500/speed, 200, 300000) */
-export function rrgFrameStepMs(budget: number, speed: number): number {
-  const b = isFinite(budget) ? budget : 0;
-  if (b <= 1) return 1000;
+/** 回放总时长基准（毫秒）：不论帧数多少，一轮回放约 8 秒 */
+const RRG_PLAYBACK_TOTAL_MS = 8000;
+/** 单帧最小/最大间隔，避免 4x 快到看不清、0.5x 慢到像卡住 */
+const RRG_MIN_FRAME_MS = 40;
+const RRG_MAX_FRAME_MS = 1000;
+
+/**
+ * 每帧步进毫秒。
+ * 旧公式 `clamp(frames * 500 / speed, 200, 300000)` 在 20 帧时是 10 秒/帧，
+ * 用户点回放后 10 秒内画面完全不动，看起来就是「回放坏了」。
+ * 现在按总时长反推，20 帧 1x = 400ms/帧，4x = 100ms/帧。
+ */
+export function rrgFrameStepMs(frames: number, speed: number): number {
+  const n = isFinite(frames) && frames > 1 ? frames : 1;
   const sp = speed > 0 ? speed : 1;
-  return clamp(b * 500 / sp, 200, 300000);
+  return Math.round(clamp(RRG_PLAYBACK_TOTAL_MS / n / sp, RRG_MIN_FRAME_MS, RRG_MAX_FRAME_MS));
 }
 
 /** 尾迹分段 */

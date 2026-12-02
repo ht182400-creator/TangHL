@@ -125,6 +125,11 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
     fillSeg(segRank, RANK_MODES, rankMode, (id) => { rankMode = id as RrgRankingMode; });
     fillSeg(segSpeed, RRG_SPEED_STEPS.map((s) => ({ id: String(s), name: `${s}x` })), String(speed), (id) => {
       speed = Number(id);
+      // 播放中切速度：按新速度重建定时器，保持当前帧不回退
+      if (playing) {
+        stopPlay();
+        startPlay(false);
+      }
     });
     syncPeriodSeg();
   }
@@ -389,16 +394,18 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
     playBtn.textContent = '▶ 回放';
   }
 
-  playBtn.addEventListener('click', () => {
-    if (playing) {
-      stopPlay();
-      return;
-    }
+  /** 开始/继续回放；reset=true 时从首帧开始并立即绘制 */
+  function startPlay(reset: boolean): void {
     if (!model) return;
     playing = true;
     playBtn.textContent = '❚❚ 暂停';
-    if (progress >= 1) progress = 0;
-    const stepMs = Math.max(200, rrgFrameStepMs(model.frames, speed));
+    if (reset && progress >= 1) {
+      progress = 0;
+      range.value = '0';
+      // 立刻画首帧，不要等第一个定时器周期，否则点击后看起来「没反应」
+      draw();
+    }
+    const stepMs = rrgFrameStepMs(model.frames, speed);
     timer = window.setInterval(() => {
       if (!model) return;
       progress += 1 / Math.max(1, model.frames - 1);
@@ -409,6 +416,14 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
       range.value = String(Math.round(progress * 1000));
       draw();
     }, stepMs);
+  }
+
+  playBtn.addEventListener('click', () => {
+    if (playing) {
+      stopPlay();
+      return;
+    }
+    startPlay(true);
   });
 
   /* ------------------------------ 装配 ------------------------------ */

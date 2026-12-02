@@ -2274,11 +2274,10 @@ function rrgFrameAt(model, m) {
   const p = clamp(isFinite(m) ? m : 0, 0, 1);
   return clamp(Math.round(p * (n - 1)), 0, n - 1);
 }
-function rrgFrameStepMs(budget, speed) {
-  const b = isFinite(budget) ? budget : 0;
-  if (b <= 1) return 1e3;
+function rrgFrameStepMs(frames, speed) {
+  const n = isFinite(frames) && frames > 1 ? frames : 1;
   const sp = speed > 0 ? speed : 1;
-  return clamp(b * 500 / sp, 200, 3e5);
+  return Math.round(clamp(RRG_PLAYBACK_TOTAL_MS / n / sp, RRG_MIN_FRAME_MS, RRG_MAX_FRAME_MS));
 }
 function rrgTailWindow(model, seriesIndex, frameIndex, days) {
   const trail = model.trails[seriesIndex];
@@ -2396,7 +2395,7 @@ function computeRsFromPrices(stockBars, benchmarkBars) {
   }
   return { r, m };
 }
-var RRG_QUAD_LABEL, RRG_QUAD_COLOR, RRG_SPEED_STEPS, RRG_TRAIL_SEGMENTS, RANK_DECAY, RANK_AMP_WINDOW, RRG_TRAIL_DAYS;
+var RRG_QUAD_LABEL, RRG_QUAD_COLOR, RRG_SPEED_STEPS, RRG_TRAIL_SEGMENTS, RANK_DECAY, RANK_AMP_WINDOW, RRG_PLAYBACK_TOTAL_MS, RRG_MIN_FRAME_MS, RRG_MAX_FRAME_MS, RRG_TRAIL_DAYS;
 var init_rrg = __esm({
   "src/market/rrg.ts"() {
     "use strict";
@@ -2416,6 +2415,9 @@ var init_rrg = __esm({
     RRG_TRAIL_SEGMENTS = 8;
     RANK_DECAY = 5;
     RANK_AMP_WINDOW = 5;
+    RRG_PLAYBACK_TOTAL_MS = 8e3;
+    RRG_MIN_FRAME_MS = 40;
+    RRG_MAX_FRAME_MS = 1e3;
     RRG_TRAIL_DAYS = 5;
   }
 });
@@ -6912,7 +6914,7 @@ function createHeatRank(host, opts = {}) {
       );
       root.replaceChildren(
         el("div", { class: "hrank__scale num" }, [
-          `\u6761\u5F62\u6EE1\u683C \u2248 \xB1${scaleRef.toFixed(2)}%\uFF08\u8D85\u51FA\u6309\u6EE1\u683C\u663E\u793A\uFF1B\u4E2D\u7EBF=0%\uFF09`
+          `\u6761\u5F62\u6EE1\u683C \u2248 \xB1${scaleRef.toFixed(2)}%\uFF5C\u8F6F\u9971\u548C\uFF1A\u6781\u7AEF\u6DA8\u8DCC\u6E10\u8FD1\u6EE1\u683C\uFF0C\u666E\u901A\u6DA8\u8DCC\u4E5F\u770B\u5F97\u6E05\uFF08\u4E2D\u7EBF=0%\uFF09`
         ]),
         el("div", { class: "hrank__head" }, [
           el("span", {}, ["#"]),
@@ -6926,7 +6928,7 @@ function createHeatRank(host, opts = {}) {
         const [r, g, b] = pctToRgb(it.pct);
         const width = Math.min(
           CENTER_PERCENT,
-          Math.max(MIN_BAR_PERCENT, Math.abs(it.pct) / scaleRef * CENTER_PERCENT)
+          Math.max(MIN_BAR_PERCENT, Math.tanh(Math.abs(it.pct) / scaleRef) * CENTER_PERCENT)
         );
         const left = it.pct >= 0 ? CENTER_PERCENT : CENTER_PERCENT - width;
         const row = el("div", {
@@ -9863,6 +9865,10 @@ async function render9(host, _params) {
     });
     fillSeg(segSpeed, RRG_SPEED_STEPS.map((s) => ({ id: String(s), name: `${s}x` })), String(speed), (id) => {
       speed = Number(id);
+      if (playing) {
+        stopPlay();
+        startPlay(false);
+      }
     });
     syncPeriodSeg();
   }
@@ -10084,16 +10090,16 @@ async function render9(host, _params) {
     playing = false;
     playBtn.textContent = "\u25B6 \u56DE\u653E";
   }
-  playBtn.addEventListener("click", () => {
-    if (playing) {
-      stopPlay();
-      return;
-    }
+  function startPlay(reset) {
     if (!model) return;
     playing = true;
     playBtn.textContent = "\u275A\u275A \u6682\u505C";
-    if (progress >= 1) progress = 0;
-    const stepMs = Math.max(200, rrgFrameStepMs(model.frames, speed));
+    if (reset && progress >= 1) {
+      progress = 0;
+      range.value = "0";
+      draw();
+    }
+    const stepMs = rrgFrameStepMs(model.frames, speed);
     timer = window.setInterval(() => {
       if (!model) return;
       progress += 1 / Math.max(1, model.frames - 1);
@@ -10104,6 +10110,13 @@ async function render9(host, _params) {
       range.value = String(Math.round(progress * 1e3));
       draw();
     }, stepMs);
+  }
+  playBtn.addEventListener("click", () => {
+    if (playing) {
+      stopPlay();
+      return;
+    }
+    startPlay(true);
   });
   const root = el("div", {
     style: { position: "absolute", inset: "0", display: "flex", flexDirection: "column" }
