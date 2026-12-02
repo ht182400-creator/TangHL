@@ -25,7 +25,7 @@ import { displayCode } from '../core/secid';
 import { clampKlineLimit, indicatorLimit } from '../core/quota';
 import { openStock } from '../core/nav';
 import { createChart, type ChartHandle } from '../chart/chart';
-import { drawIntraday } from '../chart/intraday';
+import { attachIntradayHover, drawIntraday } from '../chart/intraday';
 import { buildChartSpec } from '../chart/plan';
 import { INDICATORS } from '../indicators/registry';
 import { multiSelect } from '../ui/multiselect';
@@ -281,8 +281,23 @@ export async function render(host: HTMLElement, params: Record<string, unknown>)
     const amplitude = prevClose > 0 ? Number((((bar.high - bar.low) / prevClose) * 100).toFixed(2)) : null;
     const dayCn = cnDayStr(bar.t);
     const canvas = el('canvas', { class: 'daydetail__chart' });
+    const tip = el('div', {
+      class: 'card',
+      style: {
+        position: 'absolute', display: 'none', pointerEvents: 'none', zIndex: '5',
+        padding: '4px 6px', fontSize: '11px', lineHeight: '1.5', whiteSpace: 'pre-line',
+      },
+    });
+    const chartBox = el('div', { class: 'daydetail__chartbox' }, [canvas, tip]);
     const note = el('div', { class: 'page__sub' }, ['加载当日分时…']);
     const modal = el('div', { class: 'modal' });
+    /** 分时图悬浮监听的清理函数，弹窗关闭时释放 */
+    let intradayCleanup: (() => void) | null = null;
+    const closeModal = (): void => {
+      intradayCleanup?.();
+      intradayCleanup = null;
+      modal.remove();
+    };
     const panel = el('div', { class: 'modal__panel daydetail' }, [
       el('h3', { class: 'modal__title' }, [`日K详情 · ${dayCn} ${quote?.name ?? ''}`]),
       el('div', { class: 'stock__kvgrid' }, [
@@ -297,15 +312,15 @@ export async function render(host: HTMLElement, params: Record<string, unknown>)
         kv('成交额', fmtAmount(bar.amount)),
         kv('换手率', bar.turnover > 0 ? `${fmtNum(bar.turnover)}%` : '—'),
       ]),
-      el('div', { class: 'daydetail__chartbox' }, [canvas]),
+      chartBox,
       note,
       el('div', { style: { marginTop: '12px', textAlign: 'right' } }, [
-        el('button', { class: 'btn btn--sm', onclick: () => modal.remove() }, ['关闭']),
+        el('button', { class: 'btn btn--sm', onclick: closeModal }, ['关闭']),
       ]),
     ]);
     modal.append(panel);
     modal.addEventListener('click', (e) => {
-      if (e.target === modal) modal.remove();
+      if (e.target === modal) closeModal();
     });
     document.body.append(modal);
 
@@ -344,8 +359,9 @@ export async function render(host: HTMLElement, params: Record<string, unknown>)
           note.textContent = '该日分时数据不可用';
           return;
         }
+        intradayCleanup = attachIntradayHover(canvas, mins, { prevClose }, tip);
         const src = series.source ? (series.source === 'sina' ? '新浪' : series.source === 'tencent' ? '腾讯' : series.source === 'tdx' ? '通达信' : series.source) : '东财主通道';
-        note.textContent = `当日分时（${src} · ${mins.length} 根 5 分钟线 · 昨收 ${fmtNum(prevClose)}）`;
+        note.textContent = `当日分时（${src} · ${mins.length} 根 5 分钟线 · 昨收 ${fmtNum(prevClose)}）　价格线 / 均价线 / 成交量柱，悬停查看明细`;
       } catch (e) {
         note.textContent = `分时加载失败：${(e as Error).message}`;
       }

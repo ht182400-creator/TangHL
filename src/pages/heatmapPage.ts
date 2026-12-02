@@ -39,12 +39,13 @@ const METRIC_MODES: { id: MetricMode; name: string }[] = [
   { id: 'volume', name: '成交量' },
 ];
 
-const WEIGHT_MODES: { id: HeatWeightMode; name: string }[] = [
-  { id: 'raw', name: '合计' },
-  { id: 'avg', name: '均值' },
-  { id: 'sqrt', name: '平方根' },
-  { id: 'logn', name: '对数' },
-  { id: 'equal', name: '等权' },
+/** 权重模式说明：悬浮在按钮上即可看到，不必猜它们改的是什么 */
+const WEIGHT_MODES: { id: HeatWeightMode; name: string; desc: string }[] = [
+  { id: 'raw', name: '合计', desc: '组面积 = 组内成交额之和；真实资金体量，头部组最突出' },
+  { id: 'avg', name: '均值', desc: '组面积 = 组总额 ÷ 组内只数；看单票平均活跃度（默认）' },
+  { id: 'sqrt', name: '平方根', desc: '组面积 = √(组总额)；压缩头部组差异，小组更可见' },
+  { id: 'logn', name: '对数', desc: '组面积 = ln(1 + 组总额)；强压缩，适合组间差几个数量级' },
+  { id: 'equal', name: '等权', desc: '每组面积相同；只比较组内涨跌颜色，不比体量' },
 ];
 
 /** 单页拉取上限（后端 /api/list 单页最多 500 条，这里分页取全市场） */
@@ -79,13 +80,24 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
   const segGroup = el('div', { class: 'seg' });
   const segMetric = el('div', { class: 'seg' });
   const segWeight = el('div', { class: 'seg' });
+  /** 权重模式说明 + 当前最大两组的实际面积比，避免用户觉得按钮点了没反应 */
+  const weightHint = el('div', {
+    class: 'page__sub num',
+    style: { padding: '0 14px 6px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+  });
 
-  function fillSeg(seg: HTMLElement, list: { id: string; name: string }[], current: string, onPick: (id: string) => void): void {
+  function fillSeg(
+    seg: HTMLElement,
+    list: { id: string; name: string; desc?: string }[],
+    current: string,
+    onPick: (id: string) => void,
+  ): void {
     seg.replaceChildren();
     for (const it of list) {
       seg.append(
         el('button', {
           class: 'btn btn--sm' + (it.id === current ? ' is-on' : ''),
+          title: it.desc,
           style: { border: 'none', borderRadius: '0', height: '26px' },
           onclick: () => {
             onPick(it.id);
@@ -319,6 +331,16 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
     items = buildItems();
     const groups = buildHeatGroups(items, weightMode);
 
+    // 当前权重模式说明 + 实际前两组面积比；只有一组时明确提示模式不影响布局
+    const desc = WEIGHT_MODES.find((m) => m.id === weightMode)?.desc ?? '';
+    if (groups.length < 2) {
+      weightHint.textContent = `权重：${desc} ｜ 当前只有 1 个组，切换权重不改变布局`;
+    } else {
+      const [a, b] = groups;
+      const ratio = b.weight > 0 ? (a.weight / b.weight).toFixed(2) : '—';
+      weightHint.textContent = `权重：${desc} ｜ 组面积比 ${a.name} ${ratio} : 1 ${b.name}`;
+    }
+
     layout = { groups: [], rects: [] };
     renderer.setData(groups, items);
 
@@ -431,6 +453,7 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
         el('span', { class: 'page__sub' }, ['权重']), segWeight,
         el('button', { class: 'btn btn--sm', onclick: () => void load() }, ['刷新']),
       ]),
+      weightHint,
     ]),
     canvasArea,
     legendBar,

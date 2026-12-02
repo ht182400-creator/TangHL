@@ -2759,6 +2759,22 @@ function intradayAvg(bars) {
     return cumVol > 0 ? cumAmt / cumVol : null;
   });
 }
+function intradayBounds(bars, base) {
+  let hi = base;
+  let lo = base;
+  for (const b of bars) {
+    for (const p of [b.open, b.high, b.low, b.close]) {
+      if (!Number.isFinite(p) || p <= 0) continue;
+      hi = Math.max(hi, p);
+      lo = Math.min(lo, p);
+    }
+  }
+  if (!(hi > lo)) {
+    hi = base * 1.01;
+    lo = base * 0.99;
+  }
+  return { hi, lo };
+}
 
 // src/chart/selftest.ts
 function makeStubCtx() {
@@ -3472,6 +3488,28 @@ function runChartSelfTest() {
       "chart: \u6210\u4EA4\u91CF\u6309\u300C\u624B\u300D\u6362\u7B97\u6210\u80A1\uFF08\u5426\u5219\u5747\u4EF7\u5DEE 100 \u500D\uFF09",
       Math.abs(avgs[0] - 10) < 1e-9,
       `\u5747\u4EF7 ${avgs[0]}\uFF08\u4EF7\u683C 10\uFF09`
+    );
+  }
+  {
+    const t0 = Date.UTC(2026, 10, 20, 1, 35);
+    const bars2 = [
+      { t: t0, open: 10.5, high: 11.2, low: 9.8, close: 10.8, volume: 100, amount: 108e3, pct: 0, turnover: 0 },
+      { t: t0 + 3e5, open: 10.8, high: 11.5, low: 10.6, close: 11.4, volume: 80, amount: 91200, pct: 0, turnover: 0 }
+    ];
+    const b = intradayBounds(bars2, 10.92);
+    check(
+      "chart: \u5206\u65F6\u8FB9\u754C\u53D6\u771F\u5B9E\u6700\u9AD8/\u6700\u4F4E\u5E76\u628A\u6628\u6536\u7EB3\u5165",
+      Math.abs(b.hi - 11.5) < 1e-9 && Math.abs(b.lo - 9.8) < 1e-9,
+      `hi=${b.hi.toFixed(2)} lo=${b.lo.toFixed(2)}`
+    );
+    const c = intradayBounds(
+      [{ t: t0, open: 11, high: 11, low: 11, close: 11, volume: 1, amount: 11, pct: 0, turnover: 0 }],
+      10.92
+    );
+    check(
+      "chart: \u5206\u65F6\u8FB9\u754C\u6781\u503C\u76F8\u7B49\u65F6\u81EA\u52A8\u5C55\u5F00\uFF0C\u907F\u514D\u9664\u4EE5 0",
+      c.hi > c.lo,
+      `hi=${c.hi.toFixed(2)} lo=${c.lo.toFixed(2)}`
     );
   }
   {

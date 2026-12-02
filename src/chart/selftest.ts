@@ -27,7 +27,7 @@ import {
 import { DARK_THEME } from './theme';
 import { createStage } from './stage';
 import { createChart, computeLayout } from './chart';
-import { intradayAvg } from './intraday';
+import { intradayAvg, intradayBounds } from './intraday';
 
 /* ============================ stub canvas ============================ */
 
@@ -771,6 +771,30 @@ export function runChartSelfTest(): { ok: boolean; details: string[] } {
       'chart: 成交量按「手」换算成股（否则均价差 100 倍）',
       Math.abs((avgs[0] as number) - 10) < 1e-9,
       `均价 ${avgs[0]}（价格 10）`,
+    );
+  }
+
+  /* ---------------- 10b. 分时纵轴取真实高低边界 ---------------- */
+  {
+    const t0 = Date.UTC(2026, 10, 20, 1, 35);
+    const bars: Bar[] = [
+      { t: t0, open: 10.5, high: 11.2, low: 9.8, close: 10.8, volume: 100, amount: 108000, pct: 0, turnover: 0 },
+      { t: t0 + 300000, open: 10.8, high: 11.5, low: 10.6, close: 11.4, volume: 80, amount: 91200, pct: 0, turnover: 0 },
+    ];
+    const b = intradayBounds(bars, 10.92);
+    check(
+      'chart: 分时边界取真实最高/最低并把昨收纳入',
+      Math.abs(b.hi - 11.5) < 1e-9 && Math.abs(b.lo - 9.8) < 1e-9,
+      `hi=${b.hi.toFixed(2)} lo=${b.lo.toFixed(2)}`,
+    );
+    const c = intradayBounds(
+      [{ t: t0, open: 11, high: 11, low: 11, close: 11, volume: 1, amount: 11, pct: 0, turnover: 0 }],
+      10.92,
+    );
+    check(
+      'chart: 分时边界极值相等时自动展开，避免除以 0',
+      c.hi > c.lo,
+      `hi=${c.hi.toFixed(2)} lo=${c.lo.toFixed(2)}`,
     );
   }
 

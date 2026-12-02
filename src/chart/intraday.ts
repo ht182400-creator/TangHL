@@ -1,13 +1,14 @@
 /**
- * 当日分时图（迷你）
+ * 当日分时图（日K详情弹窗内）
  * ------------------------------------------------------------------
  * 个股详情页「双击历史日K某根 → 日K详情」里的分时走势图。
  *
- * 为什么单独写而不复用主图表引擎：
- *   主引擎画的是「K 线 + 指标 + 十字光标 + 缩放平移」，体积大、交互重；
- *   而这里要的是一张**静态**的当日分时：价格线 + 均价线 + 昨收基准线，
- *   上下以昨收为轴对称（这是 A 股分时图的通行画法），
- *   右侧标百分比，底部标时间。
+ * 之前这张图只有价格线 + 均价线 + 昨收对称轴，用户反馈「还是没有改」。
+ * 现在补齐 deepthink 那种可探索分时图的关键要素：
+ *   1. 下方成交量柱；
+ *   2. 上下边界取当日真实最高/最低（并把昨收纳入边界），不再强制对称；
+ *   3. 鼠标悬停十字线 + 时间/价格/均价/成交量读数；
+ *   4. 图内标注「价格 / 均价 / 成交量」。
  *
  * 口径：
  *   - 价格线取每根分钟 K 的收盘价；
@@ -18,6 +19,15 @@
 import type { Bar } from '../core/types';
 import { store } from '../core/store';
 import { themeOf } from './theme';
+
+/** 成交量区域占绘图区高度的比例 */
+const VOLUME_AREA_RATIO = 0.26;
+/** 悬浮提示相对鼠标的横向偏移 */
+const TOOLTIP_OFFSET_X = 10;
+/** 悬浮提示相对鼠标的纵向偏移 */
+const TOOLTIP_OFFSET_Y = 36;
+/** 悬浮提示预留宽度 */
+const TOOLTIP_RESERVE_W = 180;
 
 export interface IntradayStyle {
   /** 昨收（分时图的中轴基准） */
@@ -36,15 +46,16 @@ export interface IntradayStyle {
   avg?: string;
   /** 基准线（昨收） */
   base?: string;
+  /** 当前悬浮的分钟索引；由 attachIntradayHover 管理 */
+  hoverIndex?: number | null;
 }
 
 /*
  * 默认配色跟主题走。
- *
- * 之前这里是**写死的深色配色**：浅色主题下网格线（白 6%）在白底上等于没有，
+ * 之前这里是写死的深色配色：浅色主题下网格线（白 6%）在白底上等于没有，
  * 刻度文字 #8B97AC 只有 3.0:1，均价线 #E3A63C 只有 2.2:1 —— 整张图看不清。
  */
-function defaultsFor(theme: 'dark' | 'light'): Required<Omit<IntradayStyle, 'prevClose' | 'theme'>> {
+function defaultsFor(theme: 'dark' | 'light'): Required<Omit<IntradayStyle, 'prevClose' | 'theme' | 'hoverIndex'>> {
   const T = themeOf(theme);
   return {
     rise: T.up,
@@ -85,6 +96,27 @@ export function intradayAvg(bars: Bar[]): (number | null)[] {
 }
 
 /**
+ * 分时图纵轴边界。
+ * 昨收始终纳入边界，保证基准线可见；其余取分钟高低价的真实极值。
+ */
+export function intradayBounds(bars: Bar[], base: number): { hi: number; lo: number } {
+  let hi = base;
+  let lo = base;
+  for (const b of bars) {
+    for (const p of [b.open, b.high, b.low, b.close]) {
+      if (!Number.isFinite(p) || p <= 0) continue;
+      hi = Math.max(hi, p);
+      lo = Math.min(lo, p);
+    }
+  }
+  if (!(hi > lo)) {
+    hi = base * 1.01;
+    lo = base * 0.99;
+  }
+  return { hi, lo };
+}
+
+/**
  * 画当日分时图。
  * @returns 是否画出了东西（没有任何可用数据时返回 false，调用方应显示空态）
  */
@@ -114,25 +146,19 @@ export function drawIntraday(
   const s = { ...defaultsFor(theme), ...style };
   const plotW = w - PAD_L - PAD_R;
   const plotH = h - PAD_T - PAD_B;
-  const midY = PAD_T + plotH / 2;
+  const priceH = plotH * (1 - VOLUME_AREA_RATIO);
+  const volH = plotH - priceH;
 
-  /* -------------------- 纵轴：昨收对称 -------------------- */
-  let maxDev = 0;
-  for (const b of usable) {
-    for (const p of [b.open, b.high, b.low, b.close]) {
-      if (!Number.isFinite(p) || p <= 0) continue;
-      maxDev = Math.max(maxDev, Math.abs(p - base));
-    }
-  }
-  if (!(maxDev > 0)) maxDev = base * 0.01;
-
-  const yOf = (p: number): number => midY - ((p - base) / maxDev) * (plotH / 2);
+  /* -------------------- 纵轴：真实高低边界 -------------------- */
+  const { hi, lo } = intradayBounds(usable, base);
+  const yOf = (p: number): number => PAD_T + ((hi - p) / (hi - lo)) * priceH;
+  const baseY = yOf(base);
 
   /* -------------------- 网格 -------------------- */
   ctx.strokeStyle = s.grid;
   ctx.lineWidth = 1;
   for (let i = 0; i <= 4; i++) {
-    const y = Math.round(PAD_T + (plotH / 4) * i) + 0.5;
+    const y = Math.round(PAD_T + (priceH / 4) * i) + 0.5;
     ctx.beginPath();
     ctx.moveTo(PAD_L, y);
     ctx.lineTo(PAD_L + plotW, y);
@@ -144,16 +170,38 @@ export function drawIntraday(
   ctx.setLineDash([4, 3]);
   ctx.strokeStyle = s.base;
   ctx.beginPath();
-  ctx.moveTo(PAD_L, Math.round(midY) + 0.5);
-  ctx.lineTo(PAD_L + plotW, Math.round(midY) + 0.5);
+  ctx.moveTo(PAD_L, Math.round(baseY) + 0.5);
+  ctx.lineTo(PAD_L + plotW, Math.round(baseY) + 0.5);
   ctx.stroke();
   ctx.restore();
 
-  /* -------------------- 价格线 -------------------- */
   const n = usable.length;
   const xOf = (i: number): number =>
     PAD_L + (n === 1 ? plotW / 2 : (plotW * i) / (n - 1));
 
+  /* -------------------- 成交量柱 -------------------- */
+  let volMax = 0;
+  for (const b of usable) volMax = Math.max(volMax, Number(b.volume) || 0);
+  if (volMax > 0) {
+    const bw = Math.max(1, plotW / n - 1);
+    for (let i = 0; i < n; i++) {
+      const b = usable[i];
+      const v = Number(b.volume) || 0;
+      if (!(v > 0)) continue;
+      const bh = (v / volMax) * volH;
+      ctx.fillStyle = b.close >= b.open ? s.rise : s.fall;
+      ctx.globalAlpha = 0.32;
+      ctx.fillRect(xOf(i) - bw / 2, PAD_T + priceH + volH - bh, bw, bh);
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = s.text;
+    ctx.font = '9px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText('成交量', PAD_L + 2, PAD_T + priceH + 2);
+  }
+
+  /* -------------------- 价格线 -------------------- */
   const last = usable[n - 1].close;
   const up = last >= base;
   ctx.strokeStyle = up ? s.rise : s.fall;
@@ -188,15 +236,35 @@ export function drawIntraday(
     ctx.stroke();
   }
 
-  /* -------------------- 右侧百分比 -------------------- */
+  /* -------------------- 悬浮十字线 -------------------- */
+  const hover = style.hoverIndex;
+  if (hover !== null && hover !== undefined && hover >= 0 && hover < n) {
+    const hx = xOf(hover);
+    ctx.save();
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = s.base;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(Math.round(hx) + 0.5, PAD_T);
+    ctx.lineTo(Math.round(hx) + 0.5, PAD_T + plotH);
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = up ? s.rise : s.fall;
+    ctx.beginPath();
+    ctx.arc(hx, yOf(usable[hover].close), 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /* -------------------- 右侧百分比（真实上下边界） -------------------- */
   ctx.fillStyle = s.text;
   ctx.font = '10px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  const devPct = (maxDev / base) * 100;
-  ctx.fillText(`+${devPct.toFixed(2)}%`, PAD_L + plotW + 6, PAD_T + 4);
-  ctx.fillText('0.00%', PAD_L + plotW + 6, midY);
-  ctx.fillText(`-${devPct.toFixed(2)}%`, PAD_L + plotW + 6, PAD_T + plotH - 4);
+  const topPct = ((hi - base) / base) * 100;
+  const bottomPct = ((lo - base) / base) * 100;
+  ctx.fillText(`${topPct >= 0 ? '+' : ''}${topPct.toFixed(2)}%`, PAD_L + plotW + 6, PAD_T + 4);
+  ctx.fillText('0.00%', PAD_L + plotW + 6, Math.min(PAD_T + priceH - 4, Math.max(PAD_T + 4, baseY)));
+  ctx.fillText(`${bottomPct >= 0 ? '+' : ''}${bottomPct.toFixed(2)}%`, PAD_L + plotW + 6, PAD_T + priceH - 4);
 
   /* -------------------- 底部时间 -------------------- */
   ctx.textAlign = 'center';
@@ -209,4 +277,56 @@ export function drawIntraday(
   }
 
   return true;
+}
+
+/**
+ * 给分时图挂上悬浮读数。
+ * 返回一个清理函数；弹窗关闭时调用即可移除监听。
+ */
+export function attachIntradayHover(
+  canvas: HTMLCanvasElement,
+  bars: Bar[],
+  style: IntradayStyle,
+  tooltip: HTMLElement,
+): () => void {
+  const usable = bars.filter((b) => Number.isFinite(b.close) && b.close > 0);
+  const avgs = intradayAvg(usable);
+
+  const onMove = (e: MouseEvent): void => {
+    try {
+      if (!usable.length) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const plotW = rect.width - PAD_L - PAD_R;
+      const ratio = plotW > 0 ? (x - PAD_L) / plotW : 0;
+      const idx = Math.max(0, Math.min(usable.length - 1, Math.round(ratio * (usable.length - 1))));
+      drawIntraday(canvas, bars, { ...style, hoverIndex: idx });
+      const b = usable[idx];
+      const avg = avgs[idx];
+      tooltip.textContent =
+        `${hhmm(b.t)}　价格 ${b.close.toFixed(2)}\n` +
+        `均价 ${avg === null ? '—' : avg.toFixed(2)}　成交量 ${Number(b.volume || 0).toLocaleString('zh-CN')} 手`;
+      tooltip.style.display = 'block';
+      tooltip.style.left = `${Math.max(0, Math.min(x + TOOLTIP_OFFSET_X, rect.width - TOOLTIP_RESERVE_W))}px`;
+      tooltip.style.top = `${Math.max(0, e.clientY - rect.top - TOOLTIP_OFFSET_Y)}px`;
+    } catch (err) {
+      console.error('[intraday] 悬浮读数异常', err);
+    }
+  };
+
+  const onLeave = (): void => {
+    try {
+      tooltip.style.display = 'none';
+      drawIntraday(canvas, bars, { ...style, hoverIndex: null });
+    } catch (err) {
+      console.error('[intraday] 清除悬浮读数异常', err);
+    }
+  };
+
+  canvas.addEventListener('mousemove', onMove);
+  canvas.addEventListener('mouseleave', onLeave);
+  return () => {
+    canvas.removeEventListener('mousemove', onMove);
+    canvas.removeEventListener('mouseleave', onLeave);
+  };
 }

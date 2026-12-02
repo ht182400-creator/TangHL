@@ -1356,6 +1356,7 @@ body.is-resizing-rail {
   max-width: 720px;
 }
 .daydetail__chartbox {
+  position: relative;
   margin-top: 12px;
   height: 220px;
   border: 1px solid var(--outline);

@@ -9280,12 +9280,17 @@ async function render8(host, _params) {
   const segGroup = el("div", { class: "seg" });
   const segMetric = el("div", { class: "seg" });
   const segWeight = el("div", { class: "seg" });
+  const weightHint = el("div", {
+    class: "page__sub num",
+    style: { padding: "0 14px 6px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }
+  });
   function fillSeg(seg, list, current, onPick) {
     seg.replaceChildren();
     for (const it of list) {
       seg.append(
         el("button", {
           class: "btn btn--sm" + (it.id === current ? " is-on" : ""),
+          title: it.desc,
           style: { border: "none", borderRadius: "0", height: "26px" },
           onclick: () => {
             onPick(it.id);
@@ -9460,6 +9465,14 @@ async function render8(host, _params) {
   function redraw() {
     items = buildItems();
     const groups = buildHeatGroups(items, weightMode);
+    const desc = WEIGHT_MODES.find((m) => m.id === weightMode)?.desc ?? "";
+    if (groups.length < 2) {
+      weightHint.textContent = `\u6743\u91CD\uFF1A${desc} \uFF5C \u5F53\u524D\u53EA\u6709 1 \u4E2A\u7EC4\uFF0C\u5207\u6362\u6743\u91CD\u4E0D\u6539\u53D8\u5E03\u5C40`;
+    } else {
+      const [a, b] = groups;
+      const ratio = b.weight > 0 ? (a.weight / b.weight).toFixed(2) : "\u2014";
+      weightHint.textContent = `\u6743\u91CD\uFF1A${desc} \uFF5C \u7EC4\u9762\u79EF\u6BD4 ${a.name} ${ratio} : 1 ${b.name}`;
+    }
     layout = { groups: [], rects: [] };
     renderer.setData(groups, items);
     const st = heatStats(items);
@@ -9554,7 +9567,8 @@ async function render8(host, _params) {
         el("span", { class: "page__sub" }, ["\u6743\u91CD"]),
         segWeight,
         el("button", { class: "btn btn--sm", onclick: () => void load() }, ["\u5237\u65B0"])
-      ])
+      ]),
+      weightHint
     ]),
     canvasArea,
     legendBar,
@@ -9595,11 +9609,11 @@ var init_heatmapPage = __esm({
       { id: "volume", name: "\u6210\u4EA4\u91CF" }
     ];
     WEIGHT_MODES = [
-      { id: "raw", name: "\u5408\u8BA1" },
-      { id: "avg", name: "\u5747\u503C" },
-      { id: "sqrt", name: "\u5E73\u65B9\u6839" },
-      { id: "logn", name: "\u5BF9\u6570" },
-      { id: "equal", name: "\u7B49\u6743" }
+      { id: "raw", name: "\u5408\u8BA1", desc: "\u7EC4\u9762\u79EF = \u7EC4\u5185\u6210\u4EA4\u989D\u4E4B\u548C\uFF1B\u771F\u5B9E\u8D44\u91D1\u4F53\u91CF\uFF0C\u5934\u90E8\u7EC4\u6700\u7A81\u51FA" },
+      { id: "avg", name: "\u5747\u503C", desc: "\u7EC4\u9762\u79EF = \u7EC4\u603B\u989D \xF7 \u7EC4\u5185\u53EA\u6570\uFF1B\u770B\u5355\u7968\u5E73\u5747\u6D3B\u8DC3\u5EA6\uFF08\u9ED8\u8BA4\uFF09" },
+      { id: "sqrt", name: "\u5E73\u65B9\u6839", desc: "\u7EC4\u9762\u79EF = \u221A(\u7EC4\u603B\u989D)\uFF1B\u538B\u7F29\u5934\u90E8\u7EC4\u5DEE\u5F02\uFF0C\u5C0F\u7EC4\u66F4\u53EF\u89C1" },
+      { id: "logn", name: "\u5BF9\u6570", desc: "\u7EC4\u9762\u79EF = ln(1 + \u7EC4\u603B\u989D)\uFF1B\u5F3A\u538B\u7F29\uFF0C\u9002\u5408\u7EC4\u95F4\u5DEE\u51E0\u4E2A\u6570\u91CF\u7EA7" },
+      { id: "equal", name: "\u7B49\u6743", desc: "\u6BCF\u7EC4\u9762\u79EF\u76F8\u540C\uFF1B\u53EA\u6BD4\u8F83\u7EC4\u5185\u6DA8\u8DCC\u989C\u8272\uFF0C\u4E0D\u6BD4\u4F53\u91CF" }
     ];
     MARKET_LIMIT2 = 2500;
     PAGE_SIZE2 = 500;
@@ -12180,6 +12194,22 @@ function intradayAvg(bars) {
     return cumVol > 0 ? cumAmt / cumVol : null;
   });
 }
+function intradayBounds(bars, base) {
+  let hi = base;
+  let lo = base;
+  for (const b of bars) {
+    for (const p of [b.open, b.high, b.low, b.close]) {
+      if (!Number.isFinite(p) || p <= 0) continue;
+      hi = Math.max(hi, p);
+      lo = Math.min(lo, p);
+    }
+  }
+  if (!(hi > lo)) {
+    hi = base * 1.01;
+    lo = base * 0.99;
+  }
+  return { hi, lo };
+}
 function drawIntraday(canvas, bars, style) {
   const usable = bars.filter((b) => Number.isFinite(b.close) && b.close > 0);
   if (!usable.length) return false;
@@ -12199,20 +12229,15 @@ function drawIntraday(canvas, bars, style) {
   const s = { ...defaultsFor(theme), ...style };
   const plotW = w - PAD_L - PAD_R;
   const plotH = h - PAD_T - PAD_B;
-  const midY = PAD_T + plotH / 2;
-  let maxDev = 0;
-  for (const b of usable) {
-    for (const p of [b.open, b.high, b.low, b.close]) {
-      if (!Number.isFinite(p) || p <= 0) continue;
-      maxDev = Math.max(maxDev, Math.abs(p - base));
-    }
-  }
-  if (!(maxDev > 0)) maxDev = base * 0.01;
-  const yOf = (p) => midY - (p - base) / maxDev * (plotH / 2);
+  const priceH = plotH * (1 - VOLUME_AREA_RATIO);
+  const volH = plotH - priceH;
+  const { hi, lo } = intradayBounds(usable, base);
+  const yOf = (p) => PAD_T + (hi - p) / (hi - lo) * priceH;
+  const baseY = yOf(base);
   ctx.strokeStyle = s.grid;
   ctx.lineWidth = 1;
   for (let i = 0; i <= 4; i++) {
-    const y = Math.round(PAD_T + plotH / 4 * i) + 0.5;
+    const y = Math.round(PAD_T + priceH / 4 * i) + 0.5;
     ctx.beginPath();
     ctx.moveTo(PAD_L, y);
     ctx.lineTo(PAD_L + plotW, y);
@@ -12222,12 +12247,32 @@ function drawIntraday(canvas, bars, style) {
   ctx.setLineDash([4, 3]);
   ctx.strokeStyle = s.base;
   ctx.beginPath();
-  ctx.moveTo(PAD_L, Math.round(midY) + 0.5);
-  ctx.lineTo(PAD_L + plotW, Math.round(midY) + 0.5);
+  ctx.moveTo(PAD_L, Math.round(baseY) + 0.5);
+  ctx.lineTo(PAD_L + plotW, Math.round(baseY) + 0.5);
   ctx.stroke();
   ctx.restore();
   const n = usable.length;
   const xOf = (i) => PAD_L + (n === 1 ? plotW / 2 : plotW * i / (n - 1));
+  let volMax = 0;
+  for (const b of usable) volMax = Math.max(volMax, Number(b.volume) || 0);
+  if (volMax > 0) {
+    const bw = Math.max(1, plotW / n - 1);
+    for (let i = 0; i < n; i++) {
+      const b = usable[i];
+      const v = Number(b.volume) || 0;
+      if (!(v > 0)) continue;
+      const bh = v / volMax * volH;
+      ctx.fillStyle = b.close >= b.open ? s.rise : s.fall;
+      ctx.globalAlpha = 0.32;
+      ctx.fillRect(xOf(i) - bw / 2, PAD_T + priceH + volH - bh, bw, bh);
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = s.text;
+    ctx.font = '9px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillText("\u6210\u4EA4\u91CF", PAD_L + 2, PAD_T + priceH + 2);
+  }
   const last = usable[n - 1].close;
   const up = last >= base;
   ctx.strokeStyle = up ? s.rise : s.fall;
@@ -12259,14 +12304,32 @@ function drawIntraday(canvas, bars, style) {
     }
     ctx.stroke();
   }
+  const hover = style.hoverIndex;
+  if (hover !== null && hover !== void 0 && hover >= 0 && hover < n) {
+    const hx = xOf(hover);
+    ctx.save();
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = s.base;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(Math.round(hx) + 0.5, PAD_T);
+    ctx.lineTo(Math.round(hx) + 0.5, PAD_T + plotH);
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = up ? s.rise : s.fall;
+    ctx.beginPath();
+    ctx.arc(hx, yOf(usable[hover].close), 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.fillStyle = s.text;
   ctx.font = '10px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  const devPct = maxDev / base * 100;
-  ctx.fillText(`+${devPct.toFixed(2)}%`, PAD_L + plotW + 6, PAD_T + 4);
-  ctx.fillText("0.00%", PAD_L + plotW + 6, midY);
-  ctx.fillText(`-${devPct.toFixed(2)}%`, PAD_L + plotW + 6, PAD_T + plotH - 4);
+  const topPct = (hi - base) / base * 100;
+  const bottomPct = (lo - base) / base * 100;
+  ctx.fillText(`${topPct >= 0 ? "+" : ""}${topPct.toFixed(2)}%`, PAD_L + plotW + 6, PAD_T + 4);
+  ctx.fillText("0.00%", PAD_L + plotW + 6, Math.min(PAD_T + priceH - 4, Math.max(PAD_T + 4, baseY)));
+  ctx.fillText(`${bottomPct >= 0 ? "+" : ""}${bottomPct.toFixed(2)}%`, PAD_L + plotW + 6, PAD_T + priceH - 4);
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   const marks = [0, Math.floor((n - 1) * 0.25), Math.floor((n - 1) * 0.5), Math.floor((n - 1) * 0.75), n - 1];
@@ -12277,12 +12340,54 @@ function drawIntraday(canvas, bars, style) {
   }
   return true;
 }
-var PAD_L, PAD_R, PAD_T, PAD_B;
+function attachIntradayHover(canvas, bars, style, tooltip) {
+  const usable = bars.filter((b) => Number.isFinite(b.close) && b.close > 0);
+  const avgs = intradayAvg(usable);
+  const onMove = (e) => {
+    try {
+      if (!usable.length) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const plotW = rect.width - PAD_L - PAD_R;
+      const ratio = plotW > 0 ? (x - PAD_L) / plotW : 0;
+      const idx = Math.max(0, Math.min(usable.length - 1, Math.round(ratio * (usable.length - 1))));
+      drawIntraday(canvas, bars, { ...style, hoverIndex: idx });
+      const b = usable[idx];
+      const avg = avgs[idx];
+      tooltip.textContent = `${hhmm(b.t)}\u3000\u4EF7\u683C ${b.close.toFixed(2)}
+\u5747\u4EF7 ${avg === null ? "\u2014" : avg.toFixed(2)}\u3000\u6210\u4EA4\u91CF ${Number(b.volume || 0).toLocaleString("zh-CN")} \u624B`;
+      tooltip.style.display = "block";
+      tooltip.style.left = `${Math.max(0, Math.min(x + TOOLTIP_OFFSET_X, rect.width - TOOLTIP_RESERVE_W))}px`;
+      tooltip.style.top = `${Math.max(0, e.clientY - rect.top - TOOLTIP_OFFSET_Y)}px`;
+    } catch (err) {
+      console.error("[intraday] \u60AC\u6D6E\u8BFB\u6570\u5F02\u5E38", err);
+    }
+  };
+  const onLeave = () => {
+    try {
+      tooltip.style.display = "none";
+      drawIntraday(canvas, bars, { ...style, hoverIndex: null });
+    } catch (err) {
+      console.error("[intraday] \u6E05\u9664\u60AC\u6D6E\u8BFB\u6570\u5F02\u5E38", err);
+    }
+  };
+  canvas.addEventListener("mousemove", onMove);
+  canvas.addEventListener("mouseleave", onLeave);
+  return () => {
+    canvas.removeEventListener("mousemove", onMove);
+    canvas.removeEventListener("mouseleave", onLeave);
+  };
+}
+var VOLUME_AREA_RATIO, TOOLTIP_OFFSET_X, TOOLTIP_OFFSET_Y, TOOLTIP_RESERVE_W, PAD_L, PAD_R, PAD_T, PAD_B;
 var init_intraday = __esm({
   "src/chart/intraday.ts"() {
     "use strict";
     init_store();
     init_theme();
+    VOLUME_AREA_RATIO = 0.26;
+    TOOLTIP_OFFSET_X = 10;
+    TOOLTIP_OFFSET_Y = 36;
+    TOOLTIP_RESERVE_W = 180;
     PAD_L = 6;
     PAD_R = 54;
     PAD_T = 10;
@@ -12763,8 +12868,28 @@ async function render20(host, params) {
     const amplitude = prevClose > 0 ? Number(((bar.high - bar.low) / prevClose * 100).toFixed(2)) : null;
     const dayCn = cnDayStr2(bar.t);
     const canvas = el("canvas", { class: "daydetail__chart" });
+    const tip = el("div", {
+      class: "card",
+      style: {
+        position: "absolute",
+        display: "none",
+        pointerEvents: "none",
+        zIndex: "5",
+        padding: "4px 6px",
+        fontSize: "11px",
+        lineHeight: "1.5",
+        whiteSpace: "pre-line"
+      }
+    });
+    const chartBox = el("div", { class: "daydetail__chartbox" }, [canvas, tip]);
     const note = el("div", { class: "page__sub" }, ["\u52A0\u8F7D\u5F53\u65E5\u5206\u65F6\u2026"]);
     const modal = el("div", { class: "modal" });
+    let intradayCleanup = null;
+    const closeModal = () => {
+      intradayCleanup?.();
+      intradayCleanup = null;
+      modal.remove();
+    };
     const panel = el("div", { class: "modal__panel daydetail" }, [
       el("h3", { class: "modal__title" }, [`\u65E5K\u8BE6\u60C5 \xB7 ${dayCn} ${quote?.name ?? ""}`]),
       el("div", { class: "stock__kvgrid" }, [
@@ -12779,15 +12904,15 @@ async function render20(host, params) {
         kv("\u6210\u4EA4\u989D", fmtAmount(bar.amount)),
         kv("\u6362\u624B\u7387", bar.turnover > 0 ? `${fmtNum(bar.turnover)}%` : "\u2014")
       ]),
-      el("div", { class: "daydetail__chartbox" }, [canvas]),
+      chartBox,
       note,
       el("div", { style: { marginTop: "12px", textAlign: "right" } }, [
-        el("button", { class: "btn btn--sm", onclick: () => modal.remove() }, ["\u5173\u95ED"])
+        el("button", { class: "btn btn--sm", onclick: closeModal }, ["\u5173\u95ED"])
       ])
     ]);
     modal.append(panel);
     modal.addEventListener("click", (e) => {
-      if (e.target === modal) modal.remove();
+      if (e.target === modal) closeModal();
     });
     document.body.append(modal);
     if (!secid) return;
@@ -12810,8 +12935,9 @@ async function render20(host, params) {
           note.textContent = "\u8BE5\u65E5\u5206\u65F6\u6570\u636E\u4E0D\u53EF\u7528";
           return;
         }
+        intradayCleanup = attachIntradayHover(canvas, mins, { prevClose }, tip);
         const src = series.source ? series.source === "sina" ? "\u65B0\u6D6A" : series.source === "tencent" ? "\u817E\u8BAF" : series.source === "tdx" ? "\u901A\u8FBE\u4FE1" : series.source : "\u4E1C\u8D22\u4E3B\u901A\u9053";
-        note.textContent = `\u5F53\u65E5\u5206\u65F6\uFF08${src} \xB7 ${mins.length} \u6839 5 \u5206\u949F\u7EBF \xB7 \u6628\u6536 ${fmtNum(prevClose)}\uFF09`;
+        note.textContent = `\u5F53\u65E5\u5206\u65F6\uFF08${src} \xB7 ${mins.length} \u6839 5 \u5206\u949F\u7EBF \xB7 \u6628\u6536 ${fmtNum(prevClose)}\uFF09\u3000\u4EF7\u683C\u7EBF / \u5747\u4EF7\u7EBF / \u6210\u4EA4\u91CF\u67F1\uFF0C\u60AC\u505C\u67E5\u770B\u660E\u7EC6`;
       } catch (e) {
         note.textContent = `\u5206\u65F6\u52A0\u8F7D\u5931\u8D25\uFF1A${e.message}`;
       }
