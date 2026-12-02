@@ -809,6 +809,111 @@ function computeMarketStyle(series, benchmarkBars) {
   return { styles, benchmark };
 }
 
+// src/market/rrgAnalytics.ts
+var ANALYTICS_QUAD_ORDER = ["leading", "improving", "lagging", "weakening"];
+var AXIS_BASE = 100;
+var DEFAULT_RECENT_WINDOW = 5;
+var DEFAULT_MATRIX_COLS = 60;
+var MIN_MATRIX_COLS = 2;
+function safeAxis(v) {
+  return Number.isFinite(v) ? v : AXIS_BASE;
+}
+function rrgIntensity(r, m) {
+  const rv = safeAxis(r) - AXIS_BASE;
+  const mv = safeAxis(m) - AXIS_BASE;
+  return Math.hypot(rv, mv);
+}
+function computeRrgStats(model, series, frame, recentWindow = DEFAULT_RECENT_WINDOW) {
+  try {
+    const win = Number.isFinite(recentWindow) && recentWindow > 0 ? Math.floor(recentWindow) : DEFAULT_RECENT_WINDOW;
+    const maxFrame = Math.max(0, model.frames - 1);
+    const f = Math.min(maxFrame, Math.max(0, Math.floor(Number.isFinite(frame) ? frame : 0)));
+    return series.map((s, i) => {
+      const len = Math.min(s.r.length, s.m.length, model.frames);
+      const idx = Math.min(f, Math.max(0, len - 1));
+      const dwell = { leading: 0, improving: 0, lagging: 0, weakening: 0 };
+      let pathLength = 0;
+      let intensitySum = 0;
+      let maxIntensity = 0;
+      let crossCount = 0;
+      let prevQuad = null;
+      const firstR = safeAxis(s.r[0]);
+      const firstM = safeAxis(s.m[0]);
+      for (let j = 0; j < len && j <= idx; j++) {
+        const r2 = safeAxis(s.r[j]);
+        const m2 = safeAxis(s.m[j]);
+        const intensity = rrgIntensity(r2, m2);
+        intensitySum += intensity;
+        if (intensity > maxIntensity) maxIntensity = intensity;
+        if (j > 0) {
+          const pr = safeAxis(s.r[j - 1]);
+          const pm = safeAxis(s.m[j - 1]);
+          pathLength += Math.hypot(r2 - pr, m2 - pm);
+        }
+        const quad = rrgQuadrant(r2, m2);
+        dwell[quad]++;
+        if (prevQuad !== null && prevQuad !== quad) crossCount++;
+        prevQuad = quad;
+      }
+      const counted = idx + 1;
+      const r = safeAxis(s.r[idx]);
+      const m = safeAxis(s.m[idx]);
+      const back = Math.max(0, idx - win);
+      return {
+        code: s.code,
+        name: s.name,
+        frame: idx,
+        r,
+        m,
+        quad: rrgQuadrant(r, m),
+        intensity: rrgIntensity(r, m),
+        avgIntensity: counted > 0 ? intensitySum / counted : 0,
+        maxIntensity,
+        pathLength,
+        netMove: [r - firstR, m - firstM],
+        crossCount,
+        dwell,
+        recentDelta: r - safeAxis(s.r[back]),
+        weight: model.perframe[f]?.[i] ?? 1
+      };
+    });
+  } catch (e) {
+    console.error("[rrgAnalytics] computeRrgStats \u5F02\u5E38", e);
+    return [];
+  }
+}
+function buildQuadMatrix(series, endFrame, cols, weights) {
+  const colCount = Math.max(MIN_MATRIX_COLS, Math.floor(Number.isFinite(cols) ? cols : DEFAULT_MATRIX_COLS));
+  const last = Math.max(0, Math.floor(Number.isFinite(endFrame) ? endFrame : 0));
+  const colFrames = [];
+  for (let c = 0; c < colCount; c++) {
+    const from = Math.floor((last + 1) * c / colCount);
+    const to = Math.max(from, Math.floor((last + 1) * (c + 1) / colCount) - 1);
+    colFrames.push([from, Math.min(last, to)]);
+  }
+  const cells = series.map(
+    (s, i) => colFrames.map(([, to]) => {
+      const idx = Math.min(to, Math.max(0, s.r.length - 1, s.m.length - 1));
+      const safeIdx = Math.min(idx, s.r.length - 1, s.m.length - 1);
+      const r = safeAxis(s.r[safeIdx] ?? AXIS_BASE);
+      const m = safeAxis(s.m[safeIdx] ?? AXIS_BASE);
+      return {
+        frame: to,
+        quad: rrgQuadrant(r, m),
+        r,
+        m,
+        weight: weights?.[to]?.[i] ?? 1
+      };
+    })
+  );
+  return {
+    codes: series.map((s) => s.code),
+    names: series.map((s) => s.name),
+    cells,
+    colFrames
+  };
+}
+
 // src/market/selftest.ts
 function mkBars(startPrice, growth, n, baseT = 17e11) {
   const bars = [];
@@ -1156,6 +1261,29 @@ function runMarketSelfTest() {
       "rrgTrailSegments \u4E0D\u4F20 days \u65F6\u753B\u5B8C\u6574\u6761\u8F68\u8FF9",
       segs.length > 0 && segs[0].points[0][0] === model.trails[0].smooth[0][0],
       `\u9996\u6BB5\u8D77\u70B9 = \u8F68\u8FF9\u7B2C 0 \u70B9\uFF0C${segs.length} \u6BB5`
+    );
+    check(
+      "rrgIntensity \u5F3A\u5EA6=\u5230(100,100)\u8DDD\u79BB",
+      rrgIntensity(100, 100) === 0 && approx(rrgIntensity(110, 120), Math.hypot(10, 20), 1e-9),
+      "\u57FA\u51C6\u70B9\u5F3A\u5EA6 0\uFF1B(110,120) \u5F3A\u5EA6 22.36"
+    );
+    const stats2 = computeRrgStats(model, series, lastFrame);
+    const dwellSum = stats2[0].dwell.leading + stats2[0].dwell.improving + stats2[0].dwell.lagging + stats2[0].dwell.weakening;
+    check(
+      "computeRrgStats \u7EDF\u8BA1\u7EF4\u5EA6\u4E0E\u8C61\u9650\u505C\u7559",
+      stats2.length === series.length && dwellSum === lastFrame + 1 && stats2[0].frame === lastFrame && stats2[0].weight >= 1 && stats2[0].weight <= 12,
+      `${stats2.length} \u4E2A\u884C\u4E1A\uFF0C\u505C\u7559\u5408\u8BA1 ${dwellSum}/${lastFrame + 1} \u5E27\uFF0C\u6743\u91CD ${stats2[0].weight}`
+    );
+    check(
+      "computeRrgStats \u8FB9\u754C\u5E27\u4E0D\u8D8A\u754C",
+      computeRrgStats(model, series, -1)[0].frame === 0 && computeRrgStats(model, series, 99999)[0].frame === lastFrame && computeRrgStats(model, [], 0).length === 0,
+      "frame=-1 \u2192 \u9996\u5E27\uFF1Bframe=99999 \u2192 \u672B\u5E27\uFF1B\u7A7A\u5E8F\u5217 \u2192 \u7A7A\u7ED3\u679C"
+    );
+    const matrix = buildQuadMatrix(series, lastFrame, 60, model.perframe);
+    check(
+      "buildQuadMatrix \u65F6\u95F4\u77E9\u9635\u7EF4\u5EA6\u4E0E\u5E27\u8986\u76D6",
+      matrix.codes.length === series.length && matrix.cells.length === series.length && matrix.cells.every((row) => row.length === 60) && matrix.colFrames.length === 60 && matrix.colFrames[0][0] === 0 && matrix.colFrames[59][1] === lastFrame && matrix.cells.every((row) => row.every((c) => ANALYTICS_QUAD_ORDER.includes(c.quad))),
+      `${matrix.cells.length} \u884C \xD7 60 \u5217\uFF0C\u5E27\u8303\u56F4 0..${matrix.colFrames[59][1]}`
     );
   }
   {

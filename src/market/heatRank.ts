@@ -7,8 +7,9 @@
  *
  * 这里提供第二种、更「读数友好」的呈现：按涨跌幅排序的强弱榜单。
  * 它不依赖面积、不依赖 rAF，表格行直接可读、可点、可滚动：
- *   - 条形从中心向两侧展开（红涨 / 绿跌），长度 = tanh(|涨跌幅| / 95%分位数) × 半宽；
+ *   - 条形从中心向两侧展开（红涨 / 绿跌），默认长度 = tanh(|涨跌幅| / 95%分位数) × 半宽；
  *     软饱和让极端票渐近满格，同时把 ±5%~±15% 的普通涨跌放大到可见区间；
+ *   - 可切换「条长=成交额」口径，用对数刻度压缩 3亿 / 15亿 / 30亿 的量级差；
  *   - 同时显示分组与成交额，信息密度比纯色块高；
  *   - 取涨幅榜前 N + 跌幅榜前 N，避免只看到头部涨票。
  */
@@ -27,11 +28,18 @@ const MIN_BAR_PERCENT = 1.5;
 const SCALE_QUANTILE = 0.95;
 /** 分位数过小时的最小参考涨跌幅（%） */
 const MIN_SCALE_PCT = 1;
+/** 成交额对数刻度的底：log10 让 3亿 / 15亿 / 30亿 都能看清 */
+const LOG_SCALE_BASE = 10;
+
+/** 条形宽度口径 */
+export type HeatBarMetric = 'pct' | 'amount';
 
 /** 榜单句柄 */
 export interface HeatRankHandle {
   /** 更新榜单数据 */
   setData(items: HeatItem[]): void;
+  /** 切换条形宽度口径（保留当前数据立即重绘） */
+  setMetric(metric: HeatBarMetric): void;
   /** 清空容器 */
   destroy(): void;
 }
@@ -61,15 +69,20 @@ function pctClass(pct: number): string {
  */
 export function createHeatRank(
   host: HTMLElement,
-  opts: { limit?: number; onPick?: (item: HeatItem) => void } = {},
+  opts: { limit?: number; metric?: HeatBarMetric; onPick?: (item: HeatItem) => void } = {},
 ): HeatRankHandle {
   const limit = opts.limit && opts.limit > 0 ? opts.limit : DEFAULT_RANK_LIMIT;
   const root = el('div', { class: 'hrank' });
+  /** 当前条形口径；默认仍按涨跌幅，避免改变既有观感 */
+  let metric: HeatBarMetric = opts.metric ?? 'pct';
+  /** 最近一次数据，切换口径时原地重绘，不必重新拉行情 */
+  let lastItems: HeatItem[] = [];
   host.replaceChildren(root);
 
   /** 更新榜单数据 */
   function setData(items: HeatItem[]): void {
     try {
+      lastItems = items;
       const sorted = items.slice().sort((a, b) => b.pct - a.pct);
       let shown = sorted;
       if (sorted.length > limit) {
@@ -82,11 +95,16 @@ export function createHeatRank(
         MIN_SCALE_PCT,
         heatPercentile(shown.map((it) => Math.abs(it.pct)), SCALE_QUANTILE),
       );
+      // 成交额用对数刻度：30亿 / 15亿 / 3亿 是 10:5:1，线性会把 3亿 压成针尖。
+      const amountMax = shown.reduce((mx, it) => Math.max(mx, Math.abs(it.value)), 1);
+      const amountLogMax = Math.log(amountMax) / Math.log(LOG_SCALE_BASE);
+      const scaleHint =
+        metric === 'pct'
+          ? `条形长度=涨跌幅（中线=0%）｜满格 ≈ ±${scaleRef.toFixed(2)}%｜软饱和：极端涨跌渐近满格`
+          : `条形长度=成交额（对数刻度，与涨跌无关）｜满格≈${fmtValue(amountMax)}｜颜色仍表示涨跌`;
 
       root.replaceChildren(
-        el('div', { class: 'hrank__scale num' }, [
-          `条形满格 ≈ ±${scaleRef.toFixed(2)}%｜软饱和：极端涨跌渐近满格，普通涨跌也看得清（中线=0%）`,
-        ]),
+        el('div', { class: 'hrank__scale num' }, [scaleHint]),
         el('div', { class: 'hrank__head' }, [
           el('span', {}, ['#']),
           el('span', {}, ['名称 / 分组']),
@@ -98,12 +116,23 @@ export function createHeatRank(
 
       shown.forEach((it, i) => {
         const [r, g, b] = pctToRgb(it.pct);
-        // tanh 软饱和：小涨小跌被放大到可见区间，极端票渐近满格但不会把其它票压成针尖
-        const width = Math.min(
-          CENTER_PERCENT,
-          Math.max(MIN_BAR_PERCENT, Math.tanh(Math.abs(it.pct) / scaleRef) * CENTER_PERCENT),
-        );
-        const left = it.pct >= 0 ? CENTER_PERCENT : CENTER_PERCENT - width;
+        // tanh 软饱和：小涨小跌被放大到可见区间，极端票渐近满格但不会把其它票压成针尖；
+        // amount 口径改用 log10 压缩量级差，颜色仍然表达涨跌方向。
+        const width =
+          metric === 'pct'
+            ? Math.min(
+                CENTER_PERCENT,
+                Math.max(MIN_BAR_PERCENT, Math.tanh(Math.abs(it.pct) / scaleRef) * CENTER_PERCENT),
+              )
+            : Math.min(
+                CENTER_PERCENT,
+                Math.max(
+                  MIN_BAR_PERCENT,
+                  (Math.log(Math.max(1, Math.abs(it.value))) / Math.log(LOG_SCALE_BASE) / Math.max(1, amountLogMax)) *
+                    CENTER_PERCENT,
+                ),
+              );
+        const left = metric === 'amount' ? 0 : it.pct >= 0 ? CENTER_PERCENT : CENTER_PERCENT - width;
         const row = el('div', {
           class: 'hrank__row',
           title: `${it.name} ${fmtPct(it.pct)} · ${it.groupName} · ${fmtValue(it.value)}`,
@@ -146,6 +175,10 @@ export function createHeatRank(
 
   return {
     setData,
+    setMetric(next: HeatBarMetric): void {
+      metric = next;
+      setData(lastItems);
+    },
     destroy(): void {
       root.remove();
     },

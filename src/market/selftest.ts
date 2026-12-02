@@ -39,6 +39,12 @@ import {
   type HeatItem,
 } from './heatmap';
 import { computeMarketStyle, styleColor, STYLE_COLORS } from './style';
+import {
+  ANALYTICS_QUAD_ORDER,
+  buildQuadMatrix,
+  computeRrgStats,
+  rrgIntensity,
+} from './rrgAnalytics';
 
 /* ============================ 工具 ============================ */
 
@@ -463,6 +469,43 @@ export function runMarketSelfTest(): { ok: boolean; details: string[] } {
       'rrgTrailSegments 不传 days 时画完整条轨迹',
       segs.length > 0 && segs[0].points[0][0] === model.trails[0].smooth[0][0],
       `首段起点 = 轨迹第 0 点，${segs.length} 段`,
+    );
+
+    /* --------- RRG 轨迹分析：统计表 / 时间矩阵 --------- */
+    check(
+      'rrgIntensity 强度=到(100,100)距离',
+      rrgIntensity(100, 100) === 0 && approx(rrgIntensity(110, 120), Math.hypot(10, 20), 1e-9),
+      '基准点强度 0；(110,120) 强度 22.36',
+    );
+    const stats = computeRrgStats(model, series, lastFrame);
+    const dwellSum = stats[0].dwell.leading + stats[0].dwell.improving + stats[0].dwell.lagging + stats[0].dwell.weakening;
+    check(
+      'computeRrgStats 统计维度与象限停留',
+      stats.length === series.length &&
+        dwellSum === lastFrame + 1 &&
+        stats[0].frame === lastFrame &&
+        stats[0].weight >= 1 &&
+        stats[0].weight <= 12,
+      `${stats.length} 个行业，停留合计 ${dwellSum}/${lastFrame + 1} 帧，权重 ${stats[0].weight}`,
+    );
+    check(
+      'computeRrgStats 边界帧不越界',
+      computeRrgStats(model, series, -1)[0].frame === 0 &&
+        computeRrgStats(model, series, 99999)[0].frame === lastFrame &&
+        computeRrgStats(model, [], 0).length === 0,
+      'frame=-1 → 首帧；frame=99999 → 末帧；空序列 → 空结果',
+    );
+    const matrix = buildQuadMatrix(series, lastFrame, 60, model.perframe);
+    check(
+      'buildQuadMatrix 时间矩阵维度与帧覆盖',
+      matrix.codes.length === series.length &&
+        matrix.cells.length === series.length &&
+        matrix.cells.every((row) => row.length === 60) &&
+        matrix.colFrames.length === 60 &&
+        matrix.colFrames[0][0] === 0 &&
+        matrix.colFrames[59][1] === lastFrame &&
+        matrix.cells.every((row) => row.every((c) => ANALYTICS_QUAD_ORDER.includes(c.quad))),
+      `${matrix.cells.length} 行 × 60 列，帧范围 0..${matrix.colFrames[59][1]}`,
     );
   }
 

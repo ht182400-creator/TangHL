@@ -20,7 +20,7 @@ import {
   type HeatWeightMode,
 } from '../market/heatmap';
 import { createHeatRenderer, type HeatRenderer } from '../market/heatRender';
-import { createHeatRank, type HeatRankHandle } from '../market/heatRank';
+import { createHeatRank, type HeatBarMetric, type HeatRankHandle } from '../market/heatRank';
 import type { Quote } from '../core/types';
 
 /** 分组维度 */
@@ -71,12 +71,20 @@ const BOARD_FETCH_CONCURRENCY = 8;
 /** 榜单视图展示条数（涨幅榜 + 跌幅榜） */
 const RANK_LIMIT = 600;
 
+/** 榜单条长口径：默认看涨跌幅，也能切到成交额（对数刻度） */
+const BAR_METRICS: { id: HeatBarMetric; name: string; desc: string }[] = [
+  { id: 'pct', name: '涨跌', desc: '条形长度=涨跌幅，中线=0%，红涨绿跌；长度与成交额无关' },
+  { id: 'amount', name: '成交额', desc: '条形长度=成交额（log10 刻度），颜色仍表示涨跌幅；3亿/15亿/30亿 都能看清' },
+];
+
 export async function render(host: HTMLElement, _params: Record<string, unknown>): Promise<() => void> {
   /** 默认用榜单：解决 Treemap 在窄窗格/后台加载时的可读性黑屏问题 */
   let viewMode: ViewMode = 'rank';
   let groupMode: GroupMode = 'industry';
   let metricMode: MetricMode = 'amount';
   let weightMode: HeatWeightMode = 'avg';
+  /** 榜单条长口径：默认涨跌幅（与成交额无关），可切成交额对数刻度 */
+  let barMetric: HeatBarMetric = 'pct';
 
   let quotes: Quote[] = [];
   let codeMap = new Map<string, Quote>();
@@ -94,6 +102,7 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
   const segGroup = el('div', { class: 'seg' });
   const segMetric = el('div', { class: 'seg' });
   const segWeight = el('div', { class: 'seg' });
+  const segBar = el('div', { class: 'seg' });
   /** 视图口径说明（随榜单/面积图切换） */
   const viewSubtitle = el('span', { class: 'page__sub' }, ['按涨跌幅排序，条形长度=相对强弱']);
   /** 权重模式说明 + 当前最大两组的实际面积比，避免用户觉得按钮点了没反应 */
@@ -130,6 +139,10 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
     fillSeg(segGroup, GROUP_MODES, groupMode, (id) => { groupMode = id as GroupMode; });
     fillSeg(segMetric, METRIC_MODES, metricMode, (id) => { metricMode = id as MetricMode; });
     fillSeg(segWeight, WEIGHT_MODES, weightMode, (id) => { weightMode = id as HeatWeightMode; });
+    fillSeg(segBar, BAR_METRICS, barMetric, (id) => {
+      barMetric = id as HeatBarMetric;
+      rankHandle.setMetric(barMetric);
+    });
   }
 
   /* ------------------------------ 画布区 ------------------------------ */
@@ -487,6 +500,7 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
         el('span', { class: 'page__sub' }, ['分组']), segGroup,
         el('span', { class: 'page__sub' }, ['面积']), segMetric,
         el('span', { class: 'page__sub' }, ['权重']), segWeight,
+        el('span', { class: 'page__sub' }, ['榜单条长']), segBar,
         el('button', { class: 'btn btn--sm', onclick: () => void load() }, ['刷新']),
       ]),
       weightHint,

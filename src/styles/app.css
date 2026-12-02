@@ -1888,3 +1888,95 @@ select option:disabled {
 .hrank__value {
   text-align: right;
 }
+
+/* ================================================================== */
+/* 轮动轨迹分析（rrgAnalyticsPage）                                    */
+/* ================================================================== */
+
+.ra-host {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.ra-view {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: var(--surface-solid);
+}
+.ra-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ra-tip {
+  position: absolute;
+  padding: 6px 9px;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+/* 统计表：等宽数字 + 可点击行 */
+.ra-stats {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.ra-tr {
+  display: grid;
+  grid-template-columns: minmax(88px, 1.2fr) 54px repeat(3, 68px) 68px 64px 68px minmax(120px, 1fr) 84px 54px;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 2px 6px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+.ra-tr:hover {
+  background: var(--surface-low);
+}
+.ra-tr.is-selected {
+  background: var(--surface-high);
+  outline: 1px solid var(--primary);
+}
+.ra-tr--head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: 30px;
+  color: var(--text-3);
+  background: var(--surface-solid);
+  border-bottom: 1px solid var(--border);
+  cursor: default;
+  font-size: 11px;
+}
+.ra-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ra-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+}
+.ra-tag {
+  font-weight: 600;
+}
+.ra-strong {
+  color: var(--text-1);
+  font-weight: 600;
+}
+.ra-dwell {
+  color: var(--text-3);
+  letter-spacing: 1px;
+}

@@ -37,6 +37,13 @@ export const PAGES: PageDef[] = [
   { id: 'alerts', name: '警报', load: () => import('./alerts') },
   { id: 'heatmap', name: '热力图', flush: true, load: () => import('./heatmapPage') },
   { id: 'rrg', name: '相对轮动', feature: 'rrg', flush: true, load: () => import('./rrgPage') },
+  {
+    id: 'rrgAnalytics',
+    name: '轮动分析',
+    feature: 'rrg',
+    flush: true,
+    load: () => import('./rrgAnalyticsPage'),
+  },
   { id: 'capital', name: '资金监控', feature: 'capital', load: () => import('./capital') },
   { id: 'rhythm', name: '节奏', load: () => import('./rhythm') },
   { id: 'dragon', name: '龙虎榜', load: () => import('./dragon') },

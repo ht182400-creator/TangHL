@@ -4784,7 +4784,7 @@ function createChart(container, opts) {
     range = { i0: a, i1: b };
     stage.invalidate();
   }
-  function render22(ctx, w, h) {
+  function render23(ctx, w, h) {
     const theme = themeOf(spec.theme);
     const scale = stage.scale;
     const layout = computeLayout(w, h, spec);
@@ -5264,7 +5264,7 @@ function createChart(container, opts) {
   }
   const offPointer = stage.onPointer(onPointer);
   stage.onPaint((ctx, w, h) => {
-    if (!destroyed) render22(ctx, w, h);
+    if (!destroyed) render23(ctx, w, h);
   });
   stage.onResize(() => {
     if (userAdjusted || destroyed) return;
@@ -6900,9 +6900,12 @@ function pctClass2(pct) {
 function createHeatRank(host, opts = {}) {
   const limit = opts.limit && opts.limit > 0 ? opts.limit : DEFAULT_RANK_LIMIT;
   const root = el("div", { class: "hrank" });
+  let metric = opts.metric ?? "pct";
+  let lastItems = [];
   host.replaceChildren(root);
   function setData(items) {
     try {
+      lastItems = items;
       const sorted = items.slice().sort((a, b) => b.pct - a.pct);
       let shown = sorted;
       if (sorted.length > limit) {
@@ -6914,10 +6917,11 @@ function createHeatRank(host, opts = {}) {
         MIN_SCALE_PCT,
         heatPercentile(shown.map((it) => Math.abs(it.pct)), SCALE_QUANTILE)
       );
+      const amountMax = shown.reduce((mx, it) => Math.max(mx, Math.abs(it.value)), 1);
+      const amountLogMax = Math.log(amountMax) / Math.log(LOG_SCALE_BASE);
+      const scaleHint = metric === "pct" ? `\u6761\u5F62\u957F\u5EA6=\u6DA8\u8DCC\u5E45\uFF08\u4E2D\u7EBF=0%\uFF09\uFF5C\u6EE1\u683C \u2248 \xB1${scaleRef.toFixed(2)}%\uFF5C\u8F6F\u9971\u548C\uFF1A\u6781\u7AEF\u6DA8\u8DCC\u6E10\u8FD1\u6EE1\u683C` : `\u6761\u5F62\u957F\u5EA6=\u6210\u4EA4\u989D\uFF08\u5BF9\u6570\u523B\u5EA6\uFF0C\u4E0E\u6DA8\u8DCC\u65E0\u5173\uFF09\uFF5C\u6EE1\u683C\u2248${fmtValue(amountMax)}\uFF5C\u989C\u8272\u4ECD\u8868\u793A\u6DA8\u8DCC`;
       root.replaceChildren(
-        el("div", { class: "hrank__scale num" }, [
-          `\u6761\u5F62\u6EE1\u683C \u2248 \xB1${scaleRef.toFixed(2)}%\uFF5C\u8F6F\u9971\u548C\uFF1A\u6781\u7AEF\u6DA8\u8DCC\u6E10\u8FD1\u6EE1\u683C\uFF0C\u666E\u901A\u6DA8\u8DCC\u4E5F\u770B\u5F97\u6E05\uFF08\u4E2D\u7EBF=0%\uFF09`
-        ]),
+        el("div", { class: "hrank__scale num" }, [scaleHint]),
         el("div", { class: "hrank__head" }, [
           el("span", {}, ["#"]),
           el("span", {}, ["\u540D\u79F0 / \u5206\u7EC4"]),
@@ -6928,11 +6932,17 @@ function createHeatRank(host, opts = {}) {
       );
       shown.forEach((it, i) => {
         const [r, g, b] = pctToRgb(it.pct);
-        const width = Math.min(
+        const width = metric === "pct" ? Math.min(
           CENTER_PERCENT,
           Math.max(MIN_BAR_PERCENT, Math.tanh(Math.abs(it.pct) / scaleRef) * CENTER_PERCENT)
+        ) : Math.min(
+          CENTER_PERCENT,
+          Math.max(
+            MIN_BAR_PERCENT,
+            Math.log(Math.max(1, Math.abs(it.value))) / Math.log(LOG_SCALE_BASE) / Math.max(1, amountLogMax) * CENTER_PERCENT
+          )
         );
-        const left = it.pct >= 0 ? CENTER_PERCENT : CENTER_PERCENT - width;
+        const left = metric === "amount" ? 0 : it.pct >= 0 ? CENTER_PERCENT : CENTER_PERCENT - width;
         const row = el("div", {
           class: "hrank__row",
           title: `${it.name} ${fmtPct2(it.pct)} \xB7 ${it.groupName} \xB7 ${fmtValue(it.value)}`,
@@ -6974,12 +6984,16 @@ function createHeatRank(host, opts = {}) {
   }
   return {
     setData,
+    setMetric(next) {
+      metric = next;
+      setData(lastItems);
+    },
     destroy() {
       root.remove();
     }
   };
 }
-var DEFAULT_RANK_LIMIT, CENTER_PERCENT, MIN_BAR_PERCENT, SCALE_QUANTILE, MIN_SCALE_PCT;
+var DEFAULT_RANK_LIMIT, CENTER_PERCENT, MIN_BAR_PERCENT, SCALE_QUANTILE, MIN_SCALE_PCT, LOG_SCALE_BASE;
 var init_heatRank = __esm({
   "src/market/heatRank.ts"() {
     "use strict";
@@ -6991,6 +7005,7 @@ var init_heatRank = __esm({
     MIN_BAR_PERCENT = 1.5;
     SCALE_QUANTILE = 0.95;
     MIN_SCALE_PCT = 1;
+    LOG_SCALE_BASE = 10;
   }
 });
 
@@ -9419,6 +9434,7 @@ async function render8(host, _params) {
   let groupMode = "industry";
   let metricMode = "amount";
   let weightMode = "avg";
+  let barMetric = "pct";
   let quotes = [];
   let codeMap = /* @__PURE__ */ new Map();
   let industryMap = /* @__PURE__ */ new Map();
@@ -9430,6 +9446,7 @@ async function render8(host, _params) {
   const segGroup = el("div", { class: "seg" });
   const segMetric = el("div", { class: "seg" });
   const segWeight = el("div", { class: "seg" });
+  const segBar = el("div", { class: "seg" });
   const viewSubtitle = el("span", { class: "page__sub" }, ["\u6309\u6DA8\u8DCC\u5E45\u6392\u5E8F\uFF0C\u6761\u5F62\u957F\u5EA6=\u76F8\u5BF9\u5F3A\u5F31"]);
   const weightHint = el("div", {
     class: "page__sub num",
@@ -9464,6 +9481,10 @@ async function render8(host, _params) {
     });
     fillSeg(segWeight, WEIGHT_MODES, weightMode, (id) => {
       weightMode = id;
+    });
+    fillSeg(segBar, BAR_METRICS, barMetric, (id) => {
+      barMetric = id;
+      rankHandle.setMetric(barMetric);
     });
   }
   const canvasHost = el("div", {
@@ -9741,6 +9762,8 @@ async function render8(host, _params) {
         segMetric,
         el("span", { class: "page__sub" }, ["\u6743\u91CD"]),
         segWeight,
+        el("span", { class: "page__sub" }, ["\u699C\u5355\u6761\u957F"]),
+        segBar,
         el("button", { class: "btn btn--sm", onclick: () => void load() }, ["\u5237\u65B0"])
       ]),
       weightHint
@@ -9766,7 +9789,7 @@ async function render8(host, _params) {
     rankHandle.destroy();
   };
 }
-var VIEW_MODES, GROUP_MODES, METRIC_MODES, WEIGHT_MODES, MARKET_LIMIT2, PAGE_SIZE2, INDUSTRY_BOARD_LIMIT, CONCEPT_BOARD_LIMIT, BOARD_MEMBER_LIMIT, BOARD_FETCH_CONCURRENCY, RANK_LIMIT;
+var VIEW_MODES, GROUP_MODES, METRIC_MODES, WEIGHT_MODES, MARKET_LIMIT2, PAGE_SIZE2, INDUSTRY_BOARD_LIMIT, CONCEPT_BOARD_LIMIT, BOARD_MEMBER_LIMIT, BOARD_FETCH_CONCURRENCY, RANK_LIMIT, BAR_METRICS;
 var init_heatmapPage = __esm({
   "src/pages/heatmapPage.ts"() {
     "use strict";
@@ -9804,6 +9827,10 @@ var init_heatmapPage = __esm({
     BOARD_MEMBER_LIMIT = 500;
     BOARD_FETCH_CONCURRENCY = 8;
     RANK_LIMIT = 600;
+    BAR_METRICS = [
+      { id: "pct", name: "\u6DA8\u8DCC", desc: "\u6761\u5F62\u957F\u5EA6=\u6DA8\u8DCC\u5E45\uFF0C\u4E2D\u7EBF=0%\uFF0C\u7EA2\u6DA8\u7EFF\u8DCC\uFF1B\u957F\u5EA6\u4E0E\u6210\u4EA4\u989D\u65E0\u5173" },
+      { id: "amount", name: "\u6210\u4EA4\u989D", desc: "\u6761\u5F62\u957F\u5EA6=\u6210\u4EA4\u989D\uFF08log10 \u523B\u5EA6\uFF09\uFF0C\u989C\u8272\u4ECD\u8868\u793A\u6DA8\u8DCC\u5E45\uFF1B3\u4EBF/15\u4EBF/30\u4EBF \u90FD\u80FD\u770B\u6E05" }
+    ];
   }
 });
 
@@ -10259,12 +10286,941 @@ var init_rrgPage = __esm({
   }
 });
 
+// src/market/rrgAnalytics.ts
+function safeAxis(v) {
+  return Number.isFinite(v) ? v : AXIS_BASE;
+}
+function rrgIntensity(r, m) {
+  const rv = safeAxis(r) - AXIS_BASE;
+  const mv = safeAxis(m) - AXIS_BASE;
+  return Math.hypot(rv, mv);
+}
+function computeRrgStats(model, series, frame, recentWindow = DEFAULT_RECENT_WINDOW) {
+  try {
+    const win = Number.isFinite(recentWindow) && recentWindow > 0 ? Math.floor(recentWindow) : DEFAULT_RECENT_WINDOW;
+    const maxFrame = Math.max(0, model.frames - 1);
+    const f = Math.min(maxFrame, Math.max(0, Math.floor(Number.isFinite(frame) ? frame : 0)));
+    return series.map((s, i) => {
+      const len = Math.min(s.r.length, s.m.length, model.frames);
+      const idx = Math.min(f, Math.max(0, len - 1));
+      const dwell = { leading: 0, improving: 0, lagging: 0, weakening: 0 };
+      let pathLength = 0;
+      let intensitySum = 0;
+      let maxIntensity = 0;
+      let crossCount = 0;
+      let prevQuad = null;
+      const firstR = safeAxis(s.r[0]);
+      const firstM = safeAxis(s.m[0]);
+      for (let j = 0; j < len && j <= idx; j++) {
+        const r2 = safeAxis(s.r[j]);
+        const m2 = safeAxis(s.m[j]);
+        const intensity = rrgIntensity(r2, m2);
+        intensitySum += intensity;
+        if (intensity > maxIntensity) maxIntensity = intensity;
+        if (j > 0) {
+          const pr = safeAxis(s.r[j - 1]);
+          const pm = safeAxis(s.m[j - 1]);
+          pathLength += Math.hypot(r2 - pr, m2 - pm);
+        }
+        const quad = rrgQuadrant(r2, m2);
+        dwell[quad]++;
+        if (prevQuad !== null && prevQuad !== quad) crossCount++;
+        prevQuad = quad;
+      }
+      const counted = idx + 1;
+      const r = safeAxis(s.r[idx]);
+      const m = safeAxis(s.m[idx]);
+      const back = Math.max(0, idx - win);
+      return {
+        code: s.code,
+        name: s.name,
+        frame: idx,
+        r,
+        m,
+        quad: rrgQuadrant(r, m),
+        intensity: rrgIntensity(r, m),
+        avgIntensity: counted > 0 ? intensitySum / counted : 0,
+        maxIntensity,
+        pathLength,
+        netMove: [r - firstR, m - firstM],
+        crossCount,
+        dwell,
+        recentDelta: r - safeAxis(s.r[back]),
+        weight: model.perframe[f]?.[i] ?? 1
+      };
+    });
+  } catch (e) {
+    console.error("[rrgAnalytics] computeRrgStats \u5F02\u5E38", e);
+    return [];
+  }
+}
+function buildQuadMatrix(series, endFrame, cols, weights) {
+  const colCount = Math.max(MIN_MATRIX_COLS, Math.floor(Number.isFinite(cols) ? cols : DEFAULT_MATRIX_COLS));
+  const last = Math.max(0, Math.floor(Number.isFinite(endFrame) ? endFrame : 0));
+  const colFrames = [];
+  for (let c = 0; c < colCount; c++) {
+    const from = Math.floor((last + 1) * c / colCount);
+    const to = Math.max(from, Math.floor((last + 1) * (c + 1) / colCount) - 1);
+    colFrames.push([from, Math.min(last, to)]);
+  }
+  const cells = series.map(
+    (s, i) => colFrames.map(([, to]) => {
+      const idx = Math.min(to, Math.max(0, s.r.length - 1, s.m.length - 1));
+      const safeIdx = Math.min(idx, s.r.length - 1, s.m.length - 1);
+      const r = safeAxis(s.r[safeIdx] ?? AXIS_BASE);
+      const m = safeAxis(s.m[safeIdx] ?? AXIS_BASE);
+      return {
+        frame: to,
+        quad: rrgQuadrant(r, m),
+        r,
+        m,
+        weight: weights?.[to]?.[i] ?? 1
+      };
+    })
+  );
+  return {
+    codes: series.map((s) => s.code),
+    names: series.map((s) => s.name),
+    cells,
+    colFrames
+  };
+}
+var AXIS_BASE, DEFAULT_RECENT_WINDOW, DEFAULT_MATRIX_COLS, MIN_MATRIX_COLS;
+var init_rrgAnalytics = __esm({
+  "src/market/rrgAnalytics.ts"() {
+    "use strict";
+    init_rrg();
+    AXIS_BASE = 100;
+    DEFAULT_RECENT_WINDOW = 5;
+    DEFAULT_MATRIX_COLS = 60;
+    MIN_MATRIX_COLS = 2;
+  }
+});
+
+// src/market/rrgScene3d.ts
+function createRrgScene3d(canvas, model, series, theme) {
+  let yaw = DEFAULT_YAW;
+  let pitch = DEFAULT_PITCH;
+  let zoom = DEFAULT_ZOOM;
+  let headPoints = [];
+  function project(px, py, t, w, h) {
+    const nx = (px / Math.max(1, model.chartW) - 0.5) * 2;
+    const ny = (py / Math.max(1, model.bodyH) - 0.5) * 2;
+    const nz = (t - 0.5) * 2 * DEPTH_SCALE;
+    const sx = nx * zoom;
+    const sy = ny * zoom;
+    const sz = nz * zoom;
+    const x1 = sx * Math.cos(yaw) + sz * Math.sin(yaw);
+    const z1 = -sx * Math.sin(yaw) + sz * Math.cos(yaw);
+    const y2 = sy * Math.cos(pitch) - z1 * Math.sin(pitch);
+    const z2 = sy * Math.sin(pitch) + z1 * Math.cos(pitch);
+    const scale = FOCAL / Math.max(0.5, FOCAL + z2);
+    return {
+      x: w / 2 + x1 * scale * (w / 2) * VIEW_FILL,
+      y: h / 2 + y2 * scale * (h / 2) * VIEW_FILL,
+      z: z2,
+      scale
+    };
+  }
+  function drawGrid(ctx, w, h, endT) {
+    const corners = [
+      [0, 0],
+      [model.chartW, 0],
+      [model.chartW, model.bodyH],
+      [0, model.bodyH]
+    ];
+    ctx.lineWidth = 1;
+    for (let f = 0; f <= Math.floor(endT * (model.frames - 1)); f += GRID_STEP) {
+      const t = f / Math.max(1, model.frames - 1);
+      const pts = corners.map(([px, py]) => project(px, py, t, w, h));
+      ctx.strokeStyle = withAlpha(theme.grid, f === 0 ? 1 : 0.6);
+      ctx.beginPath();
+      pts.forEach((p, k) => k === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+      ctx.closePath();
+      ctx.stroke();
+      if (pts.length) {
+        ctx.fillStyle = theme.textSub;
+        ctx.font = "10px ui-monospace, monospace";
+        ctx.fillText(`F${f + 1}`, pts[0].x + 3, pts[0].y - 3);
+      }
+    }
+    for (const [px, py] of corners) {
+      const a = project(px, py, 0, w, h);
+      const b = project(px, py, endT, w, h);
+      ctx.strokeStyle = withAlpha(theme.axis, 0.8);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+  }
+  function draw(frame, selected) {
+    const w = canvas.clientWidth || canvas.width;
+    const h = canvas.clientHeight || canvas.height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = theme.canvasBg;
+    ctx.fillRect(0, 0, w, h);
+    const f = Math.min(model.frames - 1, Math.max(0, Math.floor(Number.isFinite(frame) ? frame : 0)));
+    const endT = f / Math.max(1, model.frames - 1);
+    drawGrid(ctx, w, h, endT);
+    headPoints = [];
+    const lines = [];
+    for (let i = 0; i < series.length; i++) {
+      const trail = model.trails[i];
+      const raw = trail.raw;
+      const smooth = trail.smooth;
+      const s = series[i];
+      if (!raw.length) continue;
+      const lastRaw = Math.min(f, raw.length - 1);
+      const pts = [];
+      for (let j = 0; j <= lastRaw; j += SAMPLE_STEP) {
+        const si = Math.min(smooth.length - 1, j * SMOOTH_PER_FRAME);
+        const [px, py] = smooth[si] ?? raw[j];
+        pts.push(project(px, py, j / Math.max(1, model.frames - 1), w, h));
+      }
+      if (pts.length && (pts.length - 1) * SAMPLE_STEP < lastRaw) {
+        const si = Math.min(smooth.length - 1, lastRaw * SMOOTH_PER_FRAME);
+        const [px, py] = smooth[si] ?? raw[lastRaw];
+        pts.push(project(px, py, endT, w, h));
+      }
+      if (!pts.length) continue;
+      const quad = rrgQuadrant(s.r[lastRaw] ?? 100, s.m[lastRaw] ?? 100);
+      const depth = pts.reduce((sum, p) => sum + p.z, 0) / pts.length;
+      lines.push({
+        pts,
+        recent: pts.slice(Math.max(0, pts.length - RECENT_WINDOW - 1)),
+        depth,
+        color: theme.quad[quad],
+        i
+      });
+    }
+    lines.sort((a, b) => a.depth - b.depth);
+    for (const line of lines) {
+      if (line.pts.length < 2) continue;
+      const dim = selected !== -1 && selected !== line.i;
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = withAlpha(line.color, dim ? 0.04 : 0.16);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      line.pts.forEach((p, k) => k === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+      ctx.stroke();
+      if (line.recent.length > 1) {
+        ctx.strokeStyle = withAlpha(line.color, dim ? 0.12 : 0.95);
+        ctx.lineWidth = selected === line.i ? 2.6 : 1.7;
+        ctx.beginPath();
+        line.recent.forEach((p, k) => k === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+        ctx.stroke();
+      }
+    }
+    for (let i = 0; i < series.length; i++) {
+      const trail = model.trails[i];
+      const s = series[i];
+      const lastRaw = Math.min(f, trail.raw.length - 1);
+      if (lastRaw < 0) continue;
+      const p = project(trail.raw[lastRaw][0], trail.raw[lastRaw][1], endT, w, h);
+      const quad = rrgQuadrant(s.r[lastRaw] ?? 100, s.m[lastRaw] ?? 100);
+      const weight = model.perframe[f]?.[i] ?? 1;
+      const radius = Math.max(2.5, Math.min(9, weight * 0.5)) * p.scale;
+      const dim = selected !== -1 && selected !== i;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+      ctx.fillStyle = withAlpha(theme.quad[quad], dim ? 0.2 : 0.95);
+      ctx.fill();
+      if (selected === i) {
+        ctx.strokeStyle = theme.text;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      if (!dim && (selected === i || weight >= 6)) {
+        ctx.fillStyle = theme.text;
+        ctx.font = '11px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+        ctx.fillText(s.name, p.x + radius + 4, p.y + 3 + (i % 3 - 1) * 12);
+      }
+      headPoints.push({ i, name: s.name, x: p.x, y: p.y, quad, r: s.r[lastRaw], m: s.m[lastRaw] });
+    }
+  }
+  return {
+    draw,
+    view: () => ({ yaw, pitch, zoom }),
+    setView(nextYaw, nextPitch, nextZoom) {
+      yaw = Number.isFinite(nextYaw) ? nextYaw : DEFAULT_YAW;
+      pitch = Math.max(-1.4, Math.min(1.4, Number.isFinite(nextPitch) ? nextPitch : DEFAULT_PITCH));
+      zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number.isFinite(nextZoom) ? nextZoom : DEFAULT_ZOOM));
+    },
+    resetView() {
+      yaw = DEFAULT_YAW;
+      pitch = DEFAULT_PITCH;
+      zoom = DEFAULT_ZOOM;
+    },
+    heads: () => headPoints.slice(),
+    destroy() {
+      headPoints = [];
+    }
+  };
+}
+var FOCAL, DEPTH_SCALE, VIEW_FILL, GRID_STEP, SMOOTH_PER_FRAME, SAMPLE_STEP, RECENT_WINDOW, DEFAULT_YAW, DEFAULT_PITCH, DEFAULT_ZOOM, MIN_ZOOM, MAX_ZOOM;
+var init_rrgScene3d = __esm({
+  "src/market/rrgScene3d.ts"() {
+    "use strict";
+    init_theme();
+    init_rrg();
+    FOCAL = 6;
+    DEPTH_SCALE = 1.5;
+    VIEW_FILL = 0.7;
+    GRID_STEP = 50;
+    SMOOTH_PER_FRAME = 9;
+    SAMPLE_STEP = 3;
+    RECENT_WINDOW = 30;
+    DEFAULT_YAW = -0.85;
+    DEFAULT_PITCH = 0.3;
+    DEFAULT_ZOOM = 1;
+    MIN_ZOOM = 0.5;
+    MAX_ZOOM = 3;
+  }
+});
+
+// src/pages/rrgAnalyticsPage.ts
+var rrgAnalyticsPage_exports = {};
+__export(rrgAnalyticsPage_exports, {
+  render: () => render10
+});
+async function render10(host, _params) {
+  let rankMode = "composite";
+  let speed = 1;
+  let period = "1d";
+  let view = "stats";
+  let sortKey = "intensity";
+  let progress = 1;
+  let playing = false;
+  let timer = null;
+  let manualFrameMs = null;
+  let selected = -1;
+  let hovered = -1;
+  let series = [];
+  let model = null;
+  let scene3d = null;
+  let dragging = false;
+  let dragX = 0;
+  let dragY = 0;
+  const segView = el("div", { class: "seg" });
+  const segRank = el("div", { class: "seg" });
+  const segSpeed = el("div", { class: "seg" });
+  const segPeriod = el("div", { class: "seg" });
+  const segSort = el("div", { class: "seg" });
+  const frameLabel = el("span", { class: "page__sub num" }, ["\u2014"]);
+  const stepLabel = el("span", { class: "page__sub num" }, ["\u2014"]);
+  const playBtn = el("button", { class: "btn btn--sm" }, ["\u25B6 \u56DE\u653E"]);
+  const frameMsInput = el("input", {
+    type: "number",
+    min: String(RRG_MIN_FRAME_MS),
+    max: String(RRG_MAX_FRAME_MS),
+    step: "50",
+    placeholder: "\u81EA\u52A8",
+    title: "\u5355\u5E27\u65F6\u95F4\uFF08\u6BEB\u79D2\uFF0C1x \u57FA\u51C6\uFF09\u3002\u7559\u7A7A=\u81EA\u52A8\uFF1B\u6570\u503C\u8D8A\u5927\u8D8A\u6162\uFF1B\u5B9E\u9645\u6309\u500D\u901F\u7F29\u653E\u3002",
+    style: { width: "76px" },
+    "aria-label": "\u5355\u5E27\u65F6\u95F4\uFF08\u6BEB\u79D2\uFF09"
+  });
+  const range = el("input", {
+    type: "range",
+    min: "0",
+    max: String(RANGE_MAX),
+    value: String(RANGE_MAX),
+    "aria-label": "\u56DE\u653E\u8FDB\u5EA6",
+    style: { flex: "1", minWidth: "160px" },
+    oninput: (e) => {
+      progress = Number(e.target.value) / RANGE_MAX;
+      draw();
+    }
+  });
+  function fillSeg(seg, list, current, onPick) {
+    seg.replaceChildren();
+    for (const it of list) {
+      seg.append(
+        el("button", {
+          class: it.id === current ? "is-on" : "",
+          title: it.desc,
+          onclick: () => {
+            onPick(it.id);
+            syncSegs();
+            draw();
+          }
+        }, [it.name])
+      );
+    }
+  }
+  function syncSegs() {
+    fillSeg(segView, VIEW_MODES2, view, (id) => {
+      view = id;
+    });
+    fillSeg(segRank, RANK_MODES2, rankMode, (id) => {
+      rankMode = id;
+    });
+    fillSeg(segSpeed, RRG_SPEED_STEPS.map((s) => ({ id: String(s), name: `${s}x` })), String(speed), (id) => {
+      speed = Number(id);
+      updateStepLabel();
+      if (playing) {
+        stopPlay();
+        startPlay(false);
+      }
+    });
+    fillSeg(segPeriod, RRG_PERIODS.map((p) => ({ id: p.id, name: p.name })), period, (id) => {
+      if (period === id) return;
+      period = id;
+      void load();
+    });
+    fillSeg(segSort, SORT_KEYS, sortKey, (id) => {
+      sortKey = id;
+    });
+    segSort.style.display = view === "stats" ? "" : "none";
+  }
+  function currentStepMs() {
+    if (manualFrameMs !== null) {
+      const sp = speed > 0 ? speed : 1;
+      return Math.min(RRG_MAX_FRAME_MS, Math.max(RRG_MIN_FRAME_MS, Math.round(manualFrameMs / sp)));
+    }
+    return model ? rrgFrameStepMs(model.frames, speed) : 0;
+  }
+  function updateStepLabel() {
+    const ms = currentStepMs();
+    stepLabel.textContent = ms > 0 ? `\xB7 ${ms}ms/\u5E27${manualFrameMs === null ? "\uFF08\u81EA\u52A8\uFF09" : "\uFF08\u624B\u52A8\uFF09"}` : "";
+  }
+  function applyFrameMsInput() {
+    const raw = frameMsInput.value.trim();
+    if (!raw) {
+      manualFrameMs = null;
+      toast("\u5DF2\u6062\u590D\u81EA\u52A8\u5E27\u95F4\u9694", "ok");
+    } else {
+      const n = Number(raw);
+      if (!Number.isFinite(n) || n < RRG_MIN_FRAME_MS || n > RRG_MAX_FRAME_MS) {
+        frameMsInput.value = "";
+        manualFrameMs = null;
+        toast(`\u5E27\u95F4\u9694\u9700\u5728 ${RRG_MIN_FRAME_MS}~${RRG_MAX_FRAME_MS}ms \u4E4B\u95F4\uFF0C\u5DF2\u6062\u590D\u81EA\u52A8`, "warn");
+      } else {
+        manualFrameMs = Math.round(n);
+        frameMsInput.value = String(manualFrameMs);
+        toast(`\u5DF2\u8BBE\u4E3A ${manualFrameMs}ms/\u5E27\uFF081x \u57FA\u51C6\uFF09`, "ok");
+      }
+    }
+    updateStepLabel();
+    if (playing) {
+      stopPlay();
+      startPlay(false);
+    }
+  }
+  frameMsInput.addEventListener("change", applyFrameMsInput);
+  const statsHost = el("div", { class: "ra-stats" });
+  const matrixCanvas = el("canvas", { class: "ra-canvas" });
+  const scene2dCanvas = el("canvas", { class: "ra-canvas" });
+  const scene3dCanvas = el("canvas", { class: "ra-canvas" });
+  const tooltip = el("div", {
+    class: "card ra-tip",
+    style: { position: "absolute", pointerEvents: "none", display: "none", zIndex: "20" }
+  });
+  const viewHint = el("div", {
+    class: "page__sub",
+    style: { position: "absolute", left: "10px", bottom: "8px", pointerEvents: "none" }
+  }, ["\u62D6\u52A8\u65CB\u8F6C \xB7 \u6EDA\u8F6E\u7F29\u653E"]);
+  const resetViewBtn = el("button", {
+    class: "btn btn--sm",
+    style: { position: "absolute", right: "10px", bottom: "8px" },
+    onclick: () => {
+      scene3d?.resetView();
+      draw();
+    }
+  }, ["\u91CD\u7F6E\u89C6\u89D2"]);
+  const matrixArea = el("div", { class: "ra-view" }, [matrixCanvas, tooltip]);
+  const scene2dArea = el("div", { class: "ra-view" }, [scene2dCanvas, tooltip]);
+  const scene3dArea = el("div", { class: "ra-view" }, [scene3dCanvas, viewHint, resetViewBtn, tooltip]);
+  const viewHost = el("div", { class: "ra-host" }, [statsHost, matrixArea, scene2dArea, scene3dArea]);
+  function syncViews() {
+    statsHost.style.display = view === "stats" ? "" : "none";
+    matrixArea.style.display = view === "matrix" ? "" : "none";
+    scene2dArea.style.display = view === "scene2d" ? "" : "none";
+    scene3dArea.style.display = view === "scene3d" ? "" : "none";
+    tooltip.style.display = "none";
+  }
+  async function load() {
+    const opt = RRG_PERIODS.find((p) => p.id === period) ?? RRG_PERIODS[0];
+    statsHost.replaceChildren(el("div", { class: "empty" }, [`\u52A0\u8F7D\u884C\u4E1A\u6570\u636E\uFF08${opt.name}\uFF09\u2026`]));
+    try {
+      const loaded = await loadRrgSeries(BOARD_COUNT2, period);
+      if (!loaded.length) {
+        statsHost.replaceChildren(el("div", { class: "empty" }, ["\u884C\u4E1A\u6570\u636E\u4E0D\u53EF\u7528\uFF0C\u6682\u65F6\u65E0\u6CD5\u5206\u6790"]));
+        return;
+      }
+      series = loaded;
+      rebuildModel();
+    } catch (e) {
+      console.error("[rrgAnalytics] \u6570\u636E\u52A0\u8F7D\u5F02\u5E38", e);
+      statsHost.replaceChildren(el("div", { class: "empty" }, ["\u884C\u4E1A\u6570\u636E\u52A0\u8F7D\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5"]));
+      toast("\u884C\u4E1A\u6570\u636E\u52A0\u8F7D\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5", "warn");
+    }
+  }
+  function rebuildModel() {
+    if (!series.length) return;
+    const rect = viewHost.getBoundingClientRect();
+    const w = Math.max(320, rect.width || 720);
+    const h = Math.max(260, rect.height || 520);
+    model = computeRrg(series, rankMode, w, h);
+    scene3d = createRrgScene3d(scene3dCanvas, model, series, themeOf(store.get().settings.theme));
+    progress = 1;
+    range.value = String(RANGE_MAX);
+    draw();
+  }
+  function palette() {
+    return themeOf(store.get().settings.theme);
+  }
+  function draw() {
+    syncViews();
+    if (!model) return;
+    const frame = rrgFrameAt(model, progress);
+    frameLabel.textContent = `\u7B2C ${frame + 1} / ${model.frames} \u5E27`;
+    updateStepLabel();
+    if (view === "stats") renderStats(frame);
+    else if (view === "matrix") renderMatrix(frame);
+    else if (view === "scene2d") renderScene2d(frame);
+    else if (view === "scene3d") renderScene3d(frame);
+  }
+  function renderStats(frame) {
+    if (!model) return;
+    const stats2 = computeRrgStats(model, series, frame, RECENT_WINDOW2);
+    stats2.sort((a, b) => {
+      const av = a[sortKey];
+      const bv = b[sortKey];
+      if (typeof av === "number" && typeof bv === "number") return bv - av;
+      return String(av).localeCompare(String(bv));
+    });
+    const head = el("div", { class: "ra-tr ra-tr--head" }, [
+      el("span", {}, ["\u884C\u4E1A"]),
+      el("span", {}, ["\u8C61\u9650"]),
+      el("span", {}, ["RS"]),
+      el("span", {}, ["\u52A8\u91CF"]),
+      el("span", {}, ["\u5F3A\u5EA6"]),
+      el("span", {}, ["\u5747\u5F3A"]),
+      el("span", {}, ["\u8DEF\u5F84"]),
+      el("span", {}, ["\u8DE8\u8C61\u9650"]),
+      el("span", {}, ["\u9886\u5148/\u6539\u5584/\u6EDE\u540E/\u8870\u9000"]),
+      el("span", {}, ["\u8FD15\u5E27\u0394RS"]),
+      el("span", {}, ["\u6743\u91CD"])
+    ]);
+    const rows = stats2.map((st) => {
+      const i = series.findIndex((s) => s.code === st.code);
+      const color = palette().quad[st.quad];
+      return el("div", {
+        class: "ra-tr" + (selected === i ? " is-selected" : ""),
+        onclick: () => {
+          selected = selected === i ? -1 : i;
+          renderStats(frame);
+        }
+      }, [
+        el("span", { class: "ra-name" }, [
+          el("i", { class: "ra-dot", style: { background: color } }),
+          st.name
+        ]),
+        el("span", { class: "ra-tag", style: { color } }, [RRG_QUAD_LABEL[st.quad]]),
+        el("span", { class: "num" }, [st.r.toFixed(2)]),
+        el("span", { class: "num" }, [st.m.toFixed(2)]),
+        el("span", { class: "num ra-strong" }, [st.intensity.toFixed(2)]),
+        el("span", { class: "num" }, [st.avgIntensity.toFixed(2)]),
+        el("span", { class: "num" }, [st.pathLength.toFixed(1)]),
+        el("span", { class: "num" }, [String(st.crossCount)]),
+        el("span", { class: "num ra-dwell" }, [
+          `${st.dwell.leading}/${st.dwell.improving}/${st.dwell.lagging}/${st.dwell.weakening}`
+        ]),
+        el("span", { class: `num ${st.recentDelta >= 0 ? "up" : "down"}` }, [`${st.recentDelta >= 0 ? "+" : ""}${st.recentDelta.toFixed(2)}`]),
+        el("span", { class: "num" }, [st.weight.toFixed(1)])
+      ]);
+    });
+    statsHost.replaceChildren(head, ...rows);
+  }
+  function hitMatrix(e) {
+    const rect = matrixCanvas.getBoundingClientRect();
+    const x = e.clientX - rect.left - MATRIX_LABEL_W;
+    const y = e.clientY - rect.top - MATRIX_HEAD_H;
+    if (x < 0 || y < 0 || !series.length) return null;
+    const colW = Math.max(1, (rect.width - MATRIX_LABEL_W) / MATRIX_COLS);
+    const col = Math.floor(x / colW);
+    const row = Math.floor(y / MATRIX_ROW_H);
+    if (col < 0 || col >= MATRIX_COLS || row < 0 || row >= series.length) return null;
+    return { row, col };
+  }
+  function renderMatrix(frame) {
+    if (!model) return;
+    const rect = matrixArea.getBoundingClientRect();
+    const w = Math.max(320, rect.width || 720);
+    const h = Math.max(120, series.length * MATRIX_ROW_H + MATRIX_HEAD_H + 8);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    matrixCanvas.width = Math.round(w * dpr);
+    matrixCanvas.height = Math.round(h * dpr);
+    matrixCanvas.style.width = `${w}px`;
+    matrixCanvas.style.height = `${h}px`;
+    const ctx = matrixCanvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const T = palette();
+    const matrix = buildQuadMatrix(series, frame, MATRIX_COLS, model.perframe);
+    const colW = Math.max(1, (w - MATRIX_LABEL_W) / MATRIX_COLS);
+    const currentCol = Math.floor((frame + 1) / model.frames * MATRIX_COLS) - 1;
+    ctx.fillStyle = T.textSub;
+    ctx.font = "10px ui-monospace, monospace";
+    for (let c = 0; c < MATRIX_COLS; c += 10) {
+      ctx.fillText(`F${matrix.colFrames[c][1] + 1}`, MATRIX_LABEL_W + c * colW + 2, 12);
+    }
+    matrix.cells.forEach((cells, row) => {
+      const y = MATRIX_HEAD_H + row * MATRIX_ROW_H;
+      ctx.fillStyle = row === selected ? T.bgHigh : T.textSub;
+      ctx.font = '11px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+      ctx.fillText(series[row].name, 6, y + MATRIX_ROW_H / 2 + 4);
+      cells.forEach((cell, col) => {
+        const alpha = Math.min(1, 0.35 + cell.weight / 18);
+        ctx.fillStyle = withAlpha(T.quad[cell.quad], alpha);
+        ctx.fillRect(MATRIX_LABEL_W + col * colW + 0.5, y + 2, Math.max(1, colW - 1), MATRIX_ROW_H - 4);
+      });
+    });
+    if (currentCol >= 0) {
+      const x = MATRIX_LABEL_W + currentCol * colW;
+      ctx.strokeStyle = T.text;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, MATRIX_HEAD_H - 2, colW, series.length * MATRIX_ROW_H + 2);
+    }
+  }
+  matrixCanvas.addEventListener("mousemove", (e) => {
+    const hit = hitMatrix(e);
+    if (!hit || !model) {
+      tooltip.style.display = "none";
+      hovered = -1;
+      return;
+    }
+    hovered = hit.row;
+    const cell = buildQuadMatrix(series, rrgFrameAt(model, progress), MATRIX_COLS, model.perframe).cells[hit.row]?.[hit.col];
+    if (!cell) return;
+    tooltip.replaceChildren(
+      el("div", {}, [series[hit.row].name]),
+      el("div", { class: "page__sub" }, [`\u7B2C ${cell.frame + 1} \u5E27 \xB7 ${RRG_QUAD_LABEL[cell.quad]}`]),
+      el("div", { class: "page__sub num" }, [`RS ${cell.r.toFixed(2)} / M ${cell.m.toFixed(2)}`])
+    );
+    tooltip.style.display = "";
+    tooltip.style.left = `${e.offsetX + 12}px`;
+    tooltip.style.top = `${e.offsetY + 12}px`;
+  });
+  matrixCanvas.addEventListener("mouseleave", () => {
+    tooltip.style.display = "none";
+    hovered = -1;
+  });
+  matrixCanvas.addEventListener("click", (e) => {
+    const hit = hitMatrix(e);
+    if (!hit || !model) return;
+    selected = hit.row;
+    const matrix = buildQuadMatrix(series, rrgFrameAt(model, progress), MATRIX_COLS, model.perframe);
+    const frame = matrix.colFrames[hit.col]?.[1] ?? 0;
+    progress = frame / Math.max(1, model.frames - 1);
+    range.value = String(Math.round(progress * RANGE_MAX));
+    draw();
+  });
+  function renderScene2d(frame) {
+    if (!model) return;
+    const rect = scene2dArea.getBoundingClientRect();
+    const w = Math.max(320, rect.width || 720);
+    const h = Math.max(260, rect.height || 520);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    scene2dCanvas.width = Math.round(w * dpr);
+    scene2dCanvas.height = Math.round(h * dpr);
+    scene2dCanvas.style.width = `${w}px`;
+    scene2dCanvas.style.height = `${h}px`;
+    const ctx = scene2dCanvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const T = palette();
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = T.canvasBg;
+    ctx.fillRect(0, 0, w, h);
+    const cx = model.cx;
+    const cy = model.cy;
+    const quads = [
+      { q: "improving", x: 0, y: 0, w: cx, h: cy, label: "\u6539\u5584" },
+      { q: "leading", x: cx, y: 0, w: w - cx, h: cy, label: "\u9886\u5148" },
+      { q: "lagging", x: 0, y: cy, w: cx, h: h - cy, label: "\u6EDE\u540E" },
+      { q: "weakening", x: cx, y: cy, w: w - cx, h: h - cy, label: "\u8870\u9000" }
+    ];
+    for (const q of quads) {
+      if (q.w <= 0 || q.h <= 0) continue;
+      ctx.fillStyle = withAlpha(T.quad[q.q], 0.07);
+      ctx.fillRect(q.x, q.y, q.w, q.h);
+      ctx.fillStyle = withAlpha(T.quad[q.q], 0.6);
+      ctx.font = '12px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+      ctx.fillText(RRG_QUAD_LABEL[q.q], q.x + 8, q.y + 16);
+    }
+    ctx.strokeStyle = T.axis;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(cx, 0);
+    ctx.lineTo(cx, h);
+    ctx.moveTo(0, cy);
+    ctx.lineTo(w, cy);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const md = model;
+    md.trails.forEach((trail, i) => {
+      const dim = selected !== -1 && selected !== i;
+      const color = T.quad[trail.quad];
+      if (trail.smooth.length > 1) {
+        ctx.strokeStyle = withAlpha(color, dim ? 0.04 : 0.14);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        trail.smooth.forEach((p, k) => k === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1]));
+        ctx.stroke();
+      }
+      const last = Math.min(frame, trail.raw.length - 1);
+      if (last < 0) return;
+      const from = Math.max(0, last - SCENE2D_RECENT_WINDOW);
+      if (last > from) {
+        ctx.strokeStyle = withAlpha(color, dim ? 0.12 : 0.9);
+        ctx.lineWidth = selected === i ? 2.4 : 1.6;
+        ctx.beginPath();
+        for (let j = from; j <= last; j++) {
+          const p = trail.raw[j];
+          if (j === from) ctx.moveTo(p[0], p[1]);
+          else ctx.lineTo(p[0], p[1]);
+        }
+        ctx.stroke();
+      }
+      const [x, y] = trail.raw[last];
+      const weight = md.perframe[frame]?.[i] ?? 1;
+      const r = Math.max(3, Math.min(10, weight * 0.6));
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = withAlpha(color, dim ? 0.25 : 0.95);
+      ctx.fill();
+      if (selected === i) {
+        ctx.strokeStyle = T.text;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      if (!dim && (selected === i || weight >= 6)) {
+        ctx.fillStyle = T.text;
+        ctx.font = '11px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+        ctx.fillText(trail.name, x + r + 3, y + 3 + (i % 3 - 1) * 12);
+      }
+    });
+  }
+  function renderScene3d(frame) {
+    if (!model || !scene3d) return;
+    const rect = scene3dArea.getBoundingClientRect();
+    const w = Math.max(320, rect.width || 720);
+    const h = Math.max(260, rect.height || 520);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (scene3dCanvas.width !== Math.round(w * dpr) || scene3dCanvas.height !== Math.round(h * dpr)) {
+      scene3dCanvas.width = Math.round(w * dpr);
+      scene3dCanvas.height = Math.round(h * dpr);
+      scene3dCanvas.style.width = `${w}px`;
+      scene3dCanvas.style.height = `${h}px`;
+    }
+    const ctx = scene3dCanvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    scene3d.draw(frame, selected);
+  }
+  scene3dCanvas.addEventListener("mousedown", (e) => {
+    dragging = true;
+    dragX = e.clientX;
+    dragY = e.clientY;
+  });
+  window.addEventListener("mouseup", () => {
+    dragging = false;
+  });
+  scene3dCanvas.addEventListener("mousemove", (e) => {
+    if (!dragging || !scene3d) return;
+    const v = scene3d.view();
+    scene3d.setView(
+      v.yaw + (e.clientX - dragX) * DRAG_SENSITIVITY,
+      v.pitch - (e.clientY - dragY) * DRAG_SENSITIVITY,
+      v.zoom
+    );
+    dragX = e.clientX;
+    dragY = e.clientY;
+    draw();
+  });
+  scene3dCanvas.addEventListener("wheel", (e) => {
+    if (!scene3d) return;
+    e.preventDefault();
+    const v = scene3d.view();
+    scene3d.setView(v.yaw, v.pitch, v.zoom * (1 - e.deltaY * WHEEL_SENSITIVITY));
+    draw();
+  }, { passive: false });
+  scene3dCanvas.addEventListener("mousemove", (e) => {
+    if (view !== "scene3d" || !scene3d || dragging) return;
+    const rect = scene3dCanvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    let best = null;
+    let bestDist = HIT_RADIUS;
+    for (const h of scene3d.heads()) {
+      const d = Math.hypot(h.x - x, h.y - y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = { i: h.i, name: h.name, quad: h.quad, r: h.r, m: h.m };
+      }
+    }
+    if (!best) {
+      tooltip.style.display = "none";
+      hovered = -1;
+      return;
+    }
+    hovered = best.i;
+    tooltip.replaceChildren(
+      el("div", {}, [best.name]),
+      el("div", { class: "page__sub" }, [RRG_QUAD_LABEL[best.quad]]),
+      el("div", { class: "page__sub num" }, [`RS ${best.r.toFixed(2)} / M ${best.m.toFixed(2)}`])
+    );
+    tooltip.style.display = "";
+    tooltip.style.left = `${e.offsetX + 12}px`;
+    tooltip.style.top = `${e.offsetY + 12}px`;
+  });
+  scene3dCanvas.addEventListener("mouseleave", () => {
+    tooltip.style.display = "none";
+  });
+  scene3dCanvas.addEventListener("click", () => {
+    if (hovered >= 0) {
+      selected = selected === hovered ? -1 : hovered;
+      draw();
+    }
+  });
+  function stopPlay() {
+    if (timer) window.clearInterval(timer);
+    timer = null;
+    playing = false;
+    playBtn.textContent = "\u25B6 \u56DE\u653E";
+  }
+  function startPlay(reset) {
+    if (!model) return;
+    playing = true;
+    playBtn.textContent = "\u275A\u275A \u6682\u505C";
+    if (reset && progress >= 1) {
+      progress = 0;
+      range.value = "0";
+      draw();
+    }
+    const stepMs = currentStepMs();
+    updateStepLabel();
+    timer = window.setInterval(() => {
+      if (!model) return;
+      progress += 1 / Math.max(1, model.frames - 1);
+      if (progress >= 1) {
+        progress = 1;
+        stopPlay();
+      }
+      range.value = String(Math.round(progress * RANGE_MAX));
+      draw();
+    }, stepMs);
+  }
+  playBtn.addEventListener("click", () => {
+    if (playing) stopPlay();
+    else startPlay(true);
+  });
+  const root = el("div", {
+    style: { position: "absolute", inset: "0", display: "flex", flexDirection: "column" }
+  }, [
+    el("div", {
+      style: { padding: "8px 14px", borderBottom: "1px solid var(--border)", background: "var(--surface-solid)" }
+    }, [
+      el("div", { class: "row" }, [
+        el("b", {}, ["\u8F6E\u52A8\u8F68\u8FF9\u5206\u6790"]),
+        el("span", { class: "page__sub" }, ["\u7EDF\u8BA1\u8868 \xB7 \u65F6\u95F4\u77E9\u9635 \xB7 2D / 3D \u8F68\u8FF9\uFF0C\u56DB\u89C6\u56FE\u8054\u52A8"]),
+        el("span", { style: { flex: "1" } }),
+        el("span", { class: "page__sub" }, ["\u89C6\u56FE"]),
+        segView,
+        el("span", { class: "page__sub" }, ["\u6392\u5E8F"]),
+        segSort,
+        el("span", { class: "page__sub" }, ["\u6392\u540D"]),
+        segRank,
+        el("span", { class: "page__sub" }, ["\u5468\u671F"]),
+        segPeriod,
+        el("span", { class: "page__sub" }, ["\u901F\u5EA6"]),
+        segSpeed,
+        el("button", { class: "btn btn--sm", onclick: () => void load() }, ["\u5237\u65B0"])
+      ]),
+      el("div", { class: "row", style: { marginTop: "6px" } }, [
+        range,
+        frameLabel,
+        stepLabel,
+        playBtn,
+        el("span", { style: { flex: "1" } }),
+        el("span", { class: "page__sub", title: "\u5355\u5E27\u65F6\u95F4\uFF08\u6BEB\u79D2\uFF0C1x \u57FA\u51C6\uFF09\u3002\u7559\u7A7A=\u81EA\u52A8\uFF1B\u6570\u503C\u8D8A\u5927\u8D8A\u6162\u3002" }, ["\u5355\u5E27\u65F6\u95F4(ms)"]),
+        frameMsInput,
+        el("span", { class: "page__sub", style: { fontSize: "11px" } }, ["\u7559\u7A7A=\u81EA\u52A8\uFF0C\u8D8A\u5927\u8D8A\u6162"])
+      ])
+    ]),
+    viewHost
+  ]);
+  host.style.position = "relative";
+  host.style.height = "100%";
+  host.append(root);
+  syncSegs();
+  await load();
+  if (!series.length) toast("\u884C\u4E1A\u8F6E\u52A8\u6570\u636E\u4E3A\u7A7A\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5", "warn");
+  const onResize = () => {
+    if (model) rebuildModel();
+  };
+  window.addEventListener("resize", onResize);
+  return () => {
+    stopPlay();
+    window.removeEventListener("resize", onResize);
+    scene3d?.destroy();
+  };
+}
+var VIEW_MODES2, RANK_MODES2, SORT_KEYS, BOARD_COUNT2, MATRIX_COLS, MATRIX_ROW_H, MATRIX_LABEL_W, MATRIX_HEAD_H, RANGE_MAX, RECENT_WINDOW2, HIT_RADIUS, SCENE2D_RECENT_WINDOW, DRAG_SENSITIVITY, WHEEL_SENSITIVITY;
+var init_rrgAnalyticsPage = __esm({
+  "src/pages/rrgAnalyticsPage.ts"() {
+    "use strict";
+    init_store();
+    init_rrgData();
+    init_rrg();
+    init_rrgAnalytics();
+    init_rrgScene3d();
+    init_theme();
+    VIEW_MODES2 = [
+      { id: "stats", name: "\u7EDF\u8BA1\u8868", desc: "\u6BCF\u4E2A\u884C\u4E1A\u7684\u5F3A\u5EA6\u3001\u8DEF\u5F84\u3001\u8DE8\u8C61\u9650\u6B21\u6570\u4E0E\u8FD1\u671F\u53D8\u5316\uFF0C\u53EF\u6392\u5E8F" },
+      { id: "matrix", name: "\u65F6\u95F4\u77E9\u9635", desc: "\u6A2A\u8F74\u65F6\u95F4\u3001\u7EB5\u8F74\u884C\u4E1A\u3001\u989C\u8272=\u8C61\u9650\uFF1B\u70B9\u51FB\u683C\u5B50\u8DF3\u5230\u8BE5\u5E27" },
+      { id: "scene2d", name: "2D \u8F68\u8FF9", desc: "\u4F20\u7EDF\u56DB\u8C61\u9650\u6563\u70B9 + \u65F6\u95F4\u6ED1\u6746\uFF0C\u6700\u6613\u8BFB\u7684\u5E73\u9762\u89C6\u56FE" },
+      { id: "scene3d", name: "3D \u8F68\u8FF9", desc: "x=RS\u3001y=\u52A8\u91CF\u3001z=\u65F6\u95F4\uFF1B\u62D6\u52A8\u65CB\u8F6C\u3001\u6EDA\u8F6E\u7F29\u653E" }
+    ];
+    RANK_MODES2 = [
+      { id: "composite", name: "\u7EFC\u5408" },
+      { id: "uniform", name: "\u5747\u5300" },
+      { id: "pctChg", name: "\u6DA8\u5E45" },
+      { id: "amplitude", name: "\u632F\u5E45" },
+      { id: "amount", name: "\u6210\u4EA4\u989D" }
+    ];
+    SORT_KEYS = [
+      { id: "intensity", name: "\u5F3A\u5EA6" },
+      { id: "r", name: "RS" },
+      { id: "crossCount", name: "\u8DE8\u8C61\u9650" },
+      { id: "recentDelta", name: "\u8FD1\u671F\u53D8\u5316" },
+      { id: "pathLength", name: "\u8DEF\u5F84" }
+    ];
+    BOARD_COUNT2 = 10;
+    MATRIX_COLS = 60;
+    MATRIX_ROW_H = 22;
+    MATRIX_LABEL_W = 96;
+    MATRIX_HEAD_H = 18;
+    RANGE_MAX = 1e3;
+    RECENT_WINDOW2 = 5;
+    HIT_RADIUS = 12;
+    SCENE2D_RECENT_WINDOW = 20;
+    DRAG_SENSITIVITY = 8e-3;
+    WHEEL_SENSITIVITY = 12e-4;
+  }
+});
+
 // src/pages/capital.ts
 var capital_exports = {};
 __export(capital_exports, {
-  render: () => render10
+  render: () => render11
 });
-async function render10(host) {
+async function render11(host) {
   const body = el("div");
   async function load() {
     body.replaceChildren(el("div", { class: "empty" }, ["\u52A0\u8F7D\u4E2D\u2026"]));
@@ -10352,9 +11308,9 @@ var init_capital = __esm({
 // src/pages/rhythm.ts
 var rhythm_exports = {};
 __export(rhythm_exports, {
-  render: () => render11
+  render: () => render12
 });
-async function render11(host) {
+async function render12(host) {
   const body = el("div");
   async function load() {
     body.replaceChildren(el("div", { class: "empty" }, ["\u52A0\u8F7D\u4E2D\u2026"]));
@@ -10454,9 +11410,9 @@ var init_rhythm = __esm({
 // src/pages/dragon.ts
 var dragon_exports = {};
 __export(dragon_exports, {
-  render: () => render12
+  render: () => render13
 });
-async function render12(host) {
+async function render13(host) {
   const body = el("div");
   async function load() {
     body.replaceChildren(el("div", { class: "empty" }, ["\u52A0\u8F7D\u4E2D\u2026"]));
@@ -10525,12 +11481,12 @@ var init_dragon = __esm({
 // src/pages/notes.ts
 var notes_exports = {};
 __export(notes_exports, {
-  render: () => render13
+  render: () => render14
 });
 function newId() {
   return `n_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
-async function render13(host) {
+async function render14(host) {
   const list = el("div", { class: "col" });
   const editor = el("textarea", { class: "textarea", placeholder: "\u8BB0\u5F55\u4F60\u7684\u590D\u76D8\u601D\u8DEF\u3001\u4EA4\u6613\u8BA1\u5212\u4E0E\u7ED3\u8BBA\u2026" });
   const titleInput = el("input", { class: "input", placeholder: "\u6807\u9898" });
@@ -10640,9 +11596,9 @@ var init_notes = __esm({
 // src/pages/news.ts
 var news_exports = {};
 __export(news_exports, {
-  render: () => render14
+  render: () => render15
 });
-async function render14(host) {
+async function render15(host) {
   const body = el("div", { class: "col" });
   const input = el("input", {
     class: "input",
@@ -10709,9 +11665,9 @@ var init_news = __esm({
 // src/pages/research.ts
 var research_exports = {};
 __export(research_exports, {
-  render: () => render15
+  render: () => render16
 });
-async function render15(host) {
+async function render16(host) {
   let tab = "graph";
   let industry = "";
   const body = el("div");
@@ -10994,7 +11950,7 @@ var init_style = __esm({
 // src/pages/style.ts
 var style_exports = {};
 __export(style_exports, {
-  render: () => render16
+  render: () => render17
 });
 function cnDayStr(t) {
   const d = new Date(t + 8 * 36e5);
@@ -11012,7 +11968,7 @@ function buildModel(series) {
   });
   return { series, timeline, values };
 }
-async function render16(host) {
+async function render17(host) {
   const body = el("div");
   let cleanup = null;
   const theme = store.get().settings.theme;
@@ -11306,9 +12262,9 @@ var init_style2 = __esm({
 // src/pages/backtest.ts
 var backtest_exports = {};
 __export(backtest_exports, {
-  render: () => render17
+  render: () => render18
 });
-async function render17(host, _params) {
+async function render18(host, _params) {
   let secid = "1.600519";
   let secName = "\u8D35\u5DDE\u8305\u53F0";
   let klt = 101;
@@ -11787,9 +12743,9 @@ var init_backtest = __esm({
 // src/pages/stats.ts
 var stats_exports = {};
 __export(stats_exports, {
-  render: () => render18
+  render: () => render19
 });
-async function render18(host) {
+async function render19(host) {
   const body = el("div");
   async function load() {
     body.replaceChildren(el("div", { class: "empty" }, ["\u52A0\u8F7D\u4E2D\u2026"]));
@@ -11909,9 +12865,9 @@ var init_stats = __esm({
 // src/pages/me.ts
 var me_exports = {};
 __export(me_exports, {
-  render: () => render19
+  render: () => render20
 });
-async function render19(host, _params) {
+async function render20(host, _params) {
   let cycle = "monthly";
   let tiers = store.get().tiers;
   let codeSent = false;
@@ -11971,7 +12927,7 @@ async function render19(host, _params) {
         const t = store.get().tiers.find((x) => x.id === account.user?.tier) ?? store.get().tier;
         store.set({ tier: t });
         toast("\u767B\u5F55\u6210\u529F", "ok");
-        render22();
+        render23();
       }).catch((e) => {
         toast(`\u767B\u5F55\u5931\u8D25\uFF1A${e.message}`, "warn");
       }).finally(() => {
@@ -12014,7 +12970,7 @@ async function render19(host, _params) {
           onclick: () => {
             void store.pushCloud().then(() => {
               toast("\u5DF2\u63A8\u9001\u81EA\u9009\u3001\u7B14\u8BB0\u4E0E\u63D0\u9192\u5230\u4E91\u7AEF", "ok");
-              render22();
+              render23();
             });
           }
         }, ["\u7ACB\u5373\u540C\u6B65"]),
@@ -12023,7 +12979,7 @@ async function render19(host, _params) {
           onclick: () => {
             void store.logout().then(() => {
               toast("\u5DF2\u9000\u51FA\u767B\u5F55", "info");
-              render22();
+              render23();
             });
           }
         }, ["\u9000\u51FA\u767B\u5F55"])
@@ -12088,7 +13044,7 @@ async function render19(host, _params) {
       const t = store.get().tiers.find((x) => x.id === account.user?.tier) ?? store.get().tier;
       store.set({ tier: t });
       toast(`\u5DF2\u767B\u5F55\u6D4B\u8BD5\u4F1A\u5458\uFF1A${account.user?.nickname ?? phone}`, "ok");
-      render22();
+      render23();
     } catch (e) {
       toast(`\u6D4B\u8BD5\u767B\u5F55\u5931\u8D25\uFF1A${e.message}`, "warn");
     }
@@ -12101,7 +13057,7 @@ async function render19(host, _params) {
     try {
       await store.purchaseTier(tierId, "yearly");
       toast(`\u5DF2\u5207\u6362\u5230 ${tiers.find((t) => t.id === tierId)?.name ?? tierId}`, "ok");
-      render22();
+      render23();
     } catch (e) {
       toast(`\u5207\u6362\u5931\u8D25\uFF1A${e.message}`, "warn");
     }
@@ -12263,7 +13219,7 @@ async function render19(host, _params) {
     try {
       await store.purchaseTier(tierId, cycle);
       toast("\u8BA2\u9605\u6210\u529F", "ok");
-      render22();
+      render23();
     } catch (e) {
       toast(`\u8BA2\u9605\u5931\u8D25\uFF1A${e.message}`, "warn");
     }
@@ -12282,7 +13238,7 @@ async function render19(host, _params) {
         store.set({ tier: t });
       }
       toast("\u5DF2\u6062\u590D\u8D2D\u4E70\u8BB0\u5F55", "ok");
-      render22();
+      render23();
     } catch (e) {
       toast(`\u6062\u590D\u8D2D\u4E70\u5931\u8D25\uFF1A${e.message}`, "warn");
     }
@@ -12297,7 +13253,7 @@ async function render19(host, _params) {
           onclick: () => {
             store.set({ settings: { ...store.get().settings, theme: t.id } });
             applyTheme(t.id);
-            render22();
+            render23();
           }
         }, [t.n])
       );
@@ -12331,7 +13287,7 @@ async function render19(host, _params) {
             const cur = store.get().settings.defaultIndicators;
             const next = on ? cur.filter((x) => x !== ind.id) : [...cur, ind.id];
             store.set({ settings: { ...store.get().settings, defaultIndicators: next } });
-            render22();
+            render23();
           }
         }, [ind.name]);
       })
@@ -12350,7 +13306,7 @@ async function render19(host, _params) {
       ])
     ]);
   }
-  function render22() {
+  function render23() {
     const user = store.get().account.user;
     const children = [];
     if (!user) {
@@ -12395,7 +13351,7 @@ async function render19(host, _params) {
   } catch {
     testAccounts = [];
   }
-  render22();
+  render23();
   return () => void 0;
 }
 var CYCLES, CANDLE_STYLES;
@@ -12938,13 +13894,13 @@ var init_f10 = __esm({
 var stock_exports = {};
 __export(stock_exports, {
   openStock: () => openStock,
-  render: () => render20
+  render: () => render21
 });
 function cnDayStr2(t) {
   const d = new Date(t + 8 * 36e5);
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
 }
-async function render20(host, params) {
+async function render21(host, params) {
   let secid = params.secid ? String(params.secid) : "";
   let klt = 101;
   let fqt = 1;
@@ -14104,9 +15060,9 @@ var init_drawing = __esm({
 // src/pages/drawing.ts
 var drawing_exports = {};
 __export(drawing_exports, {
-  render: () => render21
+  render: () => render22
 });
-async function render21(host, _params) {
+async function render22(host, _params) {
   const settings = store.get().settings;
   let tool = "none";
   let chart = null;
@@ -14316,6 +15272,13 @@ var PAGES = [
   { id: "alerts", name: "\u8B66\u62A5", load: () => Promise.resolve().then(() => (init_alerts2(), alerts_exports)) },
   { id: "heatmap", name: "\u70ED\u529B\u56FE", flush: true, load: () => Promise.resolve().then(() => (init_heatmapPage(), heatmapPage_exports)) },
   { id: "rrg", name: "\u76F8\u5BF9\u8F6E\u52A8", feature: "rrg", flush: true, load: () => Promise.resolve().then(() => (init_rrgPage(), rrgPage_exports)) },
+  {
+    id: "rrgAnalytics",
+    name: "\u8F6E\u52A8\u5206\u6790",
+    feature: "rrg",
+    flush: true,
+    load: () => Promise.resolve().then(() => (init_rrgAnalyticsPage(), rrgAnalyticsPage_exports))
+  },
   { id: "capital", name: "\u8D44\u91D1\u76D1\u63A7", feature: "capital", load: () => Promise.resolve().then(() => (init_capital(), capital_exports)) },
   { id: "rhythm", name: "\u8282\u594F", load: () => Promise.resolve().then(() => (init_rhythm(), rhythm_exports)) },
   { id: "dragon", name: "\u9F99\u864E\u699C", load: () => Promise.resolve().then(() => (init_dragon(), dragon_exports)) },
