@@ -11870,7 +11870,12 @@ async function render13(host) {
                   "tbody",
                   {},
                   r.limitUpLeaders.map(
-                    (q) => el("tr", {}, [
+                    (q) => el("tr", {
+                      // 个股行双击打开详情（K线 + 分时），与行情表交互一致
+                      ondblclick: () => openStock(q.secid),
+                      title: "\u53CC\u51FB\u67E5\u770B\u4E2A\u80A1 K \u7EBF\u4E0E\u5206\u65F6",
+                      style: { cursor: "pointer" }
+                    }, [
                       el("td", {}, [q.name]),
                       el("td", { class: "num up" }, [String(q._consecutive ?? 1)]),
                       el("td", { class: `num ${pctClass(q.pct)}` }, [fmtPct(q.pct)]),
@@ -11922,6 +11927,7 @@ var init_rhythm = __esm({
     "use strict";
     init_api();
     init_store();
+    init_nav();
     init_polling();
     init_table();
   }

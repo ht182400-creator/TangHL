@@ -4,6 +4,7 @@
 
 import { api } from '../core/api';
 import { el } from '../core/store';
+import { openStock } from '../core/nav';
 import { startPolling } from '../core/polling';
 import { fmtAmount, fmtOrDash, fmtPct, pctClass } from './table';
 
@@ -52,7 +53,12 @@ export async function render(host: HTMLElement): Promise<() => void> {
                   'tbody',
                   {},
                   r.limitUpLeaders.map((q) =>
-                    el('tr', {}, [
+                    el('tr', {
+                      // 个股行双击打开详情（K线 + 分时），与行情表交互一致
+                      ondblclick: () => openStock(q.secid),
+                      title: '双击查看个股 K 线与分时',
+                      style: { cursor: 'pointer' },
+                    }, [
                       el('td', {}, [q.name]),
                       el('td', { class: 'num up' }, [String((q as unknown as { _consecutive?: number })._consecutive ?? 1)]),
                       el('td', { class: `num ${pctClass(q.pct)}` }, [fmtPct(q.pct)]),
