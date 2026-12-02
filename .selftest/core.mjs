@@ -3050,21 +3050,25 @@ async function render2(host, _params) {
       return el("div", { class: "empty" }, [`\u677F\u5757\u6570\u636E\u52A0\u8F7D\u5931\u8D25\uFF1A${e.message}`]);
     }
   }
+  let thumbRects = [];
+  const thumbQuotes = /* @__PURE__ */ new Map();
   async function loadHeatThumb(canvas) {
     try {
-      const list = await api.getList("all", { sort: "amount", size: 400 });
+      const list = await api.getList("all", { sort: "amount", size: HEAT_THUMB_SIZE });
+      thumbQuotes.clear();
+      for (const q of list.items) thumbQuotes.set(q.code, q);
       const items = list.items.map((q) => ({
         code: q.code,
         name: q.name,
-        value: q.amount,
+        // 盘前成交额为 0 时用总市值兜底，避免缩略图整片空白
+        value: q.amount > 0 ? q.amount : q.marketCap ?? 0,
         pct: q.pct,
         group: q.industry ?? "\u5176\u4ED6",
         groupName: q.industry ?? "\u5176\u4ED6"
-      }));
-      const groups = buildHeatGroups(items, "avg");
+      })).filter((it) => it.value > 0);
       const rect = canvas.getBoundingClientRect();
-      const w = Math.max(120, rect.width || 600);
-      const h = Math.max(90, rect.height || 160);
+      const w = Math.max(HEAT_THUMB_MIN_W, rect.width || 600);
+      const h = Math.max(HEAT_THUMB_MIN_H, rect.height || 160);
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
@@ -3072,14 +3076,32 @@ async function render2(host, _params) {
       if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      const rects = squarify(groups.flatMap((g) => g.items), { x: 0, y: 0, w, h });
-      for (const r of rects) {
+      thumbRects = squarify(items, { x: 0, y: 0, w, h });
+      ctx.textBaseline = "middle";
+      ctx.font = '10px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+      for (const r of thumbRects) {
         const [cr, cg, cb] = pctToRgb(r.item.pct);
         ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
         ctx.fillRect(r.x, r.y, Math.max(0, r.w - 1), Math.max(0, r.h - 1));
+        if (r.w >= HEAT_THUMB_LABEL_W && r.h >= HEAT_THUMB_LABEL_H) {
+          ctx.fillStyle = "rgba(255,255,255,.92)";
+          ctx.fillText(r.item.name, r.x + 3, r.y + (r.h >= HEAT_THUMB_PCT_H ? r.h / 2 - 6 : r.h / 2), r.w - 6);
+          if (r.h >= HEAT_THUMB_PCT_H) {
+            ctx.fillStyle = "rgba(255,255,255,.75)";
+            ctx.fillText(fmtPct(r.item.pct), r.x + 3, r.y + r.h / 2 + 9, r.w - 6);
+          }
+        }
       }
-    } catch {
+    } catch (e) {
+      console.warn("[home] \u70ED\u529B\u7F29\u7565\u56FE\u52A0\u8F7D\u5931\u8D25", e);
     }
+  }
+  function hitThumb(x, y) {
+    for (let i = thumbRects.length - 1; i >= 0; i--) {
+      const r = thumbRects[i];
+      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return r;
+    }
+    return null;
   }
   async function load() {
     body.replaceChildren(el("div", { class: "empty" }, ["\u52A0\u8F7D\u4E2D\u2026"]));
@@ -3089,7 +3111,52 @@ async function render2(host, _params) {
       loadBoards()
     ]);
     const canvas = el("canvas", {
-      style: { width: "100%", height: "170px", display: "block" }
+      style: { width: "100%", height: "170px", display: "block", cursor: "pointer" }
+    });
+    const heatTip = el("div", {
+      class: "card",
+      style: {
+        position: "absolute",
+        display: "none",
+        pointerEvents: "none",
+        zIndex: "5",
+        padding: "4px 6px",
+        fontSize: "11px",
+        lineHeight: "1.5",
+        whiteSpace: "pre-line"
+      }
+    });
+    const heatWrap = el("div", { style: { position: "relative" } }, [canvas, heatTip]);
+    canvas.addEventListener("mousemove", (e) => {
+      try {
+        const box = canvas.getBoundingClientRect();
+        const r = hitThumb(e.clientX - box.left, e.clientY - box.top);
+        if (!r) {
+          heatTip.style.display = "none";
+          return;
+        }
+        const q = thumbQuotes.get(r.item.code);
+        heatTip.textContent = `${r.item.name}\u3000${fmtPct(r.item.pct)}
+\u6210\u4EA4\u989D ${fmtAmount(q?.amount ?? r.item.value)}`;
+        heatTip.style.display = "block";
+        heatTip.style.left = `${Math.max(0, Math.min(e.clientX - box.left + 8, box.width - 150))}px`;
+        heatTip.style.top = `${Math.max(0, e.clientY - box.top - 34)}px`;
+      } catch (err) {
+        console.warn("[home] \u70ED\u529B\u7F29\u7565\u56FE\u60AC\u6D6E\u8BFB\u6570\u5F02\u5E38", err);
+      }
+    });
+    canvas.addEventListener("mouseleave", () => {
+      heatTip.style.display = "none";
+    });
+    canvas.addEventListener("click", (e) => {
+      try {
+        const box = canvas.getBoundingClientRect();
+        const r = hitThumb(e.clientX - box.left, e.clientY - box.top);
+        const q = r ? thumbQuotes.get(r.item.code) : void 0;
+        if (q) openStock(q.secid);
+      } catch (err) {
+        console.warn("[home] \u70ED\u529B\u7F29\u7565\u56FE\u70B9\u51FB\u5F02\u5E38", err);
+      }
     });
     body.replaceChildren(
       el("div", { class: "grid grid--4", style: { marginBottom: "12px" } }, indexCards),
@@ -3106,9 +3173,10 @@ async function render2(host, _params) {
       el("div", { class: "card", style: { marginBottom: "12px" } }, [
         el("div", { class: "card__title" }, [
           "\u5168\u5E02\u573A\u70ED\u529B\u7F29\u7565",
-          el("span", { class: "sp" }, ["\u6309\u6210\u4EA4\u989D\u7740\u8272\uFF0C\u7EA2\u8272\u4E3A\u6DA8"])
+          el("span", { class: "sp" }, ["\u9762\u79EF=\u6210\u4EA4\u989D\uFF0C\u989C\u8272=\u6DA8\u8DCC\u5E45\uFF0C\u70B9\u51FB\u8272\u5757\u770B\u4E2A\u80A1"]),
+          el("button", { class: "btn btn--sm", onclick: () => goPage2("heatmap") }, ["\u5B8C\u6574\u70ED\u529B\u56FE"])
         ]),
-        canvas
+        heatWrap
       ]),
       el("div", { class: "grid grid--4" }, SHORTCUTS.map(
         (s) => el("div", {
@@ -3137,13 +3205,14 @@ async function render2(host, _params) {
   await load();
   return startPolling(() => void load(), 6e4, "home");
 }
-var INDEXES, SHORTCUTS;
+var INDEXES, SHORTCUTS, HEAT_THUMB_SIZE, HEAT_THUMB_MIN_W, HEAT_THUMB_MIN_H, HEAT_THUMB_LABEL_W, HEAT_THUMB_LABEL_H, HEAT_THUMB_PCT_H;
 var init_home = __esm({
   "src/pages/home.ts"() {
     "use strict";
     init_api();
     init_store();
     init_polling();
+    init_nav();
     init_table();
     init_heatmap();
     init_secid();
@@ -3160,6 +3229,12 @@ var init_home = __esm({
       { page: "rrg", name: "\u76F8\u5BF9\u8F6E\u52A8", desc: "\u884C\u4E1A\u76F8\u5BF9\u5F3A\u5F31\u8C61\u9650" },
       { page: "backtest", name: "\u56DE\u6D4B", desc: "\u7B56\u7565\u811A\u672C\u5386\u53F2\u56DE\u653E" }
     ];
+    HEAT_THUMB_SIZE = 400;
+    HEAT_THUMB_MIN_W = 120;
+    HEAT_THUMB_MIN_H = 90;
+    HEAT_THUMB_LABEL_W = 54;
+    HEAT_THUMB_LABEL_H = 18;
+    HEAT_THUMB_PCT_H = 30;
   }
 });
 
