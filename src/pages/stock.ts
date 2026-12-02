@@ -34,6 +34,7 @@ import { openScriptPanel } from '../ui/scriptPanel';
 import { buildF10Card } from './f10';
 import { buildDtFinanceCard } from './dtFinance';
 import { buildShareholdersCard, buildLhbCard, buildNorthCard, openAnnouncement } from './dtExtra';
+import { buildDtMarketCards } from './dtMarket';
 import type { DtFinanceFull, DtShareholders, DtNorth } from '../core/api';
 import { fmtAmount, fmtNum, fmtOrDash, pctClass } from './table';
 import type { Bar, CapitalFlowSummary, Fundamentals, Klt, KlineSeries, NewsItem, Quote, Security } from '../core/types';
@@ -470,6 +471,9 @@ export async function render(host: HTMLElement, params: Record<string, unknown>)
       api.getDtLhb(secid, 5).then((data) => ({ data })).catch((e: Error) => ({ data: null, error: e.message }));
     const northPromise: Promise<{ data: DtNorth | null; error?: string }> =
       api.getDtNorth(secid, 5).then((data) => ({ data })).catch((e: Error) => ({ data: null, error: e.message }));
+    /** 市场综合（区间/预测/多空/两融/近5日主力）：复用已有的 full 接口，无新后端 */
+    const marketPromise: Promise<Record<string, unknown> | null> =
+      api.getDtFull(secid).catch(() => null);
 
     /* --- F10（官网 9 个子页） --- */
     let f10: Fundamentals | null = null;
@@ -525,6 +529,10 @@ export async function render(host: HTMLElement, params: Record<string, unknown>)
     cards.push(buildLhbCard(lhb.data, lhb.error));
     const north = await northPromise;
     cards.push(buildNorthCard(north.data, north.error));
+
+    /* --- 市场综合（区间/预测/多空/两融/近5日主力） --- */
+    const market = await marketPromise;
+    cards.push(...buildDtMarketCards(market, quote?.price ?? undefined));
 
     /* --- F10 面板 --- */
     cards.push(buildF10Card({ fundamentals: f10, news: newsList, error: f10Err }));

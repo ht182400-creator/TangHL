@@ -2060,27 +2060,27 @@ function catmullRom(points) {
   return out;
 }
 function cumulativeGain(s, frame2) {
-  const pct = s.pct;
-  if (!pct || !pct.length) return 0;
+  const pct2 = s.pct;
+  if (!pct2 || !pct2.length) return 0;
   let e = 1;
-  const last = Math.min(frame2, pct.length - 1);
+  const last = Math.min(frame2, pct2.length - 1);
   for (let p = 0; p <= last; p++) {
-    const v = pct[p];
+    const v = pct2[p];
     if (!isFinite(v)) continue;
     e *= 1 + v / 100;
   }
   return (e - 1) * 100;
 }
 function amountWeighted(s, frame2) {
-  const pct = s.pct;
+  const pct2 = s.pct;
   const amt = s.amt;
-  const last = pct ? Math.min(frame2, pct.length - 1) : frame2;
+  const last = pct2 ? Math.min(frame2, pct2.length - 1) : frame2;
   const useAmt = !!amt && amt.length > 0;
   let num3 = 0;
   let den = 0;
   for (let p = 0; p <= last; p++) {
     const w = Math.pow(0.5, (frame2 - p) / RANK_DECAY);
-    const pv = pct && p < pct.length && isFinite(pct[p]) ? pct[p] : 0;
+    const pv = pct2 && p < pct2.length && isFinite(pct2[p]) ? pct2[p] : 0;
     if (useAmt) {
       const a = p < amt.length && isFinite(amt[p]) ? amt[p] : 0;
       num3 += pv * a * w;
@@ -2095,7 +2095,7 @@ function amountWeighted(s, frame2) {
   den = 0;
   for (let p = 0; p <= last; p++) {
     const w = Math.pow(0.5, (frame2 - p) / RANK_DECAY);
-    const pv = pct && p < pct.length && isFinite(pct[p]) ? pct[p] : 0;
+    const pv = pct2 && p < pct2.length && isFinite(pct2[p]) ? pct2[p] : 0;
     num3 += pv * w;
     den += w;
   }
@@ -2935,10 +2935,10 @@ function squarify(items, rect) {
   }
   return out;
 }
-function pctToRgb(pct) {
-  if (!isFinite(pct)) return [HEAT_FLAT_RGB[0], HEAT_FLAT_RGB[1], HEAT_FLAT_RGB[2]];
-  const i = Math.pow(Math.min(Math.abs(pct), 10) / 10, 0.7);
-  const base = pct > 0 ? HEAT_UP_RGB : pct < 0 ? HEAT_DOWN_RGB : HEAT_FLAT_RGB;
+function pctToRgb(pct2) {
+  if (!isFinite(pct2)) return [HEAT_FLAT_RGB[0], HEAT_FLAT_RGB[1], HEAT_FLAT_RGB[2]];
+  const i = Math.pow(Math.min(Math.abs(pct2), 10) / 10, 0.7);
+  const base = pct2 > 0 ? HEAT_UP_RGB : pct2 < 0 ? HEAT_DOWN_RGB : HEAT_FLAT_RGB;
   return [
     Math.round(22 + (base[0] - 22) * i),
     Math.round(22 + (base[1] - 22) * i),
@@ -5121,8 +5121,8 @@ function createChart(container, opts) {
     }
     const b = spec.bars[ch.i];
     if (b) {
-      const pct = Number.isFinite(b.pct) ? b.pct : 0;
-      const txt = `\u5F00 ${b.open.toFixed(2)}  \u9AD8 ${b.high.toFixed(2)}  \u4F4E ${b.low.toFixed(2)}  \u6536 ${b.close.toFixed(2)}  \u91CF ${fmtVol(b.volume)}  ${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%`;
+      const pct2 = Number.isFinite(b.pct) ? b.pct : 0;
+      const txt = `\u5F00 ${b.open.toFixed(2)}  \u9AD8 ${b.high.toFixed(2)}  \u4F4E ${b.low.toFixed(2)}  \u6536 ${b.close.toFixed(2)}  \u91CF ${fmtVol(b.volume)}  ${pct2 >= 0 ? "+" : ""}${pct2.toFixed(2)}%`;
       ctx.font = `11px ${theme.fontFamily}`;
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
@@ -6953,8 +6953,8 @@ var heatRank_exports = {};
 __export(heatRank_exports, {
   createHeatRank: () => createHeatRank
 });
-function fmtPct2(pct) {
-  return `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%`;
+function fmtPct2(pct2) {
+  return `${pct2 >= 0 ? "+" : ""}${pct2.toFixed(2)}%`;
 }
 function fmtValue(v) {
   if (!Number.isFinite(v)) return "\u2014";
@@ -6962,8 +6962,8 @@ function fmtValue(v) {
   if (v >= 1e4) return `${(v / 1e4).toFixed(2)}\u4E07`;
   return v.toFixed(0);
 }
-function pctClass2(pct) {
-  return pct > 0 ? "up" : pct < 0 ? "down" : "flat";
+function pctClass2(pct2) {
+  return pct2 > 0 ? "up" : pct2 < 0 ? "down" : "flat";
 }
 function createHeatRank(host, opts = {}) {
   const limit = opts.limit && opts.limit > 0 ? opts.limit : DEFAULT_RANK_LIMIT;
@@ -9294,8 +9294,8 @@ function createHeatRenderer(host, opts = {}) {
       ctx.fillRect(g.x, g.y, g.w, h2);
       ctx.fillStyle = "#EEF1F5";
       const ext = opts.groupPct?.(g.group.name);
-      const pct = ext === null || ext === void 0 ? g.group.avgPct : ext;
-      const label = g.w > 70 ? `${g.group.name}  ${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%` : g.group.name;
+      const pct2 = ext === null || ext === void 0 ? g.group.avgPct : ext;
+      const label = g.w > 70 ? `${g.group.name}  ${pct2 >= 0 ? "+" : ""}${pct2.toFixed(2)}%` : g.group.name;
       ctx.fillText(label, g.x + 4, g.y + h2 / 2, Math.max(10, g.w - 8));
     }
   }
@@ -11603,7 +11603,7 @@ async function render12(host, _params) {
     const plotH = h - QUAD_PAD * 2;
     const cx = QUAD_PAD + plotW / 2;
     const cy = QUAD_PAD + plotH / 2;
-    const px = (pct) => cx + pct / maxPct * (plotW / 2);
+    const px = (pct2) => cx + pct2 / maxPct * (plotW / 2);
     const py = (rate) => cy - rate / maxRate * (plotH / 2);
     const quads = [
       { q: "strongIn", x: cx + 8, y: QUAD_PAD + 14, label: "\u987A\u52BF\u62A2\u7B79 \xB7 \u6DA8\u4E14\u6D41\u5165" },
@@ -12213,7 +12213,7 @@ async function render16(host) {
           class: "page__sub",
           style: { whiteSpace: "normal", marginTop: "6px", display: "none" }
         }, [it.summary || "\u8BE5\u6761\u8D44\u8BAF\u6682\u65E0\u66F4\u591A\u5185\u5BB9"]);
-        const card = el("div", {
+        const card2 = el("div", {
           class: "card",
           style: { padding: "12px", cursor: it.url ? "pointer" : "default" },
           title: it.url ? "\u70B9\u51FB\u6253\u5F00\u539F\u6587" : "\u70B9\u51FB\u5C55\u5F00\u5185\u5BB9",
@@ -12232,7 +12232,7 @@ async function render16(host) {
           el("div", { class: "page__sub", style: { whiteSpace: "normal" } }, [it.summary || it.source]),
           detail
         ]);
-        body.append(card);
+        body.append(card2);
       }
     } catch (e) {
       body.replaceChildren(el("div", { class: "empty" }, [`\u52A0\u8F7D\u5931\u8D25\uFF1A${e.message}`]));
@@ -12631,7 +12631,7 @@ async function render18(host) {
       const t1 = model.timeline[model.timeline.length - 1];
       const rangeText = t0 && t1 ? `${cnDayStr(t0)} ~ ${cnDayStr(t1)}\uFF08${model.timeline.length} \u4E2A\u4EA4\u6613\u65E5\uFF09` : "\u2014";
       const canvas = el("canvas", { style: { width: "100%", height: "300px", display: "block" } });
-      const card = el("div", { class: "card" }, [
+      const card2 = el("div", { class: "card" }, [
         el("div", { class: "card__title" }, [
           "\u98CE\u683C\u76F8\u5BF9\u5F3A\u5F31\u66F2\u7EBF\uFF08\u57FA\u51C6=100\uFF09",
           el("span", { class: "sp" }, [rangeText])
@@ -12652,7 +12652,7 @@ async function render18(host) {
           ]))
         )
       ]);
-      body.replaceChildren(card, terms, el(
+      body.replaceChildren(card2, terms, el(
         "div",
         { class: "grid grid--2", style: { marginTop: "12px" } },
         styles.map((s) => {
@@ -14254,19 +14254,19 @@ function empty(text) {
 }
 function overviewBody(f) {
   const rows = [];
-  const kv2 = (k, v) => {
+  const kv3 = (k, v) => {
     rows.push(el("div", { class: "stock__kv" }, [
       el("span", { class: "stock__k" }, [k]),
       el("span", { class: "stock__v num" }, [v])
     ]));
   };
-  kv2("\u6240\u5C5E\u884C\u4E1A", f.industry || "\u2014");
-  kv2("\u4E0A\u5E02\u65E5\u671F", f.listDate || "\u2014");
-  kv2("\u603B\u80A1\u672C", fmtAmount(f.totalShares));
-  kv2("\u6D41\u901A\u80A1\u672C", fmtAmount(f.floatShares));
-  kv2("\u5458\u5DE5\u4EBA\u6570", f.employees === null ? "\u2014" : String(f.employees));
-  kv2("\u5B98\u7F51", f.website || "\u2014");
-  kv2("\u4E3B\u8425\u753B\u50CF", f.portrait?.text ? f.portrait.text.slice(0, 40) + "\u2026" : "\u2014");
+  kv3("\u6240\u5C5E\u884C\u4E1A", f.industry || "\u2014");
+  kv3("\u4E0A\u5E02\u65E5\u671F", f.listDate || "\u2014");
+  kv3("\u603B\u80A1\u672C", fmtAmount(f.totalShares));
+  kv3("\u6D41\u901A\u80A1\u672C", fmtAmount(f.floatShares));
+  kv3("\u5458\u5DE5\u4EBA\u6570", f.employees === null ? "\u2014" : String(f.employees));
+  kv3("\u5B98\u7F51", f.website || "\u2014");
+  kv3("\u4E3B\u8425\u753B\u50CF", f.portrait?.text ? f.portrait.text.slice(0, 40) + "\u2026" : "\u2014");
   return el("div", { class: "col" }, [
     el("div", { class: "stock__kvgrid" }, rows),
     f.mainBusiness ? el("div", { class: "stock__desc" }, [el("b", {}, ["\u4E3B\u8425\u4E1A\u52A1"]), el("span", {}, [f.mainBusiness])]) : null,
@@ -14723,8 +14723,8 @@ function diagnoseBody(d) {
     el("div", { class: "grid grid--2" }, [kvList(dims), kvList(detail)])
   ]);
 }
-function trendBody2(card) {
-  const t = card?.trend;
+function trendBody2(card2) {
+  const t = card2?.trend;
   const periods = t?.periods ?? [];
   if (!periods.length) return el("div", { class: "empty" }, ["\u6210\u957F\u8D8B\u52BF\u6682\u65E0\u6570\u636E"]);
   const rows = [];
@@ -14768,10 +14768,10 @@ function trendBody2(card) {
     table2(["\u6307\u6807", ...periods.map(shortPeriod)], rows)
   ]);
 }
-function valuationBody(card) {
-  if (!card) return el("div", { class: "empty" }, ["\u4F30\u503C\u6570\u636E\u6682\u65E0"]);
-  const v = card.valuation ?? {};
-  const latest = card.latest ?? {};
+function valuationBody(card2) {
+  if (!card2) return el("div", { class: "empty" }, ["\u4F30\u503C\u6570\u636E\u6682\u65E0"]);
+  const v = card2.valuation ?? {};
+  const latest = card2.latest ?? {};
   return el("div", { class: "grid grid--2" }, [
     kvList([
       ["\u73B0\u4EF7", cell(v.price)],
@@ -14833,8 +14833,8 @@ function changesBody(t) {
     const last = r.values?.[r.values.length - 1];
     const prev = r.values?.[r.values.length - 2];
     if (last == null || prev == null || !Number.isFinite(last) || !Number.isFinite(prev) || prev === 0) return null;
-    const pct = (last - prev) / Math.abs(prev) * 100;
-    return { label: r.label, pct, magnitude: Math.abs(pct) };
+    const pct2 = (last - prev) / Math.abs(prev) * 100;
+    return { label: r.label, pct: pct2, magnitude: Math.abs(pct2) };
   }).filter((x) => x !== null).sort((a, b) => b.magnitude - a.magnitude).slice(0, 12);
   if (!rows.length) return el("div", { class: "empty" }, ["\u65E0\u53EF\u8BA1\u7B97\u7684\u6709\u6548\u53D8\u52A8"]);
   return el("div", { class: "col" }, [
@@ -15193,6 +15193,123 @@ var init_dtExtra = __esm({
   }
 });
 
+// src/pages/dtMarket.ts
+function kv2(label, value, cls = "") {
+  return el("div", { class: "stock__kv" }, [
+    el("span", { class: "stock__k" }, [label]),
+    el("span", { class: `stock__v num ${cls}` }, [value])
+  ]);
+}
+function card(title, badge, body) {
+  return el("div", { class: "card" }, [
+    el("div", { class: "card__title" }, [title, el("span", { class: "sp" }, [badge])]),
+    body
+  ]);
+}
+function pct(v) {
+  return v == null || !Number.isFinite(v) ? "\u2014" : `${fmtNum(v)}%`;
+}
+function buildStatsCard(d, price) {
+  const s = d.stats;
+  if (!s) return card("\u533A\u95F4\u6DA8\u8DCC", "\u2014", el("div", { class: "empty" }, ["\u533A\u95F4\u7EDF\u8BA1\u6682\u65E0\u6570\u636E"]));
+  const hi = s.hi_1y;
+  const lo = s.lo_1y;
+  const hasRange = hi != null && lo != null && hi > lo && price != null && Number.isFinite(price);
+  const fromHigh = hasRange ? (price - hi) / hi * 100 : null;
+  return card("\u533A\u95F4\u6DA8\u8DCC", `${s.pct_60d == null ? "\u2014" : pct(s.pct_60d)} / 60\u65E5`, el("div", { class: "col" }, [
+    el("div", { class: "stock__kvgrid" }, [
+      kv2("\u8FD1 60 \u65E5", pct(s.pct_60d), s.pct_60d == null ? "" : pctClass(s.pct_60d)),
+      kv2("\u8FD1 360 \u65E5", pct(s.pct_360d), s.pct_360d == null ? "" : pctClass(s.pct_360d)),
+      kv2("\u5E74\u521D\u81F3\u4ECA", pct(s.pct_ytd), s.pct_ytd == null ? "" : pctClass(s.pct_ytd)),
+      kv2("\u4E00\u5E74\u6700\u9AD8", hi == null ? "\u2014" : fmtNum(hi, 2)),
+      kv2("\u4E00\u5E74\u6700\u4F4E", lo == null ? "\u2014" : fmtNum(lo, 2)),
+      ...fromHigh != null ? [kv2("\u8DDD\u4E00\u5E74\u9AD8\u70B9", pct(fromHigh), pctClass(fromHigh))] : []
+    ]),
+    el("div", { class: "page__sub" }, ["\u6DA8\u8DCC\u5E45\u53E3\u5F84\uFF1A\u533A\u95F4\u9996\u672B\u6536\u76D8\u4EF7\uFF1B\u4E00\u5E74\u9AD8\u4F4E\u4E3A\u65E5 K \u6781\u503C"])
+  ]));
+}
+function buildForecastCard(d) {
+  const f = d.forecast;
+  if (!f || f.org_num == null) {
+    return card("\u76C8\u5229\u9884\u6D4B", "\u2014", el("div", { class: "empty" }, ["\u76C8\u5229\u9884\u6D4B\u6682\u65E0\u6570\u636E"]));
+  }
+  const epsRows = (f.eps_years ?? []).map((e) => el("div", { class: "row", style: { justifyContent: "space-between", padding: "2px 0" } }, [
+    el("span", { class: "page__sub" }, [`${e.year} ${e.mark}`]),
+    el("span", { class: "num" }, [e.eps == null ? "\u2014" : fmtNum(e.eps, 2)])
+  ]));
+  return card("\u76C8\u5229\u9884\u6D4B", `${f.org_num} \u5BB6\u673A\u6784`, el("div", { class: "col" }, [
+    el("div", { class: "stock__kvgrid" }, [
+      kv2("\u8986\u76D6\u673A\u6784", String(f.org_num)),
+      kv2("\u4E70\u5165", f.buy_num == null ? "\u2014" : `${f.buy_num} \u5BB6`),
+      kv2("\u589E\u6301", f.add_num == null ? "\u2014" : `${f.add_num} \u5BB6`)
+    ]),
+    ...epsRows.length ? [el("div", { class: "col" }, epsRows)] : [el("div", { class: "empty" }, ["\u65E0 EPS \u9884\u6D4B"])],
+    el("div", { class: "page__sub" }, ["A=\u5DF2\u62AB\u9732\u5B9E\u9645\u503C\uFF0CE=\u673A\u6784\u9884\u6D4B\uFF1B\u5355\u4F4D\uFF1A\u5143/\u80A1"])
+  ]));
+}
+function buildSentimentCard(d) {
+  const s = d.sentiment;
+  if (!s || s.bull_pct == null) {
+    return card("\u4E3B\u529B\u591A\u7A7A", "\u2014", el("div", { class: "empty" }, ["\u591A\u7A7A\u7EDF\u8BA1\u6682\u65E0\u6570\u636E"]));
+  }
+  const bull = s.bull_pct;
+  const bear = s.bear_pct ?? 100 - bull;
+  const bar = el("div", { style: { display: "flex", height: "10px", borderRadius: "5px", overflow: "hidden", margin: "8px 0" } }, [
+    el("div", { style: { width: `${Math.max(0, Math.min(100, bull))}%`, background: "var(--up)" } }),
+    el("div", { style: { width: `${Math.max(0, Math.min(100, bear))}%`, background: "var(--down)" } })
+  ]);
+  return card("\u4E3B\u529B\u591A\u7A7A", `${s.days ?? "\u2014"} \u65E5`, el("div", { class: "col" }, [
+    el("div", { class: "stock__kvgrid" }, [
+      kv2("\u591A\u65B9(\u9633\u7EBF)", pct(bull), pctClass(bull)),
+      kv2("\u7A7A\u65B9(\u9634\u7EBF)", pct(bear), pctClass(-bear))
+    ]),
+    bar,
+    el("div", { class: "page__sub" }, ["\u53E3\u5F84\uFF1A\u6700\u8FD1 N \u6839\u65E5 K \u9633\u7EBF\u5360\u6BD4\uFF0C\u975E\u65B0\u95FB\u8206\u60C5"])
+  ]));
+}
+function buildMarginCard(d) {
+  const m = d.margin;
+  if (!m || !m.date) return card("\u878D\u8D44\u878D\u5238", "\u2014", el("div", { class: "empty" }, ["\u4E24\u878D\u6570\u636E\u6682\u65E0"]));
+  return card("\u878D\u8D44\u878D\u5238", m.date, el("div", { class: "col" }, [
+    el("div", { class: "stock__kvgrid" }, [
+      kv2("\u878D\u8D44\u4F59\u989D", fmtAmount(m.rzye ?? null)),
+      kv2("\u878D\u5238\u4F59\u989D", fmtAmount(m.rqye ?? null)),
+      kv2("\u4E24\u878D\u5408\u8BA1", fmtAmount(m.rzrqye ?? null)),
+      kv2("\u878D\u8D44\u4F59\u989D\u5360\u6BD4", m.rzyezb == null ? "\u2014" : pct(m.rzyezb * 100))
+    ]),
+    el("div", { class: "page__sub" }, ["\u6700\u65B0\u4E00\u671F\u4EA4\u6613\u6240\u62AB\u9732\u503C\uFF1B\u5355\u4F4D\u7531\u91D1\u989D\u683C\u5F0F\u5316\u81EA\u52A8\u6362\u7B97"])
+  ]));
+}
+function buildDay5FundCard(d) {
+  const rows = d.day5_funds ?? [];
+  if (!rows.length) return card("\u8FD15\u65E5\u4E3B\u529B", "\u2014", el("div", { class: "empty" }, ["\u8FD1 5 \u65E5\u4E3B\u529B\u8D44\u91D1\u6682\u65E0\u6570\u636E"]));
+  const labels = rows.map((r) => (r.date ?? "").slice(4) || "\u2014");
+  const vals = rows.map((r) => r.main ?? null);
+  return card("\u8FD15\u65E5\u4E3B\u529B", `${rows.length} \u65E5`, el("div", { class: "col" }, [
+    barChart(labels, [{ name: "\u4E3B\u529B\u51C0\u6D41\u5165", color: "var(--accent)", values: vals }]),
+    chartLegend([{ name: "\u4E3B\u529B\u51C0\u6D41\u5165", color: "var(--accent)" }]),
+    el("div", { class: "stock__kvgrid" }, rows.map((r) => kv2(r.date ?? "\u2014", r.main == null ? "\u2014" : fmtAmount(r.main), r.main == null ? "" : pctClass(r.main))))
+  ]));
+}
+function buildDtMarketCards(full, price) {
+  const d = full ?? {};
+  return [
+    buildStatsCard(d, price),
+    buildForecastCard(d),
+    buildSentimentCard(d),
+    buildMarginCard(d),
+    buildDay5FundCard(d)
+  ];
+}
+var init_dtMarket = __esm({
+  "src/pages/dtMarket.ts"() {
+    "use strict";
+    init_store();
+    init_svgchart();
+    init_table();
+  }
+});
+
 // src/pages/stock.ts
 var stock_exports = {};
 __export(stock_exports, {
@@ -15381,7 +15498,7 @@ async function render22(host, params) {
     const prev = idx > 0 ? bars[idx - 1] : void 0;
     const prevClose = prev?.close ?? bar.open;
     const change = prevClose > 0 ? Number((bar.close - prevClose).toFixed(2)) : 0;
-    const pct = prevClose > 0 ? Number(((bar.close - prevClose) / prevClose * 100).toFixed(2)) : bar.pct;
+    const pct2 = prevClose > 0 ? Number(((bar.close - prevClose) / prevClose * 100).toFixed(2)) : bar.pct;
     const amplitude = prevClose > 0 ? Number(((bar.high - bar.low) / prevClose * 100).toFixed(2)) : null;
     const dayCn = cnDayStr2(bar.t);
     const canvas = el("canvas", { class: "daydetail__chart" });
@@ -15410,16 +15527,16 @@ async function render22(host, params) {
     const panel = el("div", { class: "modal__panel daydetail" }, [
       el("h3", { class: "modal__title" }, [`\u65E5K\u8BE6\u60C5 \xB7 ${dayCn} ${quote?.name ?? ""}`]),
       el("div", { class: "stock__kvgrid" }, [
-        kv2("\u5F00\u76D8", fmtNum(bar.open)),
-        kv2("\u6700\u9AD8", fmtNum(bar.high)),
-        kv2("\u6700\u4F4E", fmtNum(bar.low)),
-        kv2("\u6536\u76D8", fmtNum(bar.close)),
-        kv2("\u6DA8\u8DCC\u989D", `${change >= 0 ? "+" : ""}${fmtNum(change)}`, pctClass(change)),
-        kv2("\u6DA8\u8DCC\u5E45", `${pct >= 0 ? "+" : ""}${fmtNum(pct)}%`, pctClass(pct)),
-        kv2("\u632F\u5E45", amplitude === null ? "\u2014" : `${fmtNum(amplitude)}%`),
-        kv2("\u6210\u4EA4\u91CF", fmtAmount(bar.volume)),
-        kv2("\u6210\u4EA4\u989D", fmtAmount(bar.amount)),
-        kv2("\u6362\u624B\u7387", bar.turnover > 0 ? `${fmtNum(bar.turnover)}%` : "\u2014")
+        kv3("\u5F00\u76D8", fmtNum(bar.open)),
+        kv3("\u6700\u9AD8", fmtNum(bar.high)),
+        kv3("\u6700\u4F4E", fmtNum(bar.low)),
+        kv3("\u6536\u76D8", fmtNum(bar.close)),
+        kv3("\u6DA8\u8DCC\u989D", `${change >= 0 ? "+" : ""}${fmtNum(change)}`, pctClass(change)),
+        kv3("\u6DA8\u8DCC\u5E45", `${pct2 >= 0 ? "+" : ""}${fmtNum(pct2)}%`, pctClass(pct2)),
+        kv3("\u632F\u5E45", amplitude === null ? "\u2014" : `${fmtNum(amplitude)}%`),
+        kv3("\u6210\u4EA4\u91CF", fmtAmount(bar.volume)),
+        kv3("\u6210\u4EA4\u989D", fmtAmount(bar.amount)),
+        kv3("\u6362\u624B\u7387", bar.turnover > 0 ? `${fmtNum(bar.turnover)}%` : "\u2014")
       ]),
       chartBox,
       note,
@@ -15460,7 +15577,7 @@ async function render22(host, params) {
       }
     })();
   }
-  function kv2(label, value, cls = "") {
+  function kv3(label, value, cls = "") {
     return el("div", { class: "stock__kv" }, [
       el("span", { class: "stock__k" }, [label]),
       el("span", { class: `stock__v num ${cls}` }, [value])
@@ -15506,22 +15623,22 @@ async function render22(host, params) {
       cards.push(el("div", { class: "card" }, [
         el("div", { class: "card__title" }, ["\u884C\u60C5\u5FEB\u7167"]),
         el("div", { class: "stock__kvgrid" }, [
-          kv2("\u6700\u65B0\u4EF7", fmtNum(quote.price), pctClass(quote.pct)),
-          kv2("\u6DA8\u8DCC\u989D", `${quote.change >= 0 ? "+" : ""}${fmtNum(quote.change)}`, pctClass(quote.pct)),
-          kv2("\u6DA8\u8DCC\u5E45", `${quote.pct >= 0 ? "+" : ""}${fmtNum(quote.pct)}%`, pctClass(quote.pct)),
-          kv2("\u6628\u6536", fmtNum(quote.prevClose)),
-          kv2("\u4ECA\u5F00", fmtNum(quote.open)),
-          kv2("\u6700\u9AD8", fmtNum(quote.high)),
-          kv2("\u6700\u4F4E", fmtNum(quote.low)),
-          kv2("\u632F\u5E45", `${fmtNum((quote.high - quote.low) / Math.max(quote.prevClose, 1e-4) * 100)}%`),
-          kv2("\u6210\u4EA4\u91CF", fmtAmount(quote.volume)),
-          kv2("\u6210\u4EA4\u989D", fmtAmount(quote.amount)),
-          kv2("\u6362\u624B\u7387", `${fmtOrDash(quote.turnover)}%`),
-          kv2("\u91CF\u6BD4", fmtOrDash(quote.volumeRatio)),
-          kv2("\u5E02\u76C8\u7387", quote.pe ? fmtNum(quote.pe) : "\u2014"),
-          kv2("\u5E02\u51C0\u7387", quote.pb ? fmtNum(quote.pb) : "\u2014"),
-          kv2("\u603B\u5E02\u503C", fmtAmount(quote.marketCap)),
-          kv2("\u6D41\u901A\u5E02\u503C", fmtAmount(quote.floatCap))
+          kv3("\u6700\u65B0\u4EF7", fmtNum(quote.price), pctClass(quote.pct)),
+          kv3("\u6DA8\u8DCC\u989D", `${quote.change >= 0 ? "+" : ""}${fmtNum(quote.change)}`, pctClass(quote.pct)),
+          kv3("\u6DA8\u8DCC\u5E45", `${quote.pct >= 0 ? "+" : ""}${fmtNum(quote.pct)}%`, pctClass(quote.pct)),
+          kv3("\u6628\u6536", fmtNum(quote.prevClose)),
+          kv3("\u4ECA\u5F00", fmtNum(quote.open)),
+          kv3("\u6700\u9AD8", fmtNum(quote.high)),
+          kv3("\u6700\u4F4E", fmtNum(quote.low)),
+          kv3("\u632F\u5E45", `${fmtNum((quote.high - quote.low) / Math.max(quote.prevClose, 1e-4) * 100)}%`),
+          kv3("\u6210\u4EA4\u91CF", fmtAmount(quote.volume)),
+          kv3("\u6210\u4EA4\u989D", fmtAmount(quote.amount)),
+          kv3("\u6362\u624B\u7387", `${fmtOrDash(quote.turnover)}%`),
+          kv3("\u91CF\u6BD4", fmtOrDash(quote.volumeRatio)),
+          kv3("\u5E02\u76C8\u7387", quote.pe ? fmtNum(quote.pe) : "\u2014"),
+          kv3("\u5E02\u51C0\u7387", quote.pb ? fmtNum(quote.pb) : "\u2014"),
+          kv3("\u603B\u5E02\u503C", fmtAmount(quote.marketCap)),
+          kv3("\u6D41\u901A\u5E02\u503C", fmtAmount(quote.floatCap))
         ])
       ]));
     }
@@ -15529,6 +15646,7 @@ async function render22(host, params) {
     const holdersPromise = api.getDtShareholders(secid).then((data) => ({ data })).catch((e) => ({ data: null, error: e.message }));
     const lhbPromise = api.getDtLhb(secid, 5).then((data) => ({ data })).catch((e) => ({ data: null, error: e.message }));
     const northPromise = api.getDtNorth(secid, 5).then((data) => ({ data })).catch((e) => ({ data: null, error: e.message }));
+    const marketPromise = api.getDtFull(secid).catch(() => null);
     let f10 = null;
     let f10Err = "";
     try {
@@ -15548,17 +15666,17 @@ async function render22(host, params) {
       cards.push(el("div", { class: "card" }, [
         el("div", { class: "card__title" }, ["\u8D44\u91D1\u6D41\u5411"]),
         el("div", { class: "stock__kvgrid" }, [
-          kv2("\u4E3B\u529B\u51C0\u6D41\u5165", fmtAmount(cf.main), mainCls),
+          kv3("\u4E3B\u529B\u51C0\u6D41\u5165", fmtAmount(cf.main), mainCls),
           el("div", { class: "stock__kv" }, [
             el("span", { class: "stock__k", title: ratioTitle(cf) }, ["\u4E3B\u529B\u51C0\u5360\u6BD4"]),
             el("span", { class: "stock__v num" }, [
               cf.mainRatio === null ? "\u2014" : `${fmtNum(cf.mainRatio)}%`
             ])
           ]),
-          kv2("\u8D85\u5927\u5355", fmtAmount(cf.superLarge)),
-          kv2("\u5927\u5355", fmtAmount(cf.large)),
-          kv2("\u4E2D\u5355", fmtAmount(cf.medium)),
-          kv2("\u5C0F\u5355", fmtAmount(cf.small))
+          kv3("\u8D85\u5927\u5355", fmtAmount(cf.superLarge)),
+          kv3("\u5927\u5355", fmtAmount(cf.large)),
+          kv3("\u4E2D\u5355", fmtAmount(cf.medium)),
+          kv3("\u5C0F\u5355", fmtAmount(cf.small))
         ]),
         ...flowNotes(cf)
       ]));
@@ -15576,6 +15694,8 @@ async function render22(host, params) {
     cards.push(buildLhbCard(lhb.data, lhb.error));
     const north = await northPromise;
     cards.push(buildNorthCard(north.data, north.error));
+    const market = await marketPromise;
+    cards.push(...buildDtMarketCards(market, quote?.price ?? void 0));
     cards.push(buildF10Card({ fundamentals: f10, news: newsList, error: f10Err }));
     cards.push(el("div", { class: "card" }, [
       el("div", { class: "card__title" }, [`\u76F8\u5173\u8D44\u8BAF\uFF08${newsList.length}\uFF09`]),
@@ -15673,6 +15793,7 @@ var init_stock = __esm({
     init_f10();
     init_dtFinance();
     init_dtExtra();
+    init_dtMarket();
     init_table();
     KLT_OPTIONS3 = [
       { v: 5, n: "5\u5206" },
