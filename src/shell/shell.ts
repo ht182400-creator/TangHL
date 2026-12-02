@@ -18,6 +18,40 @@ export interface ShellHandle {
   toggleTheme(): void;
 }
 
+/** 旧 chunk 自动刷新标记：同一标签页只自动刷一次，避免死循环 */
+const STALE_CHUNK_RELOAD_KEY = 'tanghulu.stale-chunk-reload';
+
+/** 判断是否为「构建后旧 chunk 文件已不存在」类错误 */
+function isStaleChunkError(e: unknown): boolean {
+  const msg = e instanceof Error ? e.message : String(e ?? '');
+  return (
+    msg.includes('Failed to fetch dynamically imported module') ||
+    msg.includes('Importing a module script failed') ||
+    msg.includes('dynamically imported module')
+  );
+}
+
+/** 标记并允许自动刷新一次；sessionStorage 不可用时放弃自动刷新 */
+function markStaleChunkReload(): boolean {
+  try {
+    if (sessionStorage.getItem(STALE_CHUNK_RELOAD_KEY)) return false;
+    sessionStorage.setItem(STALE_CHUNK_RELOAD_KEY, '1');
+    return true;
+  } catch (err) {
+    console.warn('[shell] sessionStorage 不可用，跳过 chunk 过期自动刷新', err);
+    return false;
+  }
+}
+
+/** 页面成功加载后清除自动刷新标记，保证下次构建仍可自愈 */
+function clearStaleChunkReload(): void {
+  try {
+    sessionStorage.removeItem(STALE_CHUNK_RELOAD_KEY);
+  } catch (err) {
+    console.warn('[shell] 清除 chunk 过期标记失败', err);
+  }
+}
+
 const NAV_ICONS: Record<string, string> = {
   deepthink: '◈',
   home: '◎',
@@ -325,9 +359,20 @@ export function mountShell(root: HTMLElement): ShellHandle {
         return;
       }
       if (typeof cleanup === 'function') currentCleanup = cleanup;
+      clearStaleChunkReload();
     } catch (e) {
       if (seq !== renderSeq) return;
-      host.append(el('div', { class: 'empty' }, [`页面加载失败：${(e as Error).message}`]));
+      // 构建后浏览器里还留着旧入口，动态 import 会指向已删除的 hash chunk。
+      // 自动刷新一次即可自愈；若刷新后仍失败，则给出明确的手动刷新提示。
+      if (isStaleChunkError(e) && markStaleChunkReload()) {
+        host.append(el('div', { class: 'empty' }, ['页面版本已更新，正在重新加载…']));
+        console.warn('[shell] 动态 chunk 已过期，自动刷新一次', def.id, e);
+        window.location.reload();
+        return;
+      }
+      host.append(el('div', { class: 'empty' }, [
+        `页面加载失败：${(e as Error).message}。若刚更新过版本，请按 Ctrl+F5 强制刷新。`,
+      ]));
       console.error('[shell] page render failed', def.id, e);
     }
   }
