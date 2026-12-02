@@ -7,14 +7,15 @@
  *
  * 这里提供第二种、更「读数友好」的呈现：按涨跌幅排序的强弱榜单。
  * 它不依赖面积、不依赖 rAF，表格行直接可读、可点、可滚动：
- *   - 条形从中心向两侧展开（红涨 / 绿跌），长度 = |涨跌幅| / 当日最大 |涨跌幅|；
+ *   - 条形从中心向两侧展开（红涨 / 绿跌），长度 = tanh(|涨跌幅| / 95%分位数) × 半宽；
+ *     软饱和让极端票渐近满格，同时把 ±5%~±15% 的普通涨跌放大到可见区间；
  *   - 同时显示分组与成交额，信息密度比纯色块高；
  *   - 取涨幅榜前 N + 跌幅榜前 N，避免只看到头部涨票。
  */
 
 import { el } from '../core/store';
 import { openStock } from '../core/nav';
-import { pctToRgb, type HeatItem } from './heatmap';
+import { heatPercentile, pctToRgb, type HeatItem } from './heatmap';
 
 /** 默认榜单条数：涨幅榜 + 跌幅榜各占一半 */
 const DEFAULT_RANK_LIMIT = 400;
@@ -22,6 +23,10 @@ const DEFAULT_RANK_LIMIT = 400;
 const CENTER_PERCENT = 50;
 /** 条形最小可见宽度（百分比） */
 const MIN_BAR_PERCENT = 1.5;
+/** 条形满格参考分位数：极端值封顶，绝大多数票按这个尺度展开 */
+const SCALE_QUANTILE = 0.95;
+/** 分位数过小时的最小参考涨跌幅（%） */
+const MIN_SCALE_PCT = 1;
 
 /** 榜单句柄 */
 export interface HeatRankHandle {
@@ -72,9 +77,16 @@ export function createHeatRank(
         const tail = limit - head;
         shown = [...sorted.slice(0, head), ...sorted.slice(-tail)];
       }
-      const maxAbs = Math.max(MIN_BAR_PERCENT, ...shown.map((it) => Math.abs(it.pct)));
+      // 用 95% 分位数当「满格」，超过的极端票封顶；这样 ±5%~±15% 的票也能看出长度差异
+      const scaleRef = Math.max(
+        MIN_SCALE_PCT,
+        heatPercentile(shown.map((it) => Math.abs(it.pct)), SCALE_QUANTILE),
+      );
 
       root.replaceChildren(
+        el('div', { class: 'hrank__scale num' }, [
+          `条形满格 ≈ ±${scaleRef.toFixed(2)}%｜软饱和：极端涨跌渐近满格，普通涨跌也看得清（中线=0%）`,
+        ]),
         el('div', { class: 'hrank__head' }, [
           el('span', {}, ['#']),
           el('span', {}, ['名称 / 分组']),
@@ -86,7 +98,11 @@ export function createHeatRank(
 
       shown.forEach((it, i) => {
         const [r, g, b] = pctToRgb(it.pct);
-        const width = Math.max(MIN_BAR_PERCENT, (Math.abs(it.pct) / maxAbs) * CENTER_PERCENT);
+        // tanh 软饱和：小涨小跌被放大到可见区间，极端票渐近满格但不会把其它票压成针尖
+        const width = Math.min(
+          CENTER_PERCENT,
+          Math.max(MIN_BAR_PERCENT, Math.tanh(Math.abs(it.pct) / scaleRef) * CENTER_PERCENT),
+        );
         const left = it.pct >= 0 ? CENTER_PERCENT : CENTER_PERCENT - width;
         const row = el('div', {
           class: 'hrank__row',

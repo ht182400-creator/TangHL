@@ -2924,6 +2924,13 @@ function heatStats(items) {
   }
   return { total: items ? items.length : 0, up, down, flat };
 }
+function heatPercentile(values, q) {
+  if (!values.length) return 0;
+  const sorted = values.slice().sort((a, b) => a - b);
+  const ratio = Math.max(0, Math.min(1, q));
+  const idx = Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * ratio));
+  return sorted[idx];
+}
 var HEAT_HEADER_H, HEAT_CELL_GAP, HEAT_FLAT_RGB, HEAT_UP_RGB, HEAT_DOWN_RGB;
 var init_heatmap = __esm({
   "src/market/heatmap.ts"() {
@@ -6899,8 +6906,14 @@ function createHeatRank(host, opts = {}) {
         const tail = limit - head;
         shown = [...sorted.slice(0, head), ...sorted.slice(-tail)];
       }
-      const maxAbs = Math.max(MIN_BAR_PERCENT, ...shown.map((it) => Math.abs(it.pct)));
+      const scaleRef = Math.max(
+        MIN_SCALE_PCT,
+        heatPercentile(shown.map((it) => Math.abs(it.pct)), SCALE_QUANTILE)
+      );
       root.replaceChildren(
+        el("div", { class: "hrank__scale num" }, [
+          `\u6761\u5F62\u6EE1\u683C \u2248 \xB1${scaleRef.toFixed(2)}%\uFF08\u8D85\u51FA\u6309\u6EE1\u683C\u663E\u793A\uFF1B\u4E2D\u7EBF=0%\uFF09`
+        ]),
         el("div", { class: "hrank__head" }, [
           el("span", {}, ["#"]),
           el("span", {}, ["\u540D\u79F0 / \u5206\u7EC4"]),
@@ -6911,7 +6924,10 @@ function createHeatRank(host, opts = {}) {
       );
       shown.forEach((it, i) => {
         const [r, g, b] = pctToRgb(it.pct);
-        const width = Math.max(MIN_BAR_PERCENT, Math.abs(it.pct) / maxAbs * CENTER_PERCENT);
+        const width = Math.min(
+          CENTER_PERCENT,
+          Math.max(MIN_BAR_PERCENT, Math.abs(it.pct) / scaleRef * CENTER_PERCENT)
+        );
         const left = it.pct >= 0 ? CENTER_PERCENT : CENTER_PERCENT - width;
         const row = el("div", {
           class: "hrank__row",
@@ -6959,7 +6975,7 @@ function createHeatRank(host, opts = {}) {
     }
   };
 }
-var DEFAULT_RANK_LIMIT, CENTER_PERCENT, MIN_BAR_PERCENT;
+var DEFAULT_RANK_LIMIT, CENTER_PERCENT, MIN_BAR_PERCENT, SCALE_QUANTILE, MIN_SCALE_PCT;
 var init_heatRank = __esm({
   "src/market/heatRank.ts"() {
     "use strict";
@@ -6969,6 +6985,8 @@ var init_heatRank = __esm({
     DEFAULT_RANK_LIMIT = 400;
     CENTER_PERCENT = 50;
     MIN_BAR_PERCENT = 1.5;
+    SCALE_QUANTILE = 0.95;
+    MIN_SCALE_PCT = 1;
   }
 });
 

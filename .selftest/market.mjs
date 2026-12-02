@@ -593,6 +593,13 @@ function heatStats(items) {
   }
   return { total: items ? items.length : 0, up, down, flat };
 }
+function heatPercentile(values, q) {
+  if (!values.length) return 0;
+  const sorted = values.slice().sort((a, b) => a - b);
+  const ratio = Math.max(0, Math.min(1, q));
+  const idx = Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * ratio));
+  return sorted[idx];
+}
 
 // src/chart/theme.ts
 var DARK_THEME = {
@@ -950,6 +957,15 @@ function runMarketSelfTest() {
       approx(applyGroupWeight(100, 4, "raw"), 100) && approx(applyGroupWeight(100, 4, "avg"), 25) && approx(applyGroupWeight(100, 4, "sqrt"), 10) && approx(applyGroupWeight(100, 4, "logn"), Math.log(101)) && approx(applyGroupWeight(100, 4, "equal"), 1),
       "raw/avg/sqrt/logn/equal \u4E94\u79CD\u6A21\u5F0F\u53D6\u503C\u6B63\u786E"
     );
+  }
+  {
+    const vals = [0.5, 1, 2, 3, 4, 5, 6, 8, 10, 304];
+    check(
+      "heatPercentile \u53D6 95% \u5206\u4F4D\u6570\uFF0C\u4E0D\u88AB\u6781\u7AEF\u503C\u62C9\u7206",
+      approx(heatPercentile(vals, 0.95), 10) && approx(heatPercentile(vals, 0.5), 4),
+      `p95=${heatPercentile(vals, 0.95)} p50=${heatPercentile(vals, 0.5)}`
+    );
+    check("heatPercentile \u7A7A\u6570\u7EC4\u8FD4\u56DE 0", heatPercentile([], 0.95) === 0, "\u7A7A\u6570\u7EC4 \u2192 0");
   }
   {
     const items = mkHeatItems();

@@ -1814,6 +1814,11 @@ select option:disabled {
   padding: 2px 8px 8px;
   font-size: 12px;
 }
+.hrank__scale {
+  padding: 4px 0 6px;
+  color: var(--text-3);
+  font-size: 11px;
+}
 .hrank__head,
 .hrank__row {
   display: grid;

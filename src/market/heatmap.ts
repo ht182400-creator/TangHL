@@ -368,3 +368,16 @@ export function heatPanToKeepVisible(
   void z;
   return { x: vx, y: vy };
 }
+
+/**
+ * 取分位数（用于热力榜条形缩放）。
+ * 极端涨停/跌停会把最大值拉到 100%+，用分位数做「满格」参考，
+ * 绝大多数个股的条形才不会全挤成一根针。
+ */
+export function heatPercentile(values: number[], q: number): number {
+  if (!values.length) return 0;
+  const sorted = values.slice().sort((a, b) => a - b);
+  const ratio = Math.max(0, Math.min(1, q));
+  const idx = Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * ratio));
+  return sorted[idx];
+}

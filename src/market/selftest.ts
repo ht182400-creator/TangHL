@@ -31,6 +31,7 @@ import {
   applyGroupWeight,
   buildHeatGroups,
   heatLegendStops,
+  heatPercentile,
   heatStats,
   layoutTreemap,
   pctToRgb,
@@ -227,6 +228,17 @@ export function runMarketSelfTest(): { ok: boolean; details: string[] } {
         approx(applyGroupWeight(100, 4, 'equal'), 1),
       'raw/avg/sqrt/logn/equal 五种模式取值正确',
     );
+  }
+
+  /* ---------------- 热力榜：分位数缩放 ---------------- */
+  {
+    const vals = [0.5, 1, 2, 3, 4, 5, 6, 8, 10, 304];
+    check(
+      'heatPercentile 取 95% 分位数，不被极端值拉爆',
+      approx(heatPercentile(vals, 0.95), 10) && approx(heatPercentile(vals, 0.5), 4),
+      `p95=${heatPercentile(vals, 0.95)} p50=${heatPercentile(vals, 0.5)}`,
+    );
+    check('heatPercentile 空数组返回 0', heatPercentile([], 0.95) === 0, '空数组 → 0');
   }
 
   /* ---------------- 热力图：两级布局 / 图例 / 统计 ---------------- */
