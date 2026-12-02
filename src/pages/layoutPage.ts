@@ -699,10 +699,10 @@ export async function render(host: HTMLElement): Promise<() => void> {
   /**
    * 布局页窗格内的热力图。
    *
-   * 之前这里是**平铺** 600 只个股的纯色方块：不分组、不写名字、不响应鼠标，
-   * 所以用户看到的就是「一堆方块」，既不知道是哪只票，也看不出强弱。
-   * 现在复用与「热力图」页完全相同的渲染器（market/heatRender.ts）：
-   * 行业分组 + 组头 + 块内名称 + 悬浮高亮 + 入场动画 + 极值呼吸。
+   * 之前这里复用两级 Treemap，但布局窗格通常很窄/很矮，
+   * 组头 + 块内文字叠成一条竖带，用户反馈「热力图也不管用」。
+   * 现在窄窗格默认用「热力榜」：按涨跌幅排序、条形显示强弱、文字读得清，
+   * 且不依赖 rAF，不会在后台加载后黑屏。
    */
   async function renderHeatmapPane(
     node: PaneNode,
@@ -712,25 +712,27 @@ export async function render(host: HTMLElement): Promise<() => void> {
     const host = el('div', { class: 'chart-host chart-host--flush' });
     body.replaceChildren(host);
     try {
-      const { buildHeatGroups } = await import('../market/heatmap');
-      const { createHeatRenderer } = await import('../market/heatRender');
+      const { createHeatRank } = await import('../market/heatRank');
       const list = await api.getList('all', { sort: 'amount', size: 600 });
-      const items = list.items.map((q) => ({
-        code: q.code,
-        name: q.name,
-        // 面积指标兜底：盘前成交额为 0，用总市值顶替，保证热力图不为空白
-        value: q.amount > 0 ? q.amount : (q.marketCap ?? 0),
-        pct: q.pct,
-        group: q.industry ?? '其他', groupName: q.industry ?? '其他',
-      }));
-      const groups = buildHeatGroups(items, 'avg');
-      const renderer = createHeatRenderer(host, { compact: true });
-      renderer.setData(groups, items);
-      // 窗格销毁时一并回收动画与事件监听
+      const items = list.items
+        .map((q) => ({
+          code: q.code,
+          secid: q.secid,
+          name: q.name,
+          // 成交额为 0 时用总市值兜底，保证盘前也有榜单
+          value: q.amount > 0 ? q.amount : (q.marketCap ?? 0),
+          pct: q.pct,
+          group: q.industry ?? '其他',
+          groupName: q.industry ?? '其他',
+        }))
+        .filter((it) => it.value > 0);
+      const rank = createHeatRank(host, { limit: 120 });
+      rank.setData(items);
+      // 窗格销毁时一并回收榜单 DOM
       rt.cleanup?.();
-      rt.cleanup = () => renderer.destroy();
+      rt.cleanup = () => rank.destroy();
     } catch (e) {
-      body.replaceChildren(el('div', { class: 'pane__empty' }, [`热力图加载失败：${(e as Error).message}`]));
+      body.replaceChildren(el('div', { class: 'pane__empty' }, [`热力榜加载失败：${(e as Error).message}`]));
     }
   }
 

@@ -10,7 +10,8 @@
  * 现在统一到这里，并补上「可分辨性」：
  *   1. **两级布局**（组头 treemap + 组内个股 treemap）—— 行业/概念分组可见；
  *   2. **面积 = 成交额，色深 = 涨跌幅**，并且块内写名称；
- *   3. **入场动画**：按成交额从大到小依次淡入+微缩放；
+ *   3. **同步终态渲染**：base 一次性画完，不依赖 rAF 播放入场动画
+ *      （后台标签页冻结 rAF 曾反复导致「只剩几个框」的黑屏）；
  *   4. **呼吸脉冲**：|涨跌幅| ≥ 5% 的极值块持续呼吸描边，一眼看出异动；
  *   5. **悬浮高亮 + 选中描边**：当前块加亮描边；
  *   6. 尊重 `prefers-reduced-motion`：系统要求减少动效时改为静态直出。
@@ -113,9 +114,13 @@ export function createHeatRenderer(
   let hover: HeatItem | null = null;
   let selected: HeatItem | null = null;
 
-  let enterStart = 0;
-  /** 上一次 base 层绘制的入场进度（1 = 已到最终态） */
-  let lastProgress = 0;
+  /**
+   * base 层始终以终态绘制。
+   * 之前依赖 rAF 播放入场动画，后台标签页会冻结 rAF，
+   * 用户切回后 base 停在第一帧，只剩 fx 层的呼吸框 —— 就是反复出现的黑屏。
+   * 现在 base 一次性画完，动画只留给 fx 呼吸层。
+   */
+  let lastProgress = 1;
   let raf = 0;
   let destroyed = false;
 
@@ -279,29 +284,12 @@ export function createHeatRenderer(
   /* --------------------------- 动画循环 --------------------------- */
 
   function needAnimation(): boolean {
-    if (REDUCED_MOTION?.matches) return false;
-    if (hot.length) return true;
-    const p = performance.now() - enterStart;
-    return p < ENTER_MS;
+    // base 层不再依赖 rAF；只有极值呼吸需要持续帧
+    return !REDUCED_MOTION?.matches && hot.length > 0;
   }
 
   function frame(now: number): void {
     if (destroyed) return;
-    const p = Math.min(1, (now - enterStart) / ENTER_MS);
-    if (p < 1) {
-      drawBase(p);
-      lastProgress = p;
-    } else if (lastProgress < 1) {
-      /*
-       * 后台标签页冻结 rAF 的修复（热力图「黑屏只剩几个框」的根因）：
-       * setData 时页面在后台 → drawBase(0) 全黑 → rAF 被浏览器冻结，
-       * 入场动画停在当时进度；用户切回前台时 now - enterStart 早已超过
-       * ENTER_MS，此分支原先直接跳过重绘 —— base 永远停留在低进度帧，
-       * 只剩 FX 层的极值呼吸框可见。这里补一次最终态绘制。
-       */
-      drawBase(1);
-      lastProgress = 1;
-    }
     drawFx(now);
     if (needAnimation()) {
       raf = requestAnimationFrame(frame);
@@ -361,8 +349,8 @@ export function createHeatRenderer(
   base.addEventListener('click', onClick);
 
   /*
-   * 页面切到后台时 rAF 冻结：入场动画未完成就直接跳到终态，
-   * 从源头避免「后台加载 → 回前台黑屏」（与 frame 里的补绘双保险）。
+   * 兜底：任何原因导致 base 不是终态时，页面重新可见就补画一次。
+   * 正常情况下 setData / ResizeObserver 已经同步画终态，这里只是保险。
    */
   const onVisChange = () => {
     if (destroyed || document.hidden) return;
@@ -380,12 +368,9 @@ export function createHeatRenderer(
       if (destroyed) return;
       if (measure()) {
         relayout();
-        enterStart = performance.now();
-        // 尺寸变化会重画并重新播放入场动画，进度标记必须同步回退，
-        // 否则 rAF 被冻结时 visibilitychange 会误以为已经画过终态。
-        const final = REDUCED_MOTION?.matches ? 1 : 0;
-        drawBase(final);
-        lastProgress = final;
+        // 尺寸变化立即重画终态，绝不把 base 交给 rAF 播放
+        drawBase(1);
+        lastProgress = 1;
         startLoop();
       }
     })
@@ -400,11 +385,10 @@ export function createHeatRenderer(
       items = nextItems;
       measure();
       relayout();
-      enterStart = performance.now();
-      const final = REDUCED_MOTION?.matches ? 1 : 0;
-      drawBase(final);
-      lastProgress = final;
-      if (REDUCED_MOTION?.matches) drawFx(performance.now());
+      // 同步画终态：即使页面在后台、rAF 被冻结，用户切回来也一定有图
+      drawBase(1);
+      lastProgress = 1;
+      drawFx(performance.now());
       startLoop();
     },
 

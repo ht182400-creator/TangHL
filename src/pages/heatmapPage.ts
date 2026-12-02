@@ -20,6 +20,7 @@ import {
   type HeatWeightMode,
 } from '../market/heatmap';
 import { createHeatRenderer, type HeatRenderer } from '../market/heatRender';
+import { createHeatRank, type HeatRankHandle } from '../market/heatRank';
 import type { Quote } from '../core/types';
 
 /** 分组维度 */
@@ -27,6 +28,14 @@ type GroupMode = 'industry' | 'concept' | 'all';
 
 /** 面积指标 */
 type MetricMode = 'amount' | 'volume';
+
+/** 展示方式：排行榜（默认，稳定可读） / 面积图（Treemap） */
+type ViewMode = 'rank' | 'treemap';
+
+const VIEW_MODES: { id: ViewMode; name: string; desc: string }[] = [
+  { id: 'rank', name: '榜单', desc: '按涨跌幅排序，条形从中心向两侧展开；不用面积，读数最清楚' },
+  { id: 'treemap', name: '面积', desc: '传统 Treemap：面积=成交额/成交量，颜色=涨跌幅' },
+];
 
 const GROUP_MODES: { id: GroupMode; name: string }[] = [
   { id: 'industry', name: '行业' },
@@ -59,8 +68,12 @@ const CONCEPT_BOARD_LIMIT = 24;
 const BOARD_MEMBER_LIMIT = 500;
 /** 板块成分股并发数，避免一次性打爆上游 */
 const BOARD_FETCH_CONCURRENCY = 8;
+/** 榜单视图展示条数（涨幅榜 + 跌幅榜） */
+const RANK_LIMIT = 600;
 
 export async function render(host: HTMLElement, _params: Record<string, unknown>): Promise<() => void> {
+  /** 默认用榜单：解决 Treemap 在窄窗格/后台加载时的可读性黑屏问题 */
+  let viewMode: ViewMode = 'rank';
   let groupMode: GroupMode = 'industry';
   let metricMode: MetricMode = 'amount';
   let weightMode: HeatWeightMode = 'avg';
@@ -77,9 +90,12 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
 
   /* ------------------------------ 顶部工具 ------------------------------ */
 
+  const segView = el('div', { class: 'seg' });
   const segGroup = el('div', { class: 'seg' });
   const segMetric = el('div', { class: 'seg' });
   const segWeight = el('div', { class: 'seg' });
+  /** 视图口径说明（随榜单/面积图切换） */
+  const viewSubtitle = el('span', { class: 'page__sub' }, ['按涨跌幅排序，条形长度=相对强弱']);
   /** 权重模式说明 + 当前最大两组的实际面积比，避免用户觉得按钮点了没反应 */
   const weightHint = el('div', {
     class: 'page__sub num',
@@ -110,6 +126,7 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
   }
 
   function syncSegs(): void {
+    fillSeg(segView, VIEW_MODES, viewMode, (id) => { viewMode = id as ViewMode; });
     fillSeg(segGroup, GROUP_MODES, groupMode, (id) => { groupMode = id as GroupMode; });
     fillSeg(segMetric, METRIC_MODES, metricMode, (id) => { metricMode = id as MetricMode; });
     fillSeg(segWeight, WEIGHT_MODES, weightMode, (id) => { weightMode = id as HeatWeightMode; });
@@ -142,6 +159,12 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
   });
 
   const canvasArea = canvasHost;
+
+  /** 榜单视图容器：非面积、无 rAF，稳定可读 */
+  const rankHost = el('div', {
+    style: { position: 'relative', flex: '1', minHeight: '0', overflow: 'hidden', display: 'none' },
+  });
+  const rankHandle: HeatRankHandle = createHeatRank(rankHost, { limit: RANK_LIMIT });
 
   /* ------------------------------ 图例与统计 ------------------------------ */
 
@@ -289,6 +312,7 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
       else if (groupMode === 'concept') group = conceptMap.get(q.secid) || '其他';
       out.push({
         code: q.code,
+        secid: q.secid,
         name: q.name,
         value,
         pct: q.pct,
@@ -330,21 +354,6 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
   function redraw(): void {
     items = buildItems();
     const groups = buildHeatGroups(items, weightMode);
-
-    // 当前权重模式说明 + 实际前两组面积比；只有一组时明确提示模式不影响布局
-    const desc = WEIGHT_MODES.find((m) => m.id === weightMode)?.desc ?? '';
-    if (groups.length < 2) {
-      weightHint.textContent = `权重：${desc} ｜ 当前只有 1 个组，切换权重不改变布局`;
-    } else {
-      const [a, b] = groups;
-      const ratio = b.weight > 0 ? (a.weight / b.weight).toFixed(2) : '—';
-      weightHint.textContent = `权重：${desc} ｜ 组面积比 ${a.name} ${ratio} : 1 ${b.name}`;
-    }
-
-    layout = { groups: [], rects: [] };
-    renderer.setData(groups, items);
-
-    // 统计条
     const st = heatStats(items);
     statLine.replaceChildren(
       el('span', { class: 'page__sub num' }, [`共 ${st.total}`]),
@@ -353,6 +362,32 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
       el('span', { class: 'num flat' }, [`平 ${st.flat}`]),
       el('span', { class: 'page__sub num' }, [`分组 ${groups.length}`]),
     );
+
+    if (viewMode === 'rank') {
+      viewSubtitle.textContent = '按涨跌幅排序，条形长度=相对强弱，红涨绿跌';
+      weightHint.textContent = '榜单视图 ｜ 分组决定“分组”列，面积指标决定成交额列；权重设置只对面积图生效';
+      canvasArea.style.display = 'none';
+      rankHost.style.display = 'block';
+      rankHandle.setData(items);
+      detail.replaceChildren(el('div', { class: 'page__sub' }, ['点击任意行查看个股详情']));
+    } else {
+      viewSubtitle.textContent = '面积=成交额/成交量，色深=涨跌幅，极值块呼吸提示';
+      // 当前权重模式说明 + 实际前两组面积比；只有一组时明确提示模式不影响布局
+      const desc = WEIGHT_MODES.find((m) => m.id === weightMode)?.desc ?? '';
+      if (groups.length < 2) {
+        weightHint.textContent = `权重：${desc} ｜ 当前只有 1 个组，切换权重不改变布局`;
+      } else {
+        const [a, b] = groups;
+        const ratio = b.weight > 0 ? (a.weight / b.weight).toFixed(2) : '—';
+        weightHint.textContent = `权重：${desc} ｜ 组面积比 ${a.name} ${ratio} : 1 ${b.name}`;
+      }
+      rankHost.style.display = 'none';
+      canvasArea.style.display = 'block';
+      layout = { groups: [], rects: [] };
+      renderer.resize();
+      renderer.setData(groups, items);
+      detail.replaceChildren(el('div', { class: 'page__sub' }, ['点击任意色块查看个股详情']));
+    }
 
     drawLegend();
   }
@@ -446,8 +481,9 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
     }, [
       el('div', { class: 'row' }, [
         el('b', {}, ['全市场热力图']),
-        el('span', { class: 'page__sub' }, ['面积=成交额，色深=涨跌幅，极值块呼吸提示']),
+        viewSubtitle,
         el('span', { style: { flex: '1' } }),
+        el('span', { class: 'page__sub' }, ['视图']), segView,
         el('span', { class: 'page__sub' }, ['分组']), segGroup,
         el('span', { class: 'page__sub' }, ['面积']), segMetric,
         el('span', { class: 'page__sub' }, ['权重']), segWeight,
@@ -456,6 +492,7 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
       weightHint,
     ]),
     canvasArea,
+    rankHost,
     legendBar,
     detail,
   ]);
@@ -468,7 +505,7 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
   await load();
 
   const onResize = () => {
-    renderer.resize();
+    if (viewMode === 'treemap') renderer.resize();
     redraw();
   };
   window.addEventListener('resize', onResize);
@@ -476,5 +513,6 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
   return () => {
     window.removeEventListener('resize', onResize);
     renderer.destroy();
+    rankHandle.destroy();
   };
 }

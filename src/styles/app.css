@@ -1805,3 +1805,81 @@ select option:disabled {
     width: 120px;
   }
 }
+
+/* -------------------- 热力榜（非面积视图） -------------------- */
+.hrank {
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  padding: 2px 8px 8px;
+  font-size: 12px;
+}
+.hrank__head,
+.hrank__row {
+  display: grid;
+  grid-template-columns: 38px minmax(96px, 1.2fr) minmax(80px, 1fr) 74px 82px;
+  align-items: center;
+  gap: 8px;
+}
+.hrank__head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 6px 0;
+  color: var(--text-3);
+  background: var(--surface-solid);
+  border-bottom: 1px solid var(--border);
+}
+.hrank__row {
+  min-height: 27px;
+  padding: 2px 0;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+.hrank__row:hover {
+  background: var(--surface-low);
+}
+.hrank__rank {
+  color: var(--text-3);
+  font-size: 11px;
+}
+.hrank__name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hrank__group {
+  color: var(--text-3);
+  font-size: 10px;
+}
+.hrank__bar {
+  position: relative;
+  display: block;
+  height: 12px;
+  background: var(--surface-lowest);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.hrank__bar::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--outline);
+}
+.hrank__bar i {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  border-radius: 1px;
+  opacity: 0.9;
+}
+.hrank__pct,
+.hrank__value {
+  text-align: right;
+}

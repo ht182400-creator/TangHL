@@ -14,6 +14,8 @@
 /** 热力图单元格（一个标的） */
 export interface HeatItem {
   code: string;
+  /** 标准 secid，用于点击打开个股详情；老数据可缺省 */
+  secid?: string;
   name: string;
   /** 面积指标（成交额 / 市值等），必须 > 0 */
   value: number;

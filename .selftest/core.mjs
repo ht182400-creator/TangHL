@@ -2754,24 +2754,6 @@ var init_table = __esm({
 });
 
 // src/market/heatmap.ts
-var heatmap_exports = {};
-__export(heatmap_exports, {
-  HEAT_BASE_RGB: () => HEAT_BASE_RGB,
-  HEAT_CELL_GAP: () => HEAT_CELL_GAP,
-  HEAT_DOWN_RGB: () => HEAT_DOWN_RGB,
-  HEAT_FLAT_RGB: () => HEAT_FLAT_RGB,
-  HEAT_HEADER_H: () => HEAT_HEADER_H,
-  HEAT_UP_RGB: () => HEAT_UP_RGB,
-  HEAT_ZOOM_FACTOR: () => HEAT_ZOOM_FACTOR,
-  applyGroupWeight: () => applyGroupWeight,
-  buildHeatGroups: () => buildHeatGroups,
-  heatLegendStops: () => heatLegendStops,
-  heatPanToKeepVisible: () => heatPanToKeepVisible,
-  heatStats: () => heatStats,
-  layoutTreemap: () => layoutTreemap,
-  pctToRgb: () => pctToRgb,
-  squarify: () => squarify
-});
 function applyGroupWeight(total, n, mode = "avg") {
   const t = isFinite(total) && total > 0 ? total : 0;
   const cnt = n > 0 ? n : 0;
@@ -2942,27 +2924,15 @@ function heatStats(items) {
   }
   return { total: items ? items.length : 0, up, down, flat };
 }
-function heatPanToKeepVisible(target, viewport, zoom = HEAT_ZOOM_FACTOR) {
-  const z = zoom > 0 ? zoom : 1;
-  let vx = viewport.x;
-  let vy = viewport.y;
-  if (target.x < vx) vx = target.x;
-  if (target.y < vy) vy = target.y;
-  if (target.x + target.w > vx + viewport.w) vx = target.x + target.w - viewport.w;
-  if (target.y + target.h > vy + viewport.h) vy = target.y + target.h - viewport.h;
-  return { x: vx, y: vy };
-}
-var HEAT_HEADER_H, HEAT_CELL_GAP, HEAT_BASE_RGB, HEAT_FLAT_RGB, HEAT_UP_RGB, HEAT_DOWN_RGB, HEAT_ZOOM_FACTOR;
+var HEAT_HEADER_H, HEAT_CELL_GAP, HEAT_FLAT_RGB, HEAT_UP_RGB, HEAT_DOWN_RGB;
 var init_heatmap = __esm({
   "src/market/heatmap.ts"() {
     "use strict";
     HEAT_HEADER_H = 18;
     HEAT_CELL_GAP = 1;
-    HEAT_BASE_RGB = [22, 22, 30];
     HEAT_FLAT_RGB = [156, 163, 175];
     HEAT_UP_RGB = [242, 54, 69];
     HEAT_DOWN_RGB = [8, 153, 129];
-    HEAT_ZOOM_FACTOR = 3.2;
   }
 });
 
@@ -6899,281 +6869,106 @@ var init_pickers = __esm({
   }
 });
 
-// src/market/heatRender.ts
-var heatRender_exports = {};
-__export(heatRender_exports, {
-  createHeatRenderer: () => createHeatRenderer
+// src/market/heatRank.ts
+var heatRank_exports = {};
+__export(heatRank_exports, {
+  createHeatRank: () => createHeatRank
 });
-function createHeatRenderer(host, opts = {}) {
-  const compact = opts.compact ?? false;
-  const base = document.createElement("canvas");
-  const fx = document.createElement("canvas");
-  for (const c of [base, fx]) {
-    c.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block";
-  }
-  fx.style.pointerEvents = "none";
-  host.style.position = "relative";
-  host.append(base, fx);
-  const bctx = base.getContext("2d");
-  const fctx = fx.getContext("2d");
-  if (!bctx || !fctx) throw new Error("\u70ED\u529B\u56FE\uFF1A2d \u4E0A\u4E0B\u6587\u521B\u5EFA\u5931\u8D25");
-  const B = bctx;
-  const F = fctx;
-  let groups = [];
-  let items = [];
-  let layout = { groups: [], rects: [] };
-  let hot = [];
-  let w = 0;
-  let h = 0;
-  let dpr = 1;
-  let hover = null;
-  let selected = null;
-  let enterStart = 0;
-  let lastProgress = 0;
-  let raf = 0;
-  let destroyed = false;
-  function measure() {
-    const rect = host.getBoundingClientRect();
-    const nw = Math.max(80, Math.round(rect.width));
-    const nh = Math.max(60, Math.round(rect.height));
-    if (nw === w && nh === h) return false;
-    w = nw;
-    h = nh;
-    dpr = Math.min(2, window.devicePixelRatio || 1);
-    base.width = Math.round(w * dpr);
-    base.height = Math.round(h * dpr);
-    fx.width = Math.round(w * dpr);
-    fx.height = Math.round(h * dpr);
-    return true;
-  }
-  function relayout() {
-    layout = layoutTreemap(groups, { x: 0, y: 0, w, h });
-    hot = items.filter((it) => Math.abs(it.pct) >= PULSE_ABS_PCT).sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct)).slice(0, PULSE_MAX);
-  }
-  function font(size) {
-    return `${size}px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif`;
-  }
-  function drawGroupHeaders(ctx) {
-    ctx.textBaseline = "middle";
-    ctx.font = font(compact ? 10 : 11);
-    for (const g of layout.groups) {
-      if (g.w <= 0 || g.h <= 0) continue;
-      const h2 = Math.min(HEAT_HEADER_H, g.h);
-      ctx.fillStyle = "rgba(0,0,0,.45)";
-      ctx.fillRect(g.x, g.y, g.w, h2);
-      ctx.fillStyle = "#EEF1F5";
-      const ext = opts.groupPct?.(g.group.name);
-      const pct = ext === null || ext === void 0 ? g.group.avgPct : ext;
-      const label = g.w > 70 ? `${g.group.name}  ${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%` : g.group.name;
-      ctx.fillText(label, g.x + 4, g.y + h2 / 2, Math.max(10, g.w - 8));
-    }
-  }
-  function drawCells(ctx, progress) {
-    const n = layout.rects.length;
-    if (!n) return;
-    const order = layout.rects.map((r, i) => ({ r, i, area: r.w * r.h })).sort((a, b) => b.area - a.area);
-    const maxArea = order[0]?.area || 1;
-    ctx.textBaseline = "middle";
-    ctx.font = font(compact ? 10 : 11);
-    for (const { r, area } of order) {
-      if (r.w <= 0 || r.h <= 0) continue;
-      const delay = (1 - area / maxArea) * STAGGER;
-      const local = Math.min(1, Math.max(0, (progress - delay) / (1 - STAGGER)));
-      const ease = 1 - Math.pow(1 - local, 3);
-      if (ease <= 0) continue;
-      const [cr, cg, cb] = pctToRgb(r.item.pct);
-      ctx.globalAlpha = ease;
-      const sw = r.w * (0.92 + 0.08 * ease);
-      const sh = r.h * (0.92 + 0.08 * ease);
-      const sx = r.x + (r.w - sw) / 2;
-      const sy = r.y + (r.h - sh) / 2;
-      ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
-      ctx.fillRect(sx, sy, sw, sh);
-      const labelMin = compact ? 24 : 34;
-      if (r.w > labelMin && r.h > (compact ? 11 : 14)) {
-        const twoLine = r.h > (compact ? 24 : 34);
-        const cy = twoLine ? r.y + r.h / 2 - 6 : r.y + r.h / 2;
-        ctx.fillStyle = "rgba(255,255,255,.92)";
-        ctx.fillText(r.item.name, r.x + 3, cy, r.w - 6);
-        if (twoLine) {
-          ctx.fillStyle = "rgba(255,255,255,.75)";
-          const pctText = `${r.item.pct >= 0 ? "+" : ""}${r.item.pct.toFixed(2)}%`;
-          ctx.fillText(pctText, r.x + 3, r.y + r.h / 2 + 9, r.w - 6);
-        }
+function fmtPct2(pct) {
+  return `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%`;
+}
+function fmtValue(v) {
+  if (!Number.isFinite(v)) return "\u2014";
+  if (v >= 1e8) return `${(v / 1e8).toFixed(2)}\u4EBF`;
+  if (v >= 1e4) return `${(v / 1e4).toFixed(2)}\u4E07`;
+  return v.toFixed(0);
+}
+function pctClass2(pct) {
+  return pct > 0 ? "up" : pct < 0 ? "down" : "flat";
+}
+function createHeatRank(host, opts = {}) {
+  const limit = opts.limit && opts.limit > 0 ? opts.limit : DEFAULT_RANK_LIMIT;
+  const root = el("div", { class: "hrank" });
+  host.replaceChildren(root);
+  function setData(items) {
+    try {
+      const sorted = items.slice().sort((a, b) => b.pct - a.pct);
+      let shown = sorted;
+      if (sorted.length > limit) {
+        const head = Math.ceil(limit / 2);
+        const tail = limit - head;
+        shown = [...sorted.slice(0, head), ...sorted.slice(-tail)];
       }
-      ctx.globalAlpha = 1;
+      const maxAbs = Math.max(MIN_BAR_PERCENT, ...shown.map((it) => Math.abs(it.pct)));
+      root.replaceChildren(
+        el("div", { class: "hrank__head" }, [
+          el("span", {}, ["#"]),
+          el("span", {}, ["\u540D\u79F0 / \u5206\u7EC4"]),
+          el("span", {}, ["\u5F3A\u5F31"]),
+          el("span", {}, ["\u6DA8\u8DCC\u5E45"]),
+          el("span", {}, ["\u6210\u4EA4\u989D"])
+        ])
+      );
+      shown.forEach((it, i) => {
+        const [r, g, b] = pctToRgb(it.pct);
+        const width = Math.max(MIN_BAR_PERCENT, Math.abs(it.pct) / maxAbs * CENTER_PERCENT);
+        const left = it.pct >= 0 ? CENTER_PERCENT : CENTER_PERCENT - width;
+        const row = el("div", {
+          class: "hrank__row",
+          title: `${it.name} ${fmtPct2(it.pct)} \xB7 ${it.groupName} \xB7 ${fmtValue(it.value)}`,
+          onclick: () => {
+            try {
+              if (opts.onPick) {
+                opts.onPick(it);
+              } else if (it.secid) {
+                openStock(it.secid);
+              }
+            } catch (e) {
+              console.warn("[heatRank] \u70B9\u51FB\u699C\u5355\u884C\u5F02\u5E38", e);
+            }
+          }
+        }, [
+          el("span", { class: "hrank__rank num" }, [String(i + 1).padStart(3, "0")]),
+          el("span", { class: "hrank__name" }, [
+            it.name,
+            el("small", { class: "hrank__group" }, [it.groupName])
+          ]),
+          el("span", { class: "hrank__bar" }, [
+            el("i", {
+              style: {
+                left: `${left}%`,
+                width: `${width}%`,
+                background: `rgb(${r},${g},${b})`
+              }
+            })
+          ]),
+          el("span", { class: `hrank__pct num ${pctClass2(it.pct)}` }, [fmtPct2(it.pct)]),
+          el("span", { class: "hrank__value num" }, [fmtValue(it.value)])
+        ]);
+        root.append(row);
+      });
+    } catch (e) {
+      root.replaceChildren(el("div", { class: "pane__empty" }, ["\u70ED\u529B\u699C\u6E32\u67D3\u5931\u8D25"]));
+      console.error("[heatRank] \u6E32\u67D3\u5F02\u5E38", e);
     }
   }
-  function drawBase(progress) {
-    B.setTransform(dpr, 0, 0, dpr, 0, 0);
-    B.clearRect(0, 0, w, h);
-    drawGroupHeaders(B);
-    drawCells(B, progress);
-  }
-  function drawFx(now) {
-    F.setTransform(dpr, 0, 0, dpr, 0, 0);
-    F.clearRect(0, 0, w, h);
-    if (!REDUCED_MOTION?.matches) {
-      const phase = now % PULSE_PERIOD / PULSE_PERIOD;
-      for (let i = 0; i < hot.length; i++) {
-        const r = layout.rects.find((x) => x.item === hot[i]);
-        if (!r || r.w <= 0 || r.h <= 0) continue;
-        const p = (phase + i / hot.length) % 1;
-        const alpha = Math.sin(p * Math.PI) * 0.75;
-        if (alpha <= 0.02) continue;
-        const [cr, cg, cb] = pctToRgb(r.item.pct);
-        F.strokeStyle = `rgba(${cr},${cg},${cb},${alpha.toFixed(3)})`;
-        F.lineWidth = 2;
-        F.strokeRect(r.x + 1, r.y + 1, Math.max(0, r.w - 2), Math.max(0, r.h - 2));
-      }
-    }
-    if (hover) {
-      const r = layout.rects.find((x) => x.item === hover);
-      if (r) {
-        F.fillStyle = "rgba(255,255,255,.16)";
-        F.fillRect(r.x, r.y, r.w, r.h);
-        F.strokeStyle = "rgba(255,255,255,.92)";
-        F.lineWidth = 1.5;
-        F.strokeRect(r.x + 0.75, r.y + 0.75, Math.max(0, r.w - 1.5), Math.max(0, r.h - 1.5));
-      }
-    }
-    if (selected) {
-      const r = layout.rects.find((x) => x.item === selected);
-      if (r) {
-        F.strokeStyle = "#5F92FF";
-        F.lineWidth = 2;
-        F.strokeRect(r.x + 1, r.y + 1, Math.max(0, r.w - 2), Math.max(0, r.h - 2));
-      }
-    }
-  }
-  function needAnimation() {
-    if (REDUCED_MOTION?.matches) return false;
-    if (hot.length) return true;
-    const p = performance.now() - enterStart;
-    return p < ENTER_MS;
-  }
-  function frame(now) {
-    if (destroyed) return;
-    const p = Math.min(1, (now - enterStart) / ENTER_MS);
-    if (p < 1) {
-      drawBase(p);
-      lastProgress = p;
-    } else if (lastProgress < 1) {
-      drawBase(1);
-      lastProgress = 1;
-    }
-    drawFx(now);
-    if (needAnimation()) {
-      raf = requestAnimationFrame(frame);
-    } else {
-      raf = 0;
-    }
-  }
-  function startLoop() {
-    if (raf) return;
-    raf = requestAnimationFrame(frame);
-  }
-  function hitTest(x, y) {
-    for (let i = layout.rects.length - 1; i >= 0; i--) {
-      const r = layout.rects[i];
-      if (r.w <= 0 || r.h <= 0) continue;
-      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return r.item;
-    }
-    return null;
-  }
-  const onMove = (e) => {
-    const rect = host.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    const it = hitTest(x, y);
-    const changed = it !== hover;
-    hover = it;
-    if (changed || it) {
-      if (!raf) drawFx(performance.now());
-    }
-    opts.onHover?.(it, x, y);
-  };
-  const onLeave = () => {
-    hover = null;
-    if (!raf) drawFx(performance.now());
-    opts.onHover?.(null, 0, 0);
-  };
-  const onClick = (e) => {
-    const rect = host.getBoundingClientRect();
-    const it = hitTest(e.clientX - rect.left, e.clientY - rect.top);
-    selected = it;
-    if (!raf) drawFx(performance.now());
-    opts.onSelect?.(it);
-  };
-  base.addEventListener("mousemove", onMove);
-  base.addEventListener("mouseleave", onLeave);
-  base.addEventListener("click", onClick);
-  const onVisChange = () => {
-    if (destroyed || document.hidden) return;
-    if (lastProgress < 1) {
-      drawBase(1);
-      lastProgress = 1;
-    }
-  };
-  document.addEventListener("visibilitychange", onVisChange);
-  const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
-    if (destroyed) return;
-    if (measure()) {
-      relayout();
-      enterStart = performance.now();
-      const final = REDUCED_MOTION?.matches ? 1 : 0;
-      drawBase(final);
-      lastProgress = final;
-      startLoop();
-    }
-  }) : null;
-  ro?.observe(host);
   return {
-    setData(nextGroups, nextItems) {
-      groups = nextGroups;
-      items = nextItems;
-      measure();
-      relayout();
-      enterStart = performance.now();
-      const final = REDUCED_MOTION?.matches ? 1 : 0;
-      drawBase(final);
-      lastProgress = final;
-      if (REDUCED_MOTION?.matches) drawFx(performance.now());
-      startLoop();
-    },
-    resize() {
-      if (measure()) {
-        relayout();
-        drawBase(1);
-        lastProgress = 1;
-        drawFx(performance.now());
-      }
-    },
+    setData,
     destroy() {
-      destroyed = true;
-      if (raf) cancelAnimationFrame(raf);
-      raf = 0;
-      ro?.disconnect();
-      document.removeEventListener("visibilitychange", onVisChange);
-      base.removeEventListener("mousemove", onMove);
-      base.removeEventListener("mouseleave", onLeave);
-      base.removeEventListener("click", onClick);
-      base.remove();
-      fx.remove();
+      root.remove();
     }
   };
 }
-var ENTER_MS, STAGGER, PULSE_ABS_PCT, PULSE_MAX, PULSE_PERIOD, REDUCED_MOTION;
-var init_heatRender = __esm({
-  "src/market/heatRender.ts"() {
+var DEFAULT_RANK_LIMIT, CENTER_PERCENT, MIN_BAR_PERCENT;
+var init_heatRank = __esm({
+  "src/market/heatRank.ts"() {
     "use strict";
+    init_store();
+    init_nav();
     init_heatmap();
-    ENTER_MS = 620;
-    STAGGER = 0.42;
-    PULSE_ABS_PCT = 5;
-    PULSE_MAX = 24;
-    PULSE_PERIOD = 1800;
-    REDUCED_MOTION = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+    DEFAULT_RANK_LIMIT = 400;
+    CENTER_PERCENT = 50;
+    MIN_BAR_PERCENT = 1.5;
   }
 });
 
@@ -7902,25 +7697,24 @@ async function render3(host) {
     const host2 = el("div", { class: "chart-host chart-host--flush" });
     body.replaceChildren(host2);
     try {
-      const { buildHeatGroups: buildHeatGroups2 } = await Promise.resolve().then(() => (init_heatmap(), heatmap_exports));
-      const { createHeatRenderer: createHeatRenderer2 } = await Promise.resolve().then(() => (init_heatRender(), heatRender_exports));
+      const { createHeatRank: createHeatRank2 } = await Promise.resolve().then(() => (init_heatRank(), heatRank_exports));
       const list = await api.getList("all", { sort: "amount", size: 600 });
       const items = list.items.map((q) => ({
         code: q.code,
+        secid: q.secid,
         name: q.name,
-        // 面积指标兜底：盘前成交额为 0，用总市值顶替，保证热力图不为空白
+        // 成交额为 0 时用总市值兜底，保证盘前也有榜单
         value: q.amount > 0 ? q.amount : q.marketCap ?? 0,
         pct: q.pct,
         group: q.industry ?? "\u5176\u4ED6",
         groupName: q.industry ?? "\u5176\u4ED6"
-      }));
-      const groups = buildHeatGroups2(items, "avg");
-      const renderer = createHeatRenderer2(host2, { compact: true });
-      renderer.setData(groups, items);
+      })).filter((it) => it.value > 0);
+      const rank = createHeatRank2(host2, { limit: 120 });
+      rank.setData(items);
       rt.cleanup?.();
-      rt.cleanup = () => renderer.destroy();
+      rt.cleanup = () => rank.destroy();
     } catch (e) {
-      body.replaceChildren(el("div", { class: "pane__empty" }, [`\u70ED\u529B\u56FE\u52A0\u8F7D\u5931\u8D25\uFF1A${e.message}`]));
+      body.replaceChildren(el("div", { class: "pane__empty" }, [`\u70ED\u529B\u699C\u52A0\u8F7D\u5931\u8D25\uFF1A${e.message}`]));
     }
   }
   async function renderRrgPane(body, rt) {
@@ -9336,12 +9130,270 @@ var init_alerts2 = __esm({
   }
 });
 
+// src/market/heatRender.ts
+function createHeatRenderer(host, opts = {}) {
+  const compact = opts.compact ?? false;
+  const base = document.createElement("canvas");
+  const fx = document.createElement("canvas");
+  for (const c of [base, fx]) {
+    c.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block";
+  }
+  fx.style.pointerEvents = "none";
+  host.style.position = "relative";
+  host.append(base, fx);
+  const bctx = base.getContext("2d");
+  const fctx = fx.getContext("2d");
+  if (!bctx || !fctx) throw new Error("\u70ED\u529B\u56FE\uFF1A2d \u4E0A\u4E0B\u6587\u521B\u5EFA\u5931\u8D25");
+  const B = bctx;
+  const F = fctx;
+  let groups = [];
+  let items = [];
+  let layout = { groups: [], rects: [] };
+  let hot = [];
+  let w = 0;
+  let h = 0;
+  let dpr = 1;
+  let hover = null;
+  let selected = null;
+  let lastProgress = 1;
+  let raf = 0;
+  let destroyed = false;
+  function measure() {
+    const rect = host.getBoundingClientRect();
+    const nw = Math.max(80, Math.round(rect.width));
+    const nh = Math.max(60, Math.round(rect.height));
+    if (nw === w && nh === h) return false;
+    w = nw;
+    h = nh;
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    base.width = Math.round(w * dpr);
+    base.height = Math.round(h * dpr);
+    fx.width = Math.round(w * dpr);
+    fx.height = Math.round(h * dpr);
+    return true;
+  }
+  function relayout() {
+    layout = layoutTreemap(groups, { x: 0, y: 0, w, h });
+    hot = items.filter((it) => Math.abs(it.pct) >= PULSE_ABS_PCT).sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct)).slice(0, PULSE_MAX);
+  }
+  function font(size) {
+    return `${size}px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif`;
+  }
+  function drawGroupHeaders(ctx) {
+    ctx.textBaseline = "middle";
+    ctx.font = font(compact ? 10 : 11);
+    for (const g of layout.groups) {
+      if (g.w <= 0 || g.h <= 0) continue;
+      const h2 = Math.min(HEAT_HEADER_H, g.h);
+      ctx.fillStyle = "rgba(0,0,0,.45)";
+      ctx.fillRect(g.x, g.y, g.w, h2);
+      ctx.fillStyle = "#EEF1F5";
+      const ext = opts.groupPct?.(g.group.name);
+      const pct = ext === null || ext === void 0 ? g.group.avgPct : ext;
+      const label = g.w > 70 ? `${g.group.name}  ${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%` : g.group.name;
+      ctx.fillText(label, g.x + 4, g.y + h2 / 2, Math.max(10, g.w - 8));
+    }
+  }
+  function drawCells(ctx, progress) {
+    const n = layout.rects.length;
+    if (!n) return;
+    const order = layout.rects.map((r, i) => ({ r, i, area: r.w * r.h })).sort((a, b) => b.area - a.area);
+    const maxArea = order[0]?.area || 1;
+    ctx.textBaseline = "middle";
+    ctx.font = font(compact ? 10 : 11);
+    for (const { r, area } of order) {
+      if (r.w <= 0 || r.h <= 0) continue;
+      const delay = (1 - area / maxArea) * STAGGER;
+      const local = Math.min(1, Math.max(0, (progress - delay) / (1 - STAGGER)));
+      const ease = 1 - Math.pow(1 - local, 3);
+      if (ease <= 0) continue;
+      const [cr, cg, cb] = pctToRgb(r.item.pct);
+      ctx.globalAlpha = ease;
+      const sw = r.w * (0.92 + 0.08 * ease);
+      const sh = r.h * (0.92 + 0.08 * ease);
+      const sx = r.x + (r.w - sw) / 2;
+      const sy = r.y + (r.h - sh) / 2;
+      ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+      ctx.fillRect(sx, sy, sw, sh);
+      const labelMin = compact ? 24 : 34;
+      if (r.w > labelMin && r.h > (compact ? 11 : 14)) {
+        const twoLine = r.h > (compact ? 24 : 34);
+        const cy = twoLine ? r.y + r.h / 2 - 6 : r.y + r.h / 2;
+        ctx.fillStyle = "rgba(255,255,255,.92)";
+        ctx.fillText(r.item.name, r.x + 3, cy, r.w - 6);
+        if (twoLine) {
+          ctx.fillStyle = "rgba(255,255,255,.75)";
+          const pctText = `${r.item.pct >= 0 ? "+" : ""}${r.item.pct.toFixed(2)}%`;
+          ctx.fillText(pctText, r.x + 3, r.y + r.h / 2 + 9, r.w - 6);
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+  function drawBase(progress) {
+    B.setTransform(dpr, 0, 0, dpr, 0, 0);
+    B.clearRect(0, 0, w, h);
+    drawGroupHeaders(B);
+    drawCells(B, progress);
+  }
+  function drawFx(now) {
+    F.setTransform(dpr, 0, 0, dpr, 0, 0);
+    F.clearRect(0, 0, w, h);
+    if (!REDUCED_MOTION?.matches) {
+      const phase = now % PULSE_PERIOD / PULSE_PERIOD;
+      for (let i = 0; i < hot.length; i++) {
+        const r = layout.rects.find((x) => x.item === hot[i]);
+        if (!r || r.w <= 0 || r.h <= 0) continue;
+        const p = (phase + i / hot.length) % 1;
+        const alpha = Math.sin(p * Math.PI) * 0.75;
+        if (alpha <= 0.02) continue;
+        const [cr, cg, cb] = pctToRgb(r.item.pct);
+        F.strokeStyle = `rgba(${cr},${cg},${cb},${alpha.toFixed(3)})`;
+        F.lineWidth = 2;
+        F.strokeRect(r.x + 1, r.y + 1, Math.max(0, r.w - 2), Math.max(0, r.h - 2));
+      }
+    }
+    if (hover) {
+      const r = layout.rects.find((x) => x.item === hover);
+      if (r) {
+        F.fillStyle = "rgba(255,255,255,.16)";
+        F.fillRect(r.x, r.y, r.w, r.h);
+        F.strokeStyle = "rgba(255,255,255,.92)";
+        F.lineWidth = 1.5;
+        F.strokeRect(r.x + 0.75, r.y + 0.75, Math.max(0, r.w - 1.5), Math.max(0, r.h - 1.5));
+      }
+    }
+    if (selected) {
+      const r = layout.rects.find((x) => x.item === selected);
+      if (r) {
+        F.strokeStyle = "#5F92FF";
+        F.lineWidth = 2;
+        F.strokeRect(r.x + 1, r.y + 1, Math.max(0, r.w - 2), Math.max(0, r.h - 2));
+      }
+    }
+  }
+  function needAnimation() {
+    return !REDUCED_MOTION?.matches && hot.length > 0;
+  }
+  function frame(now) {
+    if (destroyed) return;
+    drawFx(now);
+    if (needAnimation()) {
+      raf = requestAnimationFrame(frame);
+    } else {
+      raf = 0;
+    }
+  }
+  function startLoop() {
+    if (raf) return;
+    raf = requestAnimationFrame(frame);
+  }
+  function hitTest(x, y) {
+    for (let i = layout.rects.length - 1; i >= 0; i--) {
+      const r = layout.rects[i];
+      if (r.w <= 0 || r.h <= 0) continue;
+      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return r.item;
+    }
+    return null;
+  }
+  const onMove = (e) => {
+    const rect = host.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const it = hitTest(x, y);
+    const changed = it !== hover;
+    hover = it;
+    if (changed || it) {
+      if (!raf) drawFx(performance.now());
+    }
+    opts.onHover?.(it, x, y);
+  };
+  const onLeave = () => {
+    hover = null;
+    if (!raf) drawFx(performance.now());
+    opts.onHover?.(null, 0, 0);
+  };
+  const onClick = (e) => {
+    const rect = host.getBoundingClientRect();
+    const it = hitTest(e.clientX - rect.left, e.clientY - rect.top);
+    selected = it;
+    if (!raf) drawFx(performance.now());
+    opts.onSelect?.(it);
+  };
+  base.addEventListener("mousemove", onMove);
+  base.addEventListener("mouseleave", onLeave);
+  base.addEventListener("click", onClick);
+  const onVisChange = () => {
+    if (destroyed || document.hidden) return;
+    if (lastProgress < 1) {
+      drawBase(1);
+      lastProgress = 1;
+    }
+  };
+  document.addEventListener("visibilitychange", onVisChange);
+  const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
+    if (destroyed) return;
+    if (measure()) {
+      relayout();
+      drawBase(1);
+      lastProgress = 1;
+      startLoop();
+    }
+  }) : null;
+  ro?.observe(host);
+  return {
+    setData(nextGroups, nextItems) {
+      groups = nextGroups;
+      items = nextItems;
+      measure();
+      relayout();
+      drawBase(1);
+      lastProgress = 1;
+      drawFx(performance.now());
+      startLoop();
+    },
+    resize() {
+      if (measure()) {
+        relayout();
+        drawBase(1);
+        lastProgress = 1;
+        drawFx(performance.now());
+      }
+    },
+    destroy() {
+      destroyed = true;
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      ro?.disconnect();
+      document.removeEventListener("visibilitychange", onVisChange);
+      base.removeEventListener("mousemove", onMove);
+      base.removeEventListener("mouseleave", onLeave);
+      base.removeEventListener("click", onClick);
+      base.remove();
+      fx.remove();
+    }
+  };
+}
+var STAGGER, PULSE_ABS_PCT, PULSE_MAX, PULSE_PERIOD, REDUCED_MOTION;
+var init_heatRender = __esm({
+  "src/market/heatRender.ts"() {
+    "use strict";
+    init_heatmap();
+    STAGGER = 0.42;
+    PULSE_ABS_PCT = 5;
+    PULSE_MAX = 24;
+    PULSE_PERIOD = 1800;
+    REDUCED_MOTION = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+  }
+});
+
 // src/pages/heatmapPage.ts
 var heatmapPage_exports = {};
 __export(heatmapPage_exports, {
   render: () => render8
 });
 async function render8(host, _params) {
+  let viewMode = "rank";
   let groupMode = "industry";
   let metricMode = "amount";
   let weightMode = "avg";
@@ -9352,9 +9404,11 @@ async function render8(host, _params) {
   let boardMap = /* @__PURE__ */ new Map();
   let layout = { groups: [], rects: [] };
   let items = [];
+  const segView = el("div", { class: "seg" });
   const segGroup = el("div", { class: "seg" });
   const segMetric = el("div", { class: "seg" });
   const segWeight = el("div", { class: "seg" });
+  const viewSubtitle = el("span", { class: "page__sub" }, ["\u6309\u6DA8\u8DCC\u5E45\u6392\u5E8F\uFF0C\u6761\u5F62\u957F\u5EA6=\u76F8\u5BF9\u5F3A\u5F31"]);
   const weightHint = el("div", {
     class: "page__sub num",
     style: { padding: "0 14px 6px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }
@@ -9377,6 +9431,9 @@ async function render8(host, _params) {
     }
   }
   function syncSegs() {
+    fillSeg(segView, VIEW_MODES, viewMode, (id) => {
+      viewMode = id;
+    });
     fillSeg(segGroup, GROUP_MODES, groupMode, (id) => {
       groupMode = id;
     });
@@ -9404,6 +9461,10 @@ async function render8(host, _params) {
     }
   });
   const canvasArea = canvasHost;
+  const rankHost = el("div", {
+    style: { position: "relative", flex: "1", minHeight: "0", overflow: "hidden", display: "none" }
+  });
+  const rankHandle = createHeatRank(rankHost, { limit: RANK_LIMIT });
   const legendCanvas = el("canvas", {
     style: { width: "100%", height: "8px", display: "block" }
   });
@@ -9510,6 +9571,7 @@ async function render8(host, _params) {
       else if (groupMode === "concept") group = conceptMap.get(q.secid) || "\u5176\u4ED6";
       out.push({
         code: q.code,
+        secid: q.secid,
         name: q.name,
         value,
         pct: q.pct,
@@ -9540,16 +9602,6 @@ async function render8(host, _params) {
   function redraw() {
     items = buildItems();
     const groups = buildHeatGroups(items, weightMode);
-    const desc = WEIGHT_MODES.find((m) => m.id === weightMode)?.desc ?? "";
-    if (groups.length < 2) {
-      weightHint.textContent = `\u6743\u91CD\uFF1A${desc} \uFF5C \u5F53\u524D\u53EA\u6709 1 \u4E2A\u7EC4\uFF0C\u5207\u6362\u6743\u91CD\u4E0D\u6539\u53D8\u5E03\u5C40`;
-    } else {
-      const [a, b] = groups;
-      const ratio = b.weight > 0 ? (a.weight / b.weight).toFixed(2) : "\u2014";
-      weightHint.textContent = `\u6743\u91CD\uFF1A${desc} \uFF5C \u7EC4\u9762\u79EF\u6BD4 ${a.name} ${ratio} : 1 ${b.name}`;
-    }
-    layout = { groups: [], rects: [] };
-    renderer.setData(groups, items);
     const st = heatStats(items);
     statLine.replaceChildren(
       el("span", { class: "page__sub num" }, [`\u5171 ${st.total}`]),
@@ -9558,6 +9610,30 @@ async function render8(host, _params) {
       el("span", { class: "num flat" }, [`\u5E73 ${st.flat}`]),
       el("span", { class: "page__sub num" }, [`\u5206\u7EC4 ${groups.length}`])
     );
+    if (viewMode === "rank") {
+      viewSubtitle.textContent = "\u6309\u6DA8\u8DCC\u5E45\u6392\u5E8F\uFF0C\u6761\u5F62\u957F\u5EA6=\u76F8\u5BF9\u5F3A\u5F31\uFF0C\u7EA2\u6DA8\u7EFF\u8DCC";
+      weightHint.textContent = "\u699C\u5355\u89C6\u56FE \uFF5C \u5206\u7EC4\u51B3\u5B9A\u201C\u5206\u7EC4\u201D\u5217\uFF0C\u9762\u79EF\u6307\u6807\u51B3\u5B9A\u6210\u4EA4\u989D\u5217\uFF1B\u6743\u91CD\u8BBE\u7F6E\u53EA\u5BF9\u9762\u79EF\u56FE\u751F\u6548";
+      canvasArea.style.display = "none";
+      rankHost.style.display = "block";
+      rankHandle.setData(items);
+      detail.replaceChildren(el("div", { class: "page__sub" }, ["\u70B9\u51FB\u4EFB\u610F\u884C\u67E5\u770B\u4E2A\u80A1\u8BE6\u60C5"]));
+    } else {
+      viewSubtitle.textContent = "\u9762\u79EF=\u6210\u4EA4\u989D/\u6210\u4EA4\u91CF\uFF0C\u8272\u6DF1=\u6DA8\u8DCC\u5E45\uFF0C\u6781\u503C\u5757\u547C\u5438\u63D0\u793A";
+      const desc = WEIGHT_MODES.find((m) => m.id === weightMode)?.desc ?? "";
+      if (groups.length < 2) {
+        weightHint.textContent = `\u6743\u91CD\uFF1A${desc} \uFF5C \u5F53\u524D\u53EA\u6709 1 \u4E2A\u7EC4\uFF0C\u5207\u6362\u6743\u91CD\u4E0D\u6539\u53D8\u5E03\u5C40`;
+      } else {
+        const [a, b] = groups;
+        const ratio = b.weight > 0 ? (a.weight / b.weight).toFixed(2) : "\u2014";
+        weightHint.textContent = `\u6743\u91CD\uFF1A${desc} \uFF5C \u7EC4\u9762\u79EF\u6BD4 ${a.name} ${ratio} : 1 ${b.name}`;
+      }
+      rankHost.style.display = "none";
+      canvasArea.style.display = "block";
+      layout = { groups: [], rects: [] };
+      renderer.resize();
+      renderer.setData(groups, items);
+      detail.replaceChildren(el("div", { class: "page__sub" }, ["\u70B9\u51FB\u4EFB\u610F\u8272\u5757\u67E5\u770B\u4E2A\u80A1\u8BE6\u60C5"]));
+    }
     drawLegend();
   }
   function onHover(item, x, y) {
@@ -9633,8 +9709,10 @@ async function render8(host, _params) {
     }, [
       el("div", { class: "row" }, [
         el("b", {}, ["\u5168\u5E02\u573A\u70ED\u529B\u56FE"]),
-        el("span", { class: "page__sub" }, ["\u9762\u79EF=\u6210\u4EA4\u989D\uFF0C\u8272\u6DF1=\u6DA8\u8DCC\u5E45\uFF0C\u6781\u503C\u5757\u547C\u5438\u63D0\u793A"]),
+        viewSubtitle,
         el("span", { style: { flex: "1" } }),
+        el("span", { class: "page__sub" }, ["\u89C6\u56FE"]),
+        segView,
         el("span", { class: "page__sub" }, ["\u5206\u7EC4"]),
         segGroup,
         el("span", { class: "page__sub" }, ["\u9762\u79EF"]),
@@ -9646,6 +9724,7 @@ async function render8(host, _params) {
       weightHint
     ]),
     canvasArea,
+    rankHost,
     legendBar,
     detail
   ]);
@@ -9655,16 +9734,17 @@ async function render8(host, _params) {
   syncSegs();
   await load();
   const onResize = () => {
-    renderer.resize();
+    if (viewMode === "treemap") renderer.resize();
     redraw();
   };
   window.addEventListener("resize", onResize);
   return () => {
     window.removeEventListener("resize", onResize);
     renderer.destroy();
+    rankHandle.destroy();
   };
 }
-var GROUP_MODES, METRIC_MODES, WEIGHT_MODES, MARKET_LIMIT2, PAGE_SIZE2, INDUSTRY_BOARD_LIMIT, CONCEPT_BOARD_LIMIT, BOARD_MEMBER_LIMIT, BOARD_FETCH_CONCURRENCY;
+var VIEW_MODES, GROUP_MODES, METRIC_MODES, WEIGHT_MODES, MARKET_LIMIT2, PAGE_SIZE2, INDUSTRY_BOARD_LIMIT, CONCEPT_BOARD_LIMIT, BOARD_MEMBER_LIMIT, BOARD_FETCH_CONCURRENCY, RANK_LIMIT;
 var init_heatmapPage = __esm({
   "src/pages/heatmapPage.ts"() {
     "use strict";
@@ -9674,6 +9754,11 @@ var init_heatmapPage = __esm({
     init_table();
     init_heatmap();
     init_heatRender();
+    init_heatRank();
+    VIEW_MODES = [
+      { id: "rank", name: "\u699C\u5355", desc: "\u6309\u6DA8\u8DCC\u5E45\u6392\u5E8F\uFF0C\u6761\u5F62\u4ECE\u4E2D\u5FC3\u5411\u4E24\u4FA7\u5C55\u5F00\uFF1B\u4E0D\u7528\u9762\u79EF\uFF0C\u8BFB\u6570\u6700\u6E05\u695A" },
+      { id: "treemap", name: "\u9762\u79EF", desc: "\u4F20\u7EDF Treemap\uFF1A\u9762\u79EF=\u6210\u4EA4\u989D/\u6210\u4EA4\u91CF\uFF0C\u989C\u8272=\u6DA8\u8DCC\u5E45" }
+    ];
     GROUP_MODES = [
       { id: "industry", name: "\u884C\u4E1A" },
       { id: "concept", name: "\u6982\u5FF5" },
@@ -9696,6 +9781,7 @@ var init_heatmapPage = __esm({
     CONCEPT_BOARD_LIMIT = 24;
     BOARD_MEMBER_LIMIT = 500;
     BOARD_FETCH_CONCURRENCY = 8;
+    RANK_LIMIT = 600;
   }
 });
 
