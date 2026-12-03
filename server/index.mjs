@@ -554,6 +554,17 @@ get('/api/deepthink/full', async (_req, res, _p, url) => {
   }
 });
 
+/** 分时交易台主数据（一次返回五档+分时+资金+市场综合） */
+get('/api/deepthink/quote_detail', async (_req, res, _p, url) => {
+  const secid = url.searchParams.get('secid');
+  if (!secid || !validSecid(secid)) return json(res, { message: `secid 非法：${secid}` }, 400);
+  try {
+    json(res, await dt.getQuoteDetail(secid));
+  } catch (e) {
+    json(res, { message: String(e.message) }, 502);
+  }
+});
+
 /** 本地财务面板（原生个股页财务 tab 数据源，零网络毫秒级） */
 get('/api/deepthink/finance_full', async (_req, res, _p, url) => {
   const secid = url.searchParams.get('secid');

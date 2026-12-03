@@ -124,9 +124,10 @@ const ROUTES = [
  * 2026-12-01：deepthinkcomp_stock 全站集成新增 11 条端点（28 → 39）；
  * 行情 SSE 推送新增 /api/stream/quotes（39 → 40）；
  * 2026-12-02：个股详情原生化新增 /api/deepthink/finance_full（40 → 41）；
- * 第二批新增 shareholders/lhb/north/announcement（41 → 45）。
+ * 第二批新增 shareholders/lhb/north/announcement（41 → 45）；
+ * 分时交易台新增 quote_detail（45 → 46）。
  */
-const ROUTE_COUNT_EXPECTED = 45;
+const ROUTE_COUNT_EXPECTED = 46;
 
 {
   const passed = [];

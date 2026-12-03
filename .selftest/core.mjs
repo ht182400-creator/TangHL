@@ -193,6 +193,9 @@ function getDtFundamentals(secid, price = 0) {
 function getDtFull(secid) {
   return request(`/deepthink/full${qs({ secid })}`);
 }
+function getDtQuoteDetail(secid) {
+  return request(`/deepthink/quote_detail${qs({ secid })}`);
+}
 function getDtFinanceFull(secid, price = 0, periods = 8) {
   return cached(`dt-finance:${secid}:${price}`, () => request(`/deepthink/finance_full${qs({ secid, price: price || void 0, periods })}`), 3e5);
 }
@@ -307,6 +310,7 @@ var init_api = __esm({
       getDtMinute,
       getDtFundamentals,
       getDtFull,
+      getDtQuoteDetail,
       getDtFinanceFull,
       getDtBacktest,
       getDtWatchlist,
@@ -745,10 +749,10 @@ function bollOf(src, n = 20, k = 2) {
   }
   return { mid, upper, lower };
 }
-function trueRange(bars) {
-  return bars.map((b, i) => {
+function trueRange(bars2) {
+  return bars2.map((b, i) => {
     if (i === 0) return b.high - b.low;
-    const pc = bars[i - 1].close;
+    const pc = bars2[i - 1].close;
     return Math.max(b.high - b.low, Math.abs(b.high - pc), Math.abs(b.low - pc));
   });
 }
@@ -765,8 +769,8 @@ function wilderSmooth(src, n) {
   }
   return out;
 }
-function atrOf(bars, n = 14) {
-  return wilderSmooth(trueRange(bars), n);
+function atrOf(bars2, n = 14) {
+  return wilderSmooth(trueRange(bars2), n);
 }
 function rsiOf(src, n = 14) {
   const out = new Array(src.length).fill(null);
@@ -789,8 +793,8 @@ function rsiOf(src, n = 14) {
   }
   return out;
 }
-function kdjOf(bars, n = 9, m1 = 3, m2 = 3) {
-  const len = bars.length;
+function kdjOf(bars2, n = 9, m1 = 3, m2 = 3) {
+  const len = bars2.length;
   const k = new Array(len).fill(null);
   const d = new Array(len).fill(null);
   const j = new Array(len).fill(null);
@@ -801,10 +805,10 @@ function kdjOf(bars, n = 9, m1 = 3, m2 = 3) {
     let hh = -Infinity;
     let ll = Infinity;
     for (let p = i - n + 1; p <= i; p++) {
-      if (bars[p].high > hh) hh = bars[p].high;
-      if (bars[p].low < ll) ll = bars[p].low;
+      if (bars2[p].high > hh) hh = bars2[p].high;
+      if (bars2[p].low < ll) ll = bars2[p].low;
     }
-    const rsv = hh === ll ? 50 : (bars[i].close - ll) / (hh - ll) * 100;
+    const rsv = hh === ll ? 50 : (bars2[i].close - ll) / (hh - ll) * 100;
     const curK = ((m1 - 1) * prevK + rsv) / m1;
     const curD = ((m2 - 1) * prevD + curK) / m2;
     prevK = curK;
@@ -819,19 +823,19 @@ var closesOf, volumesOf;
 var init_basic = __esm({
   "src/indicators/basic.ts"() {
     "use strict";
-    closesOf = (bars) => bars.map((b) => b.close);
-    volumesOf = (bars) => bars.map((b) => b.volume);
+    closesOf = (bars2) => bars2.map((b) => b.close);
+    volumesOf = (bars2) => bars2.map((b) => b.volume);
   }
 });
 
 // src/indicators/advanced.ts
-function superTrend(bars, period = 10, mult = 3) {
-  const len = bars.length;
+function superTrend(bars2, period = 10, mult = 3) {
+  const len = bars2.length;
   const upper = new Array(len).fill(null);
   const lower = new Array(len).fill(null);
   const direction = new Array(len).fill(null);
   const line = new Array(len).fill(null);
-  const atr = atrOf(bars, period);
+  const atr = atrOf(bars2, period);
   let finalUpper = 0;
   let finalLower = 0;
   let prevUpper = 0;
@@ -841,7 +845,7 @@ function superTrend(bars, period = 10, mult = 3) {
   for (let i = 0; i < len; i++) {
     const a = atr[i];
     if (a === null || a === void 0) continue;
-    const hl2 = (bars[i].high + bars[i].low) / 2;
+    const hl2 = (bars2[i].high + bars2[i].low) / 2;
     const basicUpper = hl2 + mult * a;
     const basicLower = hl2 - mult * a;
     if (!started) {
@@ -850,9 +854,9 @@ function superTrend(bars, period = 10, mult = 3) {
       trend = 1;
       started = true;
     } else {
-      if (trend === -1 && bars[i].close > prevUpper) trend = 1;
-      else if (trend === 1 && bars[i].close < prevLower) trend = -1;
-      const pc = bars[i - 1].close;
+      if (trend === -1 && bars2[i].close > prevUpper) trend = 1;
+      else if (trend === 1 && bars2[i].close < prevLower) trend = -1;
+      const pc = bars2[i - 1].close;
       finalUpper = pc < prevUpper ? Math.min(basicUpper, prevUpper) : basicUpper;
       finalLower = pc > prevLower ? Math.max(basicLower, prevLower) : basicLower;
     }
@@ -865,21 +869,21 @@ function superTrend(bars, period = 10, mult = 3) {
   }
   return { upper, lower, direction, line };
 }
-function smartMoney(bars, ratioPeriod = 20) {
-  const len = bars.length;
+function smartMoney(bars2, ratioPeriod = 20) {
+  const len = bars2.length;
   const flow = new Array(len).fill(0);
   const cumulative = new Array(len).fill(0);
   const direction = new Array(len).fill(0);
   const volumeRatio = new Array(len).fill(null);
-  const v = volumesOf(bars);
+  const v = volumesOf(bars2);
   const vma = sma(v, ratioPeriod);
   let cum = 0;
   for (let i = 0; i < len; i++) {
-    const b = bars[i];
+    const b = bars2[i];
     let dir = 0;
     if (b.close > b.open) dir = 1;
     else if (b.close < b.open) dir = -1;
-    else if (i > 0) dir = Math.sign(b.close - bars[i - 1].close);
+    else if (i > 0) dir = Math.sign(b.close - bars2[i - 1].close);
     const ratio = vma[i] && vma[i] > 0 ? v[i] / vma[i] : 1;
     volumeRatio[i] = vma[i] ? ratio : null;
     const weight = Math.min(ratio, 3);
@@ -899,29 +903,29 @@ var init_advanced = __esm({
 });
 
 // src/indicators/distribution.ts
-function vpSingle(bars, buckets = 20) {
-  const len = bars.length;
+function vpSingle(bars2, buckets = 20) {
+  const len = bars2.length;
   const rows = Array.from({ length: buckets }, () => new Array(len).fill(0));
   if (buckets <= 0) return rows;
   for (let i = 0; i < len; i++) {
-    const b = bars[i];
-    const range = b.high - b.low;
-    if (range <= 0) {
+    const b = bars2[i];
+    const range2 = b.high - b.low;
+    if (range2 <= 0) {
       rows[0][i] = b.volume;
       continue;
     }
-    const bh = range / buckets;
+    const bh = range2 / buckets;
     for (let r = 0; r < buckets; r++) {
       const lo = b.low + r * bh;
       const hi = lo + bh;
       const overlap2 = Math.min(hi, b.high) - Math.max(lo, b.low);
-      if (overlap2 > 0) rows[r][i] = b.volume * overlap2 / range;
+      if (overlap2 > 0) rows[r][i] = b.volume * overlap2 / range2;
     }
   }
   return rows;
 }
-function bucketize(bars, values, low, high, buckets, weighted) {
-  const len = bars.length;
+function bucketize(bars2, values, low, high, buckets, weighted) {
+  const len = bars2.length;
   const rows = Array.from({ length: buckets }, () => new Array(len).fill(0));
   const histogram = new Array(buckets).fill(0);
   const size = high > low ? (high - low) / buckets : 0;
@@ -933,7 +937,7 @@ function bucketize(bars, values, low, high, buckets, weighted) {
       if (idx < 0) idx = 0;
       if (idx > buckets - 1) idx = buckets - 1;
     }
-    const w = weighted ? bars[i].volume : 1;
+    const w = weighted ? bars2[i].volume : 1;
     histogram[idx] += w;
     for (let r = 0; r < buckets; r++) {
       const prev = i > 0 ? rows[r][i - 1] : 0;
@@ -945,40 +949,40 @@ function bucketize(bars, values, low, high, buckets, weighted) {
   const poc = size > 0 ? low + (pocIndex + 0.5) * size : low;
   return { rows, histogram, bucketLow: low, bucketHigh: high, bucketSize: size, pocIndex, poc, count: len };
 }
-function vpRange(bars, buckets = 24) {
+function vpRange(bars2, buckets = 24) {
   let low = Infinity;
   let high = -Infinity;
-  for (const b of bars) {
+  for (const b of bars2) {
     if (b.low < low) low = b.low;
     if (b.high > high) high = b.high;
   }
-  if (!bars.length) {
+  if (!bars2.length) {
     low = 0;
     high = 0;
   }
-  const closes = bars.map((b) => b.close);
-  const base = bucketize(bars, closes, low, high, buckets, true);
-  const amps = bars.map((b) => b.close ? (b.high - b.low) / b.close * 100 : 0);
+  const closes = bars2.map((b) => b.close);
+  const base = bucketize(bars2, closes, low, high, buckets, true);
+  const amps = bars2.map((b) => b.close ? (b.high - b.low) / b.close * 100 : 0);
   const avgAmplitude2 = amps.length ? amps.reduce((a, c) => a + c, 0) / amps.length : 0;
   const maxAmplitude = amps.length ? Math.max(...amps) : 0;
   return { ...base, avgAmplitude: avgAmplitude2, maxAmplitude };
 }
-function pdRange(bars, buckets = 24) {
+function pdRange(bars2, buckets = 24) {
   let low = Infinity;
   let high = -Infinity;
-  for (const b of bars) {
+  for (const b of bars2) {
     if (b.low < low) low = b.low;
     if (b.high > high) high = b.high;
   }
-  if (!bars.length) {
+  if (!bars2.length) {
     low = 0;
     high = 0;
   }
-  const closes = bars.map((b) => b.close);
-  const base = bucketize(bars, closes, low, high, buckets, false);
+  const closes = bars2.map((b) => b.close);
+  const base = bucketize(bars2, closes, low, high, buckets, false);
   const size = base.bucketSize;
   const amountHistogram = new Array(buckets).fill(0);
-  for (let i = 0; i < bars.length; i++) {
+  for (let i = 0; i < bars2.length; i++) {
     const v = closes[i];
     let idx = 0;
     if (size > 0) {
@@ -986,19 +990,19 @@ function pdRange(bars, buckets = 24) {
       if (idx < 0) idx = 0;
       if (idx > buckets - 1) idx = buckets - 1;
     }
-    amountHistogram[idx] += bars[i].close * bars[i].volume;
+    amountHistogram[idx] += bars2[i].close * bars2[i].volume;
   }
   return { ...base, amountHistogram };
 }
-function adRange(bars, buckets = 24) {
-  const amps = bars.map((b) => b.high - b.low);
+function adRange(bars2, buckets = 24) {
+  const amps = bars2.map((b) => b.high - b.low);
   const low = amps.length ? Math.min(...amps) : 0;
   const high = amps.length ? Math.max(...amps) : 0;
-  const base = bucketize(bars, amps, low, high, buckets, false);
+  const base = bucketize(bars2, amps, low, high, buckets, false);
   const size = base.bucketSize;
   const avgAmplitudePerBucket = new Array(buckets).fill(0);
   const sumAmp = new Array(buckets).fill(0);
-  for (let i = 0; i < bars.length; i++) {
+  for (let i = 0; i < bars2.length; i++) {
     const v = amps[i];
     let idx = 0;
     if (size > 0) {
@@ -1025,7 +1029,7 @@ function hasContainment(a, b) {
   const bContainsA = b.high >= a.high && b.low <= a.low;
   return aContainsB || bContainsA;
 }
-function mergeBars(bars) {
+function mergeBars(bars2) {
   const out = [];
   let cur = null;
   const create = (i, b) => {
@@ -1047,8 +1051,8 @@ function mergeBars(bars) {
       lowIndex: i
     };
   };
-  for (let i = 0; i < bars.length; i++) {
-    const b = bars[i];
+  for (let i = 0; i < bars2.length; i++) {
+    const b = bars2[i];
     if (!cur) {
       cur = create(i, b);
       continue;
@@ -1167,10 +1171,10 @@ var init_fenxing = __esm({
 });
 
 // src/chan/bi.ts
-function buildBis(fenxing, bars) {
+function buildBis(fenxing, bars2) {
   const out = [];
   if (fenxing.length < 2) return out;
-  const merged = mergeBars(bars);
+  const merged = mergeBars(bars2);
   const rawOf = (fx) => fx.rawIndex ?? fx.index;
   const priceOf = (fx) => fx.price;
   const extremeOk = (a, b) => {
@@ -1222,7 +1226,7 @@ var init_bi = __esm({
 });
 
 // src/chan/duanduan.ts
-function buildDuanduans(bis, bars) {
+function buildDuanduans(bis, bars2) {
   const out = [];
   if (bis.length < 3) return out;
   let biStart = 0;
@@ -1315,7 +1319,7 @@ function evaluate(bis, s) {
   }
   return { s, endBi, zd, zg, nextStart: j, ended, exitBi, len: endBi - s + 1 };
 }
-function buildZhongshus(bis, bars, version = "classic") {
+function buildZhongshus(bis, bars2, version = "classic") {
   const out = [];
   if (bis.length < 3) return out;
   const smart = version === "smart";
@@ -1373,7 +1377,7 @@ var init_zhongshu = __esm({
 });
 
 // src/chan/tradepoint.ts
-function findTradePoints(zhongshus, bis, duanduans, bars) {
+function findTradePoints(zhongshus, bis, duanduans, bars2) {
   const out = [];
   if (!zhongshus.length || !bis.length) return out;
   for (const zs of zhongshus) {
@@ -1463,8 +1467,8 @@ var init_tradepoint = __esm({
 });
 
 // src/chan/tunnel.ts
-function computeTunnel(bars, bis) {
-  const n = bars.length;
+function computeTunnel(bars2, bis) {
+  const n = bars2.length;
   const upper = new Array(n).fill(null);
   const lower = new Array(n).fill(null);
   const direction = new Array(n).fill(null);
@@ -1497,14 +1501,14 @@ var init_tunnel = __esm({
 });
 
 // src/chan/index.ts
-function runChan(bars, opts) {
-  const merged = mergeBars(bars);
+function runChan(bars2, opts) {
+  const merged = mergeBars(bars2);
   const fenxing = findFenxing(merged);
-  const bis = buildBis(fenxing, bars);
-  const duanduans = buildDuanduans(bis, bars);
-  const zhongshus = buildZhongshus(bis, bars, opts?.zhongshuVersion ?? "classic");
-  const tradePoints = findTradePoints(zhongshus, bis, duanduans, bars);
-  const tunnel = computeTunnel(bars, bis);
+  const bis = buildBis(fenxing, bars2);
+  const duanduans = buildDuanduans(bis, bars2);
+  const zhongshus = buildZhongshus(bis, bars2, opts?.zhongshuVersion ?? "classic");
+  const tradePoints = findTradePoints(zhongshus, bis, duanduans, bars2);
+  const tunnel = computeTunnel(bars2, bis);
   return { merged, fenxing, bis, duanduans, zhongshus, tradePoints, tunnel };
 }
 var init_chan = __esm({
@@ -1528,50 +1532,50 @@ var init_chan = __esm({
 });
 
 // src/indicators/registry.ts
-function computeIndicator(id, bars, params) {
+function computeIndicator(id, bars2, params) {
   const spec = SPEC_MAP.get(id);
   if (!spec) throw new Error(`\u672A\u77E5\u6307\u6807\uFF1A${String(id)}`);
-  const len = bars.length;
+  const len = bars2.length;
   const p = { ...DEFAULT_PARAMS[id] ?? {}, ...params ?? {} };
   switch (id) {
     case "ma": {
       const periods = [p.n, p.n2, p.n3].filter((x) => x && x > 0);
-      const src = closesOf(bars);
+      const src = closesOf(bars2);
       return { id, values: periods.map((n) => sma(src, n)) };
     }
     case "ema": {
       const periods = [p.n, p.n2].filter((x) => x && x > 0);
-      const src = closesOf(bars);
+      const src = closesOf(bars2);
       return { id, values: periods.map((n) => ema(src, n)) };
     }
     case "macd": {
-      const { dif, dea, hist } = macdOf(closesOf(bars), p.fast, p.slow, p.signal);
+      const { dif, dea, hist } = macdOf(closesOf(bars2), p.fast, p.slow, p.signal);
       return { id, values: [dif, dea, hist] };
     }
     case "boll": {
-      const { mid, upper, lower } = bollOf(closesOf(bars), p.n, p.k);
+      const { mid, upper, lower } = bollOf(closesOf(bars2), p.n, p.k);
       return { id, values: [mid, upper, lower] };
     }
     case "atr": {
-      return { id, values: [atrOf(bars, p.n)] };
+      return { id, values: [atrOf(bars2, p.n)] };
     }
     case "rsi": {
-      return { id, values: [rsiOf(closesOf(bars), p.n)] };
+      return { id, values: [rsiOf(closesOf(bars2), p.n)] };
     }
     case "kdj": {
-      const { k, d, j } = kdjOf(bars, p.n, p.m1, p.m2);
+      const { k, d, j } = kdjOf(bars2, p.n, p.m1, p.m2);
       return { id, values: [k, d, j] };
     }
     case "vol": {
-      const v = volumesOf(bars);
+      const v = volumesOf(bars2);
       return { id, values: [v, sma(v, p.fast), sma(v, p.slow)] };
     }
     case "supertrend": {
-      const st = superTrend(bars, p.period, p.mult);
+      const st = superTrend(bars2, p.period, p.mult);
       return { id, values: [st.upper, st.lower, st.direction], meta: { st_line: st.line } };
     }
     case "smartmoney": {
-      const sm = smartMoney(bars, p.ratioPeriod);
+      const sm = smartMoney(bars2, p.ratioPeriod);
       return {
         id,
         values: [sm.flow, sm.cumulative, sm.direction],
@@ -1582,12 +1586,12 @@ function computeIndicator(id, bars, params) {
       };
     }
     case "tunnel": {
-      const chan = runChan(bars);
-      const t = computeTunnel(bars, chan.bis);
+      const chan = runChan(bars2);
+      const t = computeTunnel(bars2, chan.bis);
       return { id, values: [t.upper, t.lower, t.direction], meta: { bis_count: chan.bis.length } };
     }
     case "chan_merge": {
-      const merged = mergeBars(bars);
+      const merged = mergeBars(bars2);
       const high = nullRow(len);
       const low = nullRow(len);
       for (const m of merged) {
@@ -1600,7 +1604,7 @@ function computeIndicator(id, bars, params) {
       return { id, values: [high, low], meta: { merged } };
     }
     case "chan_fenxing": {
-      const merged = mergeBars(bars);
+      const merged = mergeBars(bars2);
       const fxs = findFenxing(merged);
       const top = nullRow(len);
       const bottom = nullRow(len);
@@ -1614,7 +1618,7 @@ function computeIndicator(id, bars, params) {
       return { id, values: [top, bottom], meta: { fenxing: fxs } };
     }
     case "chan_bi": {
-      const chan = runChan(bars);
+      const chan = runChan(bars2);
       const up = nullRow(len);
       const down = nullRow(len);
       for (const b of chan.bis) {
@@ -1625,7 +1629,7 @@ function computeIndicator(id, bars, params) {
       return { id, values: [up, down], meta: { bis: chan.bis } };
     }
     case "chan_duanduan": {
-      const chan = runChan(bars);
+      const chan = runChan(bars2);
       const up = nullRow(len);
       const down = nullRow(len);
       for (const d of chan.duanduans) {
@@ -1636,7 +1640,7 @@ function computeIndicator(id, bars, params) {
       return { id, values: [up, down], meta: { duanduans: chan.duanduans } };
     }
     case "chan_zhongshu": {
-      const chan = runChan(bars, { zhongshuVersion: p.smart >= 1 ? "smart" : "classic" });
+      const chan = runChan(bars2, { zhongshuVersion: p.smart >= 1 ? "smart" : "classic" });
       const zg = nullRow(len);
       const zd = nullRow(len);
       for (const z of chan.zhongshus) {
@@ -1649,11 +1653,11 @@ function computeIndicator(id, bars, params) {
       return { id, values: [zg, zd], meta: { zhongshus: chan.zhongshus } };
     }
     case "vp_single": {
-      const rows = vpSingle(bars, p.buckets);
+      const rows = vpSingle(bars2, p.buckets);
       return { id, values: rows, meta: { bucket_count: rows.length } };
     }
     case "vp_range": {
-      const r = vpRange(bars, p.buckets);
+      const r = vpRange(bars2, p.buckets);
       return {
         id,
         values: r.rows,
@@ -1670,7 +1674,7 @@ function computeIndicator(id, bars, params) {
       };
     }
     case "pd_range": {
-      const r = pdRange(bars, p.buckets);
+      const r = pdRange(bars2, p.buckets);
       return {
         id,
         values: r.rows,
@@ -1684,7 +1688,7 @@ function computeIndicator(id, bars, params) {
       };
     }
     case "ad_range": {
-      const r = adRange(bars, p.buckets);
+      const r = adRange(bars2, p.buckets);
       return {
         id,
         values: r.rows,
@@ -3434,9 +3438,9 @@ var init_arrangements = __esm({
 });
 
 // src/layout/tree.ts
-function countPanes(root) {
-  if (root.k === "pane") return 1;
-  return countPanes(root.first) + countPanes(root.second);
+function countPanes(root2) {
+  if (root2.k === "pane") return 1;
+  return countPanes(root2.first) + countPanes(root2.second);
 }
 function nextNodeId(prefix = "n") {
   idSeq += 1;
@@ -3462,15 +3466,15 @@ function makeSplit(axis, first, second, ratio, id) {
     ratio: clampRatio(ratio)
   };
 }
-function insertPaneBeside(root, id, extra, axis = "horizontal") {
-  if (root.k === "pane") {
-    if (root.id !== id) return root;
-    return makeSplit(axis, root, extra, 0.5);
+function insertPaneBeside(root2, id, extra, axis = "horizontal") {
+  if (root2.k === "pane") {
+    if (root2.id !== id) return root2;
+    return makeSplit(axis, root2, extra, 0.5);
   }
-  const first = insertPaneBeside(root.first, id, extra, axis);
-  const second = insertPaneBeside(root.second, id, extra, axis);
-  if (first === root.first && second === root.second) return root;
-  return { ...root, first, second };
+  const first = insertPaneBeside(root2.first, id, extra, axis);
+  const second = insertPaneBeside(root2.second, id, extra, axis);
+  if (first === root2.first && second === root2.second) return root2;
+  return { ...root2, first, second };
 }
 function evenSplit(list, axis) {
   if (!list.length) {
@@ -4166,14 +4170,14 @@ function isValidBar(b) {
   const c = Number(b.close);
   return Number.isFinite(c) && c > 0;
 }
-function priceRange(bars, i0, i1) {
+function priceRange(bars2, i0, i1) {
   let lo = Infinity;
   let hi = -Infinity;
   let n = 0;
   const start = Math.max(0, Math.floor(i0));
-  const end = Math.min(bars.length - 1, Math.floor(i1));
+  const end = Math.min(bars2.length - 1, Math.floor(i1));
   for (let i = start; i <= end; i++) {
-    const b = bars[i];
+    const b = bars2[i];
     if (!isValidBar(b)) continue;
     const l = Number.isFinite(b.low) && b.low > 0 ? b.low : b.close;
     const h = Number.isFinite(b.high) && b.high > 0 ? b.high : b.close;
@@ -4211,7 +4215,7 @@ function clampRange(n, i0, i1) {
   if (b === a) b = a + 1;
   return [a, b];
 }
-function makeGeomFrom(rect, bars, i0, i1, lo, hi) {
+function makeGeomFrom(rect, bars2, i0, i1, lo, hi) {
   const x = rect.x;
   const y = rect.y;
   const w = Math.max(1, rect.w);
@@ -4236,7 +4240,7 @@ function makeGeomFrom(rect, bars, i0, i1, lo, hi) {
     h,
     i0: a,
     i1: b,
-    bars,
+    bars: bars2,
     lo: l,
     hi: u,
     bw,
@@ -4255,10 +4259,10 @@ function makeGeomFrom(rect, bars, i0, i1, lo, hi) {
     }
   };
 }
-function makeGeom(rect, bars, i0, i1) {
-  const [a, b] = clampRange(bars.length, i0, i1);
-  const { lo, hi } = priceRange(bars, a, b);
-  return makeGeomFrom(rect, bars, a, b, lo, hi);
+function makeGeom(rect, bars2, i0, i1) {
+  const [a, b] = clampRange(bars2.length, i0, i1);
+  const { lo, hi } = priceRange(bars2, a, b);
+  return makeGeomFrom(rect, bars2, a, b, lo, hi);
 }
 var init_scales = __esm({
   "src/chart/scales.ts"() {
@@ -4437,9 +4441,9 @@ function drawCandles(ctx, geom, style, theme, opts) {
     return;
   }
   const bg = opts?.bg ?? theme.canvasBg;
-  const bars = geom.bars;
+  const bars2 = geom.bars;
   for (let i = geom.i0; i < geom.i1; i++) {
-    const b = bars[i];
+    const b = bars2[i];
     if (!isValidBar(b)) continue;
     const up = b.close >= b.open;
     const color = up ? theme.up : theme.down;
@@ -4480,11 +4484,11 @@ function drawOhlcCandle(ctx, geom, b, i, color) {
   ctx.fillRect(cx, Math.round(geom.yOf(b.close)), tick2, 1);
 }
 function drawAreaChart(ctx, geom, theme) {
-  const bars = geom.bars;
+  const bars2 = geom.bars;
   const pts = [];
   let last = null;
   for (let i = geom.i0; i < geom.i1; i++) {
-    const b = bars[i];
+    const b = bars2[i];
     if (!isValidBar(b)) continue;
     pts.push(geom.xOf(i), geom.yOf(b.close));
     last = b;
@@ -4511,11 +4515,11 @@ function drawAreaChart(ctx, geom, theme) {
   ctx.stroke();
 }
 function drawVolume(ctx, geom, theme) {
-  const bars = geom.bars;
+  const bars2 = geom.bars;
   const bodyW = bodyWidth(geom.bw);
   const base = geom.yOf(0);
   for (let i = geom.i0; i < geom.i1; i++) {
-    const b = bars[i];
+    const b = bars2[i];
     if (!isValidBar(b)) continue;
     const v = Number.isFinite(b.volume) ? b.volume : 0;
     if (v <= 0) continue;
@@ -4811,7 +4815,7 @@ function createChart(container, opts) {
     showGrid: true,
     theme: opts?.theme ?? "dark"
   };
-  let range = { i0: 0, i1: 0 };
+  let range2 = { i0: 0, i1: 0 };
   let userAdjusted = false;
   let crosshair = null;
   const listeners = /* @__PURE__ */ new Set();
@@ -4827,7 +4831,7 @@ function createChart(container, opts) {
     const h = stage.h;
     if (!w || !h) return null;
     const layout = computeLayout(w, h, spec);
-    return makeGeom(layout.main, spec.bars, range.i0, range.i1);
+    return makeGeom(layout.main, spec.bars, range2.i0, range2.i1);
   }
   function emit(type, data) {
     listeners.forEach((cb) => {
@@ -4849,15 +4853,15 @@ function createChart(container, opts) {
     }
     if (b === a) b = Math.min(n, a + 1);
     if (b === a) b = a + 1;
-    range = { i0: a, i1: b };
+    range2 = { i0: a, i1: b };
     stage.invalidate();
   }
   function render24(ctx, w, h) {
     const theme = themeOf(spec.theme);
     const scale = stage.scale;
     const layout = computeLayout(w, h, spec);
-    const geom = makeGeom(layout.main, spec.bars, range.i0, range.i1);
-    const bars = spec.bars;
+    const geom = makeGeom(layout.main, spec.bars, range2.i0, range2.i1);
+    const bars2 = spec.bars;
     ctx.fillStyle = theme.canvasBg;
     ctx.fillRect(0, 0, w, h);
     if (layout.vol) {
@@ -4893,8 +4897,8 @@ function createChart(container, opts) {
         const sub = layout.subs[0];
         for (const s of ov.series) {
           if (s.panel === "sub" && sub) {
-            const r = seriesRange(sub.spec.series, range.i0, range.i1);
-            const sg = makeGeomFrom(sub.rect, bars, range.i0, range.i1, r.lo, r.hi);
+            const r = seriesRange(sub.spec.series, range2.i0, range2.i1);
+            const sg = makeGeomFrom(sub.rect, bars2, range2.i0, range2.i1, r.lo, r.hi);
             drawSeries(ctx, s, sg, theme, scale);
           } else {
             drawSeries(ctx, s, geom, theme, scale);
@@ -4911,15 +4915,15 @@ function createChart(container, opts) {
     }
     if (layout.vol) {
       let maxV = 0;
-      for (let i = range.i0; i < range.i1; i++) {
-        const b = bars[i];
+      for (let i = range2.i0; i < range2.i1; i++) {
+        const b = bars2[i];
         if (b && Number.isFinite(b.volume) && b.volume > maxV) maxV = b.volume;
       }
       const vg = makeGeomFrom(
         layout.vol,
-        bars,
-        range.i0,
-        range.i1,
+        bars2,
+        range2.i0,
+        range2.i1,
         0,
         maxV > 0 ? maxV : 1
       );
@@ -4931,12 +4935,12 @@ function createChart(container, opts) {
       ctx.fillText("\u6210\u4EA4\u91CF", layout.vol.x + 6, layout.vol.y + 3);
     }
     for (const slot of layout.subs) {
-      const r = seriesRange(slot.spec.series, range.i0, range.i1);
+      const r = seriesRange(slot.spec.series, range2.i0, range2.i1);
       const sg = makeGeomFrom(
         slot.rect,
-        bars,
-        range.i0,
-        range.i1,
+        bars2,
+        range2.i0,
+        range2.i1,
         r.lo,
         r.hi
       );
@@ -4988,7 +4992,7 @@ function createChart(container, opts) {
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     for (let i = geom.i0; i < geom.i1; i += step) {
-      const b = bars[i];
+      const b = bars2[i];
       if (!b) continue;
       const x = pxAlign.px(geom.xOf(i), scale);
       if (spec.showGrid) {
@@ -5018,7 +5022,7 @@ function createChart(container, opts) {
       for (const s of ov.series || []) {
         const arr = s.data;
         let last = null;
-        for (let i = range.i1 - 1; i >= range.i0; i--) {
+        for (let i = range2.i1 - 1; i >= range2.i0; i--) {
           const v = arr?.[i];
           if (v != null && Number.isFinite(v)) {
             last = v;
@@ -5202,12 +5206,12 @@ function createChart(container, opts) {
           const [a, b] = Array.from(pointers.values());
           pinch = {
             dist: Math.hypot(a.x - b.x, a.y - b.y),
-            count: range.i1 - range.i0
+            count: range2.i1 - range2.i0
           };
           drag = null;
           return;
         }
-        drag = { x: e.x, y: e.y, i0: range.i0, i1: range.i1, moved: false };
+        drag = { x: e.x, y: e.y, i0: range2.i0, i1: range2.i1, moved: false };
         try {
           const pe = e.original;
           if (pe && typeof pe.pointerId === "number" && stage.canvas.setPointerCapture) {
@@ -5339,21 +5343,21 @@ function createChart(container, opts) {
     const n = spec.bars.length;
     if (!n) return;
     const count = defaultCount(n);
-    range = { i0: Math.max(0, n - count), i1: n };
+    range2 = { i0: Math.max(0, n - count), i1: n };
   });
   const handle = {
-    setData(bars) {
+    setData(bars2) {
       const prevLen = spec.bars.length;
-      const prevCount = range.i1 - range.i0;
-      const wasAtEnd = range.i1 >= prevLen;
-      spec.bars = bars || [];
+      const prevCount = range2.i1 - range2.i0;
+      const wasAtEnd = range2.i1 >= prevLen;
+      spec.bars = bars2 || [];
       const n = spec.bars.length;
       if (wasAtEnd) {
         const count = Math.max(1, prevCount || defaultCount(n));
-        range = { i0: Math.max(0, n - count), i1: n };
+        range2 = { i0: Math.max(0, n - count), i1: n };
       } else {
-        range = { i0: Math.min(range.i0, n), i1: Math.min(range.i1, n) };
-        if (range.i1 <= range.i0) range = { i0: Math.max(0, n - 1), i1: n };
+        range2 = { i0: Math.min(range2.i0, n), i1: Math.min(range2.i1, n) };
+        if (range2.i1 <= range2.i0) range2 = { i0: Math.max(0, n - 1), i1: n };
       }
       stage.invalidate();
     },
@@ -5369,13 +5373,13 @@ function createChart(container, opts) {
       setRangeInternal(i0, i1);
     },
     getRange() {
-      return { i0: range.i0, i1: range.i1 };
+      return { i0: range2.i0, i1: range2.i1 };
     },
     resetRange() {
       const n = spec.bars.length;
       const count = defaultCount(n);
       userAdjusted = false;
-      range = { i0: Math.max(0, n - count), i1: n };
+      range2 = { i0: Math.max(0, n - count), i1: n };
       stage.invalidate();
     },
     resize() {
@@ -5504,14 +5508,14 @@ function windowValues(src, i, len) {
   }
   return out;
 }
-function baseEnv(bars) {
-  const n = bars.length;
-  const close2 = bars.map((b) => Number.isFinite(b.close) ? b.close : null);
-  const open = bars.map((b) => Number.isFinite(b.open) ? b.open : null);
-  const high = bars.map((b) => Number.isFinite(b.high) ? b.high : null);
-  const low = bars.map((b) => Number.isFinite(b.low) ? b.low : null);
-  const vol = bars.map((b) => Number.isFinite(b.volume) ? b.volume : null);
-  const amount = bars.map((b) => Number.isFinite(b.amount) ? b.amount : null);
+function baseEnv(bars2) {
+  const n = bars2.length;
+  const close2 = bars2.map((b) => Number.isFinite(b.close) ? b.close : null);
+  const open = bars2.map((b) => Number.isFinite(b.open) ? b.open : null);
+  const high = bars2.map((b) => Number.isFinite(b.high) ? b.high : null);
+  const low = bars2.map((b) => Number.isFinite(b.low) ? b.low : null);
+  const vol = bars2.map((b) => Number.isFinite(b.volume) ? b.volume : null);
+  const amount = bars2.map((b) => Number.isFinite(b.amount) ? b.amount : null);
   const lc = close2.map((_, i) => i === 0 ? null : close2[i - 1]);
   const env = /* @__PURE__ */ new Map();
   env.set("CLOSE", close2);
@@ -5568,19 +5572,19 @@ function parseTscript(code) {
   }
   return { stmts, errors };
 }
-function evalTscript(code, bars) {
+function evalTscript(code, bars2) {
   const { stmts, errors } = parseTscript(code);
-  const ev = new Evaluator(bars);
+  const ev = new Evaluator(bars2);
   const outputs = [];
   for (const stmt of stmts) {
     try {
       const v = ev.evalNode(stmt.expr);
-      const values = toSeries(v, bars.length);
+      const values = toSeries(v, bars2.length);
       ev.define(stmt.name, values);
       outputs.push({ name: stmt.name, pane: stmt.pane, group: stmt.group, values });
     } catch (e) {
       errors.push({ line: stmt.line, message: e.message });
-      const empty2 = new Array(bars.length).fill(null);
+      const empty2 = new Array(bars2.length).fill(null);
       ev.define(stmt.name, empty2);
       outputs.push({ name: stmt.name, pane: stmt.pane, group: stmt.group, values: empty2 });
     }
@@ -6021,9 +6025,9 @@ var init_tscript = __esm({
       NOT: (args, ctx) => ser(map1(toSeries(args[0] ?? NUM, ctx.n), (x) => x === 0 ? 1 : 0))
     };
     Evaluator = class {
-      constructor(bars) {
-        this.bars = bars;
-        this.env = baseEnv(bars);
+      constructor(bars2) {
+        this.bars = bars2;
+        this.env = baseEnv(bars2);
       }
       env;
       evalNode(node) {
@@ -6198,7 +6202,7 @@ function drawChanOverlay(ctx, geom, helpers, chan, theme = "dark") {
     ctx.fillText(tp.type, x + 4, y - 2);
   }
 }
-function buildChartSpec(bars, indicatorIds, style, opts = {}) {
+function buildChartSpec(bars2, indicatorIds, style, opts = {}) {
   const overlays = [];
   const subSeries = [];
   const allowed = opts.allowed ?? ((id) => store.hasIndicator(id));
@@ -6208,13 +6212,13 @@ function buildChartSpec(bars, indicatorIds, style, opts = {}) {
     if (!allowed(id)) continue;
     let result;
     try {
-      result = computeIndicator(id, bars, {});
+      result = computeIndicator(id, bars2, {});
     } catch {
       continue;
     }
     const spec = INDICATORS.find((i) => i.id === id);
     if (id.startsWith("chan_")) {
-      const chan = runChan(bars);
+      const chan = runChan(bars2);
       overlays.push({
         id,
         name: spec?.name ?? id,
@@ -6240,7 +6244,7 @@ function buildChartSpec(bars, indicatorIds, style, opts = {}) {
     if (!script.code?.trim()) continue;
     let res;
     try {
-      res = evalTscript(script.code, bars);
+      res = evalTscript(script.code, bars2);
     } catch {
       continue;
     }
@@ -6276,7 +6280,7 @@ function buildChartSpec(bars, indicatorIds, style, opts = {}) {
     }
   }
   return {
-    bars,
+    bars: bars2,
     overlays,
     subPanes,
     style,
@@ -6314,8 +6318,8 @@ function multiSelect(opts) {
     }
   }, [label, caret]);
   const panel = el("div", { class: "ms__panel" });
-  const root = el("div", { class: "ms" }, [trigger, panel]);
-  if (opts.width) root.style.width = `${opts.width}px`;
+  const root2 = el("div", { class: "ms" }, [trigger, panel]);
+  if (opts.width) root2.style.width = `${opts.width}px`;
   const boxes = [];
   for (const o of opts.options) {
     const box = el("input", { type: "checkbox", class: "ms__box" });
@@ -6338,19 +6342,19 @@ function multiSelect(opts) {
     panel.append(row);
   }
   function open() {
-    root.classList.add("is-open");
+    root2.classList.add("is-open");
     document.addEventListener("click", onDocClick, true);
   }
   function close2() {
-    root.classList.remove("is-open");
+    root2.classList.remove("is-open");
     document.removeEventListener("click", onDocClick, true);
   }
   function toggle() {
-    if (root.classList.contains("is-open")) close2();
+    if (root2.classList.contains("is-open")) close2();
     else open();
   }
   function onDocClick(e) {
-    if (!root.contains(e.target)) close2();
+    if (!root2.contains(e.target)) close2();
   }
   function onKey(e) {
     if (e.key === "Escape") close2();
@@ -6370,7 +6374,7 @@ function multiSelect(opts) {
   }
   syncLabel();
   return {
-    root,
+    root: root2,
     getSelected: () => [...selected],
     setSelected(values) {
       selected = new Set(values);
@@ -6646,26 +6650,26 @@ function paneTitleHint(node) {
   }
   return "";
 }
-function replacePane(root, id, fn) {
-  if (root.k === "pane") return root.id === id ? fn(root) : root;
+function replacePane(root2, id, fn) {
+  if (root2.k === "pane") return root2.id === id ? fn(root2) : root2;
   return {
-    ...root,
-    first: replacePane(root.first, id, fn),
-    second: replacePane(root.second, id, fn)
+    ...root2,
+    first: replacePane(root2.first, id, fn),
+    second: replacePane(root2.second, id, fn)
   };
 }
-function removePane(root, id) {
-  if (root.k === "pane") return root;
-  const f = removePane(root.first, id);
-  const s = removePane(root.second, id);
+function removePane(root2, id) {
+  if (root2.k === "pane") return root2;
+  const f = removePane(root2.first, id);
+  const s = removePane(root2.second, id);
   if (f.k === "pane" && s.k === "pane") return f;
   if (f.k === "split" && s.k === "pane") return f;
   if (f.k === "pane" && s.k === "split") return s;
-  return { ...root, first: f, second: s };
+  return { ...root2, first: f, second: s };
 }
-function collectPanes(root) {
-  if (root.k === "pane") return [root];
-  return [...collectPanes(root.first), ...collectPanes(root.second)];
+function collectPanes(root2) {
+  if (root2.k === "pane") return [root2];
+  return [...collectPanes(root2.first), ...collectPanes(root2.second)];
 }
 function markDegradedSource(body, series) {
   if (!series.source) return;
@@ -6967,10 +6971,10 @@ function pctClass2(pct2) {
 }
 function createHeatRank(host, opts = {}) {
   const limit = opts.limit && opts.limit > 0 ? opts.limit : DEFAULT_RANK_LIMIT;
-  const root = el("div", { class: "hrank" });
+  const root2 = el("div", { class: "hrank" });
   let metric = opts.metric ?? "pct";
   let lastItems = [];
-  host.replaceChildren(root);
+  host.replaceChildren(root2);
   function setData(items) {
     try {
       lastItems = items;
@@ -6988,7 +6992,7 @@ function createHeatRank(host, opts = {}) {
       const amountMax = shown.reduce((mx, it) => Math.max(mx, Math.abs(it.value)), 1);
       const amountLogMax = Math.log(amountMax) / Math.log(LOG_SCALE_BASE);
       const scaleHint = metric === "pct" ? `\u6761\u5F62\u957F\u5EA6=\u6DA8\u8DCC\u5E45\uFF08\u4E2D\u7EBF=0%\uFF09\uFF5C\u6EE1\u683C \u2248 \xB1${scaleRef.toFixed(2)}%\uFF5C\u8F6F\u9971\u548C\uFF1A\u6781\u7AEF\u6DA8\u8DCC\u6E10\u8FD1\u6EE1\u683C` : `\u6761\u5F62\u957F\u5EA6=\u6210\u4EA4\u989D\uFF08\u5BF9\u6570\u523B\u5EA6\uFF0C\u4E0E\u6DA8\u8DCC\u65E0\u5173\uFF09\uFF5C\u6EE1\u683C\u2248${fmtValue(amountMax)}\uFF5C\u989C\u8272\u4ECD\u8868\u793A\u6DA8\u8DCC`;
-      root.replaceChildren(
+      root2.replaceChildren(
         el("div", { class: "hrank__scale num" }, [scaleHint]),
         el("div", { class: "hrank__head" }, [
           el("span", {}, ["#"]),
@@ -7043,10 +7047,10 @@ function createHeatRank(host, opts = {}) {
           el("span", { class: `hrank__pct num ${pctClass2(it.pct)}` }, [fmtPct2(it.pct)]),
           el("span", { class: "hrank__value num" }, [fmtValue(it.value)])
         ]);
-        root.append(row);
+        root2.append(row);
       });
     } catch (e) {
-      root.replaceChildren(el("div", { class: "pane__empty" }, ["\u70ED\u529B\u699C\u6E32\u67D3\u5931\u8D25"]));
+      root2.replaceChildren(el("div", { class: "pane__empty" }, ["\u70ED\u529B\u699C\u6E32\u67D3\u5931\u8D25"]));
       console.error("[heatRank] \u6E32\u67D3\u5F02\u5E38", e);
     }
   }
@@ -7057,7 +7061,7 @@ function createHeatRank(host, opts = {}) {
       setData(lastItems);
     },
     destroy() {
-      root.remove();
+      root2.remove();
     }
   };
 }
@@ -7139,20 +7143,20 @@ async function fetchRrgSeries(boardCount, period) {
   const valid = results.filter((r) => !!r && r.bars.length > 30);
   if (!valid.length) return [];
   const bench = buildBenchmark(valid);
-  const rawSeries = valid.map(({ board, bars }) => {
-    const { r, m } = computeRsFromPrices(bars, bench);
+  const rawSeries = valid.map(({ board, bars: bars2 }) => {
+    const { r, m } = computeRsFromPrices(bars2, bench);
     return {
       code: board.code,
       name: board.name,
       r,
       m,
-      pct: bars.map((b) => b.pct),
-      amt: bars.map((b) => b.amount),
-      amplitude: bars.map((b, i) => {
-        const prev = i > 0 ? bars[i - 1].close : b.open;
+      pct: bars2.map((b) => b.pct),
+      amt: bars2.map((b) => b.amount),
+      amplitude: bars2.map((b, i) => {
+        const prev = i > 0 ? bars2[i - 1].close : b.open;
         return prev > 0 ? (b.high - b.low) / prev * 100 : 0;
       }),
-      vol: bars.map((b) => b.volume)
+      vol: bars2.map((b) => b.volume)
     };
   });
   return alignRrgAxes(rawSeries);
@@ -7406,10 +7410,10 @@ async function render3(host) {
     for (const rt of runtimes.values()) {
       const chart = rt.chart;
       if (!chart) continue;
-      const range = chart.getRange();
-      const total = range.i1 - range.i0;
+      const range2 = chart.getRange();
+      const total = range2.i1 - range2.i0;
       const count = Math.max(20, Math.round(total * (1 - replayPos)));
-      const i1 = range.i1;
+      const i1 = range2.i1;
       chart.setRange(Math.max(0, i1 - count), i1);
       replayLabel.textContent = `${Math.round(replayPos * 100)}%`;
     }
@@ -8860,8 +8864,8 @@ function formatRule(rule) {
 function isKnownField(field) {
   return ALERT_FIELDS.some((f) => f.key === field);
 }
-function buildAlertContext(bars) {
-  const valid = (bars ?? []).filter((b) => b && Number.isFinite(b.close) && b.close > 0);
+function buildAlertContext(bars2) {
+  const valid = (bars2 ?? []).filter((b) => b && Number.isFinite(b.close) && b.close > 0);
   if (!valid.length) return null;
   const last = valid[valid.length - 1];
   const ma = (n) => {
@@ -9177,8 +9181,8 @@ async function render7(host, _params) {
     for (const a of pending) {
       const q = qmap.get(a.secid);
       if (!q) continue;
-      const bars = await getKline2(a.secid);
-      const base = buildAlertContext(bars);
+      const bars2 = await getKline2(a.secid);
+      const base = buildAlertContext(bars2);
       if (!base) continue;
       const ctx = {
         ...base,
@@ -9812,7 +9816,7 @@ async function render8(host, _params) {
     onSelect
   });
   canvasHost.append(tooltip);
-  const root = el("div", {
+  const root2 = el("div", {
     style: { position: "absolute", inset: "0", display: "flex", flexDirection: "column" }
   }, [
     el("div", {
@@ -9843,7 +9847,7 @@ async function render8(host, _params) {
   ]);
   host.style.position = "relative";
   host.style.height = "100%";
-  host.append(root);
+  host.append(root2);
   syncSegs();
   await load();
   const onResize = () => {
@@ -9941,7 +9945,7 @@ async function render9(host, _params) {
     trailDays = Number(trailSel.value);
     draw();
   });
-  const range = el("input", {
+  const range2 = el("input", {
     type: "range",
     min: "0",
     max: "1000",
@@ -10072,7 +10076,7 @@ async function render9(host, _params) {
     const h = Math.max(260, rect.height || 520);
     model = computeRrg(series, rankMode, w, h);
     progress = 1;
-    range.value = "1000";
+    range2.value = "1000";
     draw();
   }
   function quadColor(quad) {
@@ -10245,7 +10249,7 @@ async function render9(host, _params) {
     playBtn.textContent = "\u275A\u275A \u6682\u505C";
     if (reset && progress >= 1) {
       progress = 0;
-      range.value = "0";
+      range2.value = "0";
       draw();
     }
     const stepMs = currentStepMs();
@@ -10257,7 +10261,7 @@ async function render9(host, _params) {
         progress = 1;
         stopPlay();
       }
-      range.value = String(Math.round(progress * 1e3));
+      range2.value = String(Math.round(progress * 1e3));
       draw();
     }, stepMs);
   }
@@ -10268,7 +10272,7 @@ async function render9(host, _params) {
     }
     startPlay(true);
   });
-  const root = el("div", {
+  const root2 = el("div", {
     style: { position: "absolute", inset: "0", display: "flex", flexDirection: "column" }
   }, [
     el("div", {
@@ -10290,7 +10294,7 @@ async function render9(host, _params) {
         el("button", { class: "btn btn--sm", onclick: () => void load() }, ["\u5237\u65B0"])
       ]),
       el("div", { class: "row", style: { marginTop: "6px" } }, [
-        range,
+        range2,
         frameLabel,
         stepLabel,
         el("span", { style: { flex: "1" } }),
@@ -10306,7 +10310,7 @@ async function render9(host, _params) {
   ]);
   host.style.position = "relative";
   host.style.height = "100%";
-  host.append(root);
+  host.append(root2);
   syncSegs();
   await load();
   if (!series.length) toast("\u884C\u4E1A\u8F6E\u52A8\u6570\u636E\u4E3A\u7A7A\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5", "warn");
@@ -10690,7 +10694,7 @@ async function render10(host, _params) {
     style: { width: "76px" },
     "aria-label": "\u5355\u5E27\u65F6\u95F4\uFF08\u6BEB\u79D2\uFF09"
   });
-  const range = el("input", {
+  const range2 = el("input", {
     type: "range",
     min: "0",
     max: String(RANGE_MAX),
@@ -10834,7 +10838,7 @@ async function render10(host, _params) {
     model = computeRrg(series, rankMode, w, h);
     scene3d = createRrgScene3d(scene3dCanvas, model, series, themeOf(store.get().settings.theme));
     progress = 1;
-    range.value = String(RANGE_MAX);
+    range2.value = String(RANGE_MAX);
     draw();
   }
   function palette() {
@@ -10985,7 +10989,7 @@ async function render10(host, _params) {
     const matrix = buildQuadMatrix(series, rrgFrameAt(model, progress), MATRIX_COLS, model.perframe);
     const frame2 = matrix.colFrames[hit.col]?.[1] ?? 0;
     progress = frame2 / Math.max(1, model.frames - 1);
-    range.value = String(Math.round(progress * RANGE_MAX));
+    range2.value = String(Math.round(progress * RANGE_MAX));
     draw();
   });
   function renderScene2d(frame2) {
@@ -11168,7 +11172,7 @@ async function render10(host, _params) {
     playBtn.textContent = "\u275A\u275A \u6682\u505C";
     if (reset && progress >= 1) {
       progress = 0;
-      range.value = "0";
+      range2.value = "0";
       draw();
     }
     const stepMs = currentStepMs();
@@ -11180,7 +11184,7 @@ async function render10(host, _params) {
         progress = 1;
         stopPlay();
       }
-      range.value = String(Math.round(progress * RANGE_MAX));
+      range2.value = String(Math.round(progress * RANGE_MAX));
       draw();
     }, stepMs);
   }
@@ -11188,7 +11192,7 @@ async function render10(host, _params) {
     if (playing) stopPlay();
     else startPlay(true);
   });
-  const root = el("div", {
+  const root2 = el("div", {
     style: { position: "absolute", inset: "0", display: "flex", flexDirection: "column" }
   }, [
     el("div", {
@@ -11211,7 +11215,7 @@ async function render10(host, _params) {
         el("button", { class: "btn btn--sm", onclick: () => void load() }, ["\u5237\u65B0"])
       ]),
       el("div", { class: "row", style: { marginTop: "6px" } }, [
-        range,
+        range2,
         frameLabel,
         stepLabel,
         playBtn,
@@ -11225,7 +11229,7 @@ async function render10(host, _params) {
   ]);
   host.style.position = "relative";
   host.style.height = "100%";
-  host.append(root);
+  host.append(root2);
   syncSegs();
   await load();
   if (!series.length) toast("\u884C\u4E1A\u8F6E\u52A8\u6570\u636E\u4E3A\u7A7A\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5", "warn");
@@ -11696,7 +11700,7 @@ async function render12(host, _params) {
         `\u6DA8\u8DCC ${m.pct >= 0 ? "+" : ""}${m.pct.toFixed(2)}% \xB7 \u51C0\u6D41\u5165\u7387 ${m.netRate !== null ? `${m.netRate >= 0 ? "+" : ""}${m.netRate.toFixed(2)}%` : "\u2014"}`
       ]),
       el("div", { class: "page__sub num" }, [
-        `\u51C0\u989D ${fmtAmount2(m.mainNetInflow)} \xB7 \u6210\u4EA4\u989D ${fmtAmount2(m.amount)}`
+        `\u51C0\u989D ${fmtAmount3(m.mainNetInflow)} \xB7 \u6210\u4EA4\u989D ${fmtAmount3(m.amount)}`
       ]),
       el("div", { class: "page__sub" }, [
         m.quadrant ? FLOW_QUADRANT_LABEL[m.quadrant] : "\u8D44\u91D1\u6570\u636E\u4E0D\u53EF\u7528"
@@ -11776,7 +11780,7 @@ async function render12(host, _params) {
       (m) => el("div", { class: "ra-tr" }, [
         el("span", { class: "ra-name" }, [m.name]),
         el("span", { class: `num ${m.pct >= 0 ? "up" : "down"}` }, [`${m.pct >= 0 ? "+" : ""}${m.pct.toFixed(2)}%`]),
-        el("span", { class: `num ${(m.mainNetInflow ?? 0) >= 0 ? "up" : "down"}` }, [fmtAmount2(m.mainNetInflow)]),
+        el("span", { class: `num ${(m.mainNetInflow ?? 0) >= 0 ? "up" : "down"}` }, [fmtAmount3(m.mainNetInflow)]),
         el("span", { class: "num" }, [`${m.netRate !== null ? `${m.netRate >= 0 ? "+" : ""}${m.netRate.toFixed(2)}%` : "\u2014"}`]),
         el("span", { class: "num" }, [m.strength.toFixed(0)]),
         el("span", { class: "num" }, [m.divergence.toFixed(2)]),
@@ -11820,14 +11824,14 @@ async function render12(host, _params) {
   function palette() {
     return themeOf(store.get().settings.theme);
   }
-  function fmtAmount2(v) {
+  function fmtAmount3(v) {
     if (v === null || !Number.isFinite(v)) return "\u2014";
     const a = Math.abs(v);
     if (a >= 1e8) return `${(v / 1e8).toFixed(2)}\u4EBF`;
     if (a >= 1e4) return `${(v / 1e4).toFixed(2)}\u4E07`;
     return v.toFixed(0);
   }
-  const root = el("div", {
+  const root2 = el("div", {
     style: { position: "absolute", inset: "0", display: "flex", flexDirection: "column" }
   }, [
     el("div", {
@@ -11849,7 +11853,7 @@ async function render12(host, _params) {
   ]);
   host.style.position = "relative";
   host.style.height = "100%";
-  host.append(root);
+  host.append(root2);
   syncSegs();
   await load();
   const onResize = () => draw();
@@ -14025,10 +14029,10 @@ function hhmm(ts) {
   const d = new Date(ts + 8 * 36e5);
   return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
 }
-function intradayAvg(bars) {
+function intradayAvg(bars2) {
   let cumAmt = 0;
   let cumVol = 0;
-  return bars.map((b) => {
+  return bars2.map((b) => {
     const vol = Number(b.volume);
     const amt = Number(b.amount);
     if (!Number.isFinite(vol) || vol <= 0 || !Number.isFinite(amt) || amt <= 0) return null;
@@ -14037,10 +14041,10 @@ function intradayAvg(bars) {
     return cumVol > 0 ? cumAmt / cumVol : null;
   });
 }
-function intradayBounds(bars, base) {
+function intradayBounds(bars2, base) {
   let hi = base;
   let lo = base;
-  for (const b of bars) {
+  for (const b of bars2) {
     for (const p of [b.open, b.high, b.low, b.close]) {
       if (!Number.isFinite(p) || p <= 0) continue;
       hi = Math.max(hi, p);
@@ -14053,8 +14057,8 @@ function intradayBounds(bars, base) {
   }
   return { hi, lo };
 }
-function drawIntraday(canvas, bars, style) {
-  const usable = bars.filter((b) => Number.isFinite(b.close) && b.close > 0);
+function drawIntraday(canvas, bars2, style) {
+  const usable = bars2.filter((b) => Number.isFinite(b.close) && b.close > 0);
   if (!usable.length) return false;
   const prevClose = Number(style.prevClose);
   const base = Number.isFinite(prevClose) && prevClose > 0 ? prevClose : usable[0].close;
@@ -14183,8 +14187,8 @@ function drawIntraday(canvas, bars, style) {
   }
   return true;
 }
-function attachIntradayHover(canvas, bars, style, tooltip) {
-  const usable = bars.filter((b) => Number.isFinite(b.close) && b.close > 0);
+function attachIntradayHover(canvas, bars2, style, tooltip) {
+  const usable = bars2.filter((b) => Number.isFinite(b.close) && b.close > 0);
   const avgs = intradayAvg(usable);
   const onMove = (e) => {
     try {
@@ -14194,7 +14198,7 @@ function attachIntradayHover(canvas, bars, style, tooltip) {
       const plotW = rect.width - PAD_L - PAD_R;
       const ratio = plotW > 0 ? (x - PAD_L) / plotW : 0;
       const idx = Math.max(0, Math.min(usable.length - 1, Math.round(ratio * (usable.length - 1))));
-      drawIntraday(canvas, bars, { ...style, hoverIndex: idx });
+      drawIntraday(canvas, bars2, { ...style, hoverIndex: idx });
       const b = usable[idx];
       const avg = avgs[idx];
       tooltip.textContent = `${hhmm(b.t)}\u3000\u4EF7\u683C ${b.close.toFixed(2)}
@@ -14209,7 +14213,7 @@ function attachIntradayHover(canvas, bars, style, tooltip) {
   const onLeave = () => {
     try {
       tooltip.style.display = "none";
-      drawIntraday(canvas, bars, { ...style, hoverIndex: null });
+      drawIntraday(canvas, bars2, { ...style, hoverIndex: null });
     } catch (err) {
       console.error("[intraday] \u6E05\u9664\u60AC\u6D6E\u8BFB\u6570\u5F02\u5E38", err);
     }
@@ -14254,19 +14258,19 @@ function empty(text) {
 }
 function overviewBody(f) {
   const rows = [];
-  const kv3 = (k, v) => {
+  const kv4 = (k, v) => {
     rows.push(el("div", { class: "stock__kv" }, [
       el("span", { class: "stock__k" }, [k]),
       el("span", { class: "stock__v num" }, [v])
     ]));
   };
-  kv3("\u6240\u5C5E\u884C\u4E1A", f.industry || "\u2014");
-  kv3("\u4E0A\u5E02\u65E5\u671F", f.listDate || "\u2014");
-  kv3("\u603B\u80A1\u672C", fmtAmount(f.totalShares));
-  kv3("\u6D41\u901A\u80A1\u672C", fmtAmount(f.floatShares));
-  kv3("\u5458\u5DE5\u4EBA\u6570", f.employees === null ? "\u2014" : String(f.employees));
-  kv3("\u5B98\u7F51", f.website || "\u2014");
-  kv3("\u4E3B\u8425\u753B\u50CF", f.portrait?.text ? f.portrait.text.slice(0, 40) + "\u2026" : "\u2014");
+  kv4("\u6240\u5C5E\u884C\u4E1A", f.industry || "\u2014");
+  kv4("\u4E0A\u5E02\u65E5\u671F", f.listDate || "\u2014");
+  kv4("\u603B\u80A1\u672C", fmtAmount(f.totalShares));
+  kv4("\u6D41\u901A\u80A1\u672C", fmtAmount(f.floatShares));
+  kv4("\u5458\u5DE5\u4EBA\u6570", f.employees === null ? "\u2014" : String(f.employees));
+  kv4("\u5B98\u7F51", f.website || "\u2014");
+  kv4("\u4E3B\u8425\u753B\u50CF", f.portrait?.text ? f.portrait.text.slice(0, 40) + "\u2026" : "\u2014");
   return el("div", { class: "col" }, [
     el("div", { class: "stock__kvgrid" }, rows),
     f.mainBusiness ? el("div", { class: "stock__desc" }, [el("b", {}, ["\u4E3B\u8425\u4E1A\u52A1"]), el("span", {}, [f.mainBusiness])]) : null,
@@ -14538,9 +14542,9 @@ function frame() {
   };
 }
 function barChart(labels, series) {
-  const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", height: String(H), preserveAspectRatio: "none" });
+  const root2 = svg("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", height: String(H), preserveAspectRatio: "none" });
   const all = series.flatMap((s) => validPairs(s.values).map((x) => x.v));
-  if (!all.length || !labels.length) return root;
+  if (!all.length || !labels.length) return root2;
   const min = Math.min(0, ...all);
   const max = Math.max(0, ...all);
   const span = max - min || 1;
@@ -14548,12 +14552,12 @@ function barChart(labels, series) {
   const zero = g.y(0, min, span);
   const groupW = (W - 2 * PAD) / labels.length;
   const barW = Math.max(2, (groupW - 4) / Math.max(series.length, 1));
-  root.append(svg("line", { x1: String(PAD), y1: String(zero), x2: String(W - PAD), y2: String(zero), stroke: "var(--outline)", "stroke-width": "1" }));
+  root2.append(svg("line", { x1: String(PAD), y1: String(zero), x2: String(W - PAD), y2: String(zero), stroke: "var(--outline)", "stroke-width": "1" }));
   series.forEach((s, si) => {
     validPairs(s.values).forEach(({ i, v }) => {
       const y = g.y(v, min, span);
       const x = PAD + i * groupW + 2 + si * barW;
-      root.append(svg("rect", {
+      root2.append(svg("rect", {
         x: x.toFixed(1),
         y: Math.min(y, zero).toFixed(1),
         width: (barW - 1).toFixed(1),
@@ -14564,11 +14568,11 @@ function barChart(labels, series) {
       }));
     });
   });
-  return root;
+  return root2;
 }
 function lineChart(labels, series) {
-  const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", height: String(H), preserveAspectRatio: "none" });
-  if (!labels.length) return root;
+  const root2 = svg("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", height: String(H), preserveAspectRatio: "none" });
+  if (!labels.length) return root2;
   const g = frame();
   series.forEach((s) => {
     const pairs = validPairs(s.values);
@@ -14578,17 +14582,17 @@ function lineChart(labels, series) {
     const max = Math.max(...vals);
     const span = max - min || 1;
     const pts = pairs.map(({ i, v }) => `${g.x(i, labels.length).toFixed(1)},${g.y(v, min, span).toFixed(1)}`).join(" ");
-    root.append(svg("polyline", { points: pts, fill: "none", stroke: s.color, "stroke-width": "1.6" }));
+    root2.append(svg("polyline", { points: pts, fill: "none", stroke: s.color, "stroke-width": "1.6" }));
   });
-  return root;
+  return root2;
 }
 function radarChart(items) {
-  const root = svg("svg", {
+  const root2 = svg("svg", {
     viewBox: `0 0 ${RADAR_SIZE} ${RADAR_SIZE}`,
     width: String(RADAR_SIZE),
     height: String(RADAR_SIZE)
   });
-  if (items.length < 3) return root;
+  if (items.length < 3) return root2;
   const cx = RADAR_SIZE / 2;
   const cy = RADAR_SIZE / 2;
   const angle = (i) => Math.PI * 2 * i / items.length - Math.PI / 2;
@@ -14598,17 +14602,17 @@ function radarChart(items) {
   ];
   for (const ratio of [0.33, 0.66, 1]) {
     const pts = items.map((_, i) => pt(i, RADAR_R * ratio).map((n) => n.toFixed(1)).join(",")).join(" ");
-    root.append(svg("polygon", { points: pts, fill: "none", stroke: "var(--outline)", "stroke-width": "1" }));
+    root2.append(svg("polygon", { points: pts, fill: "none", stroke: "var(--outline)", "stroke-width": "1" }));
   }
   items.forEach((_, i) => {
     const [x, y] = pt(i, RADAR_R);
-    root.append(svg("line", { x1: String(cx), y1: String(cy), x2: x.toFixed(1), y2: y.toFixed(1), stroke: "var(--outline)" }));
+    root2.append(svg("line", { x1: String(cx), y1: String(cy), x2: x.toFixed(1), y2: y.toFixed(1), stroke: "var(--outline)" }));
   });
   const dataPts = items.map((it, i) => {
     const v = Math.max(0, Math.min(100, Number(it.value) || 0));
     return pt(i, v / 100 * RADAR_R).map((n) => n.toFixed(1)).join(",");
   }).join(" ");
-  root.append(svg("polygon", {
+  root2.append(svg("polygon", {
     points: dataPts,
     fill: "var(--accent)",
     "fill-opacity": "0.25",
@@ -14625,9 +14629,9 @@ function radarChart(items) {
       "font-size": "10"
     });
     text.textContent = it.label;
-    root.append(text);
+    root2.append(text);
   });
-  return root;
+  return root2;
 }
 function chartLegend(series) {
   const wrap = document.createElement("div");
@@ -15026,6 +15030,13 @@ var init_dtFinance = __esm({
 });
 
 // src/pages/dtExtra.ts
+var dtExtra_exports = {};
+__export(dtExtra_exports, {
+  buildLhbCard: () => buildLhbCard,
+  buildNorthCard: () => buildNorthCard,
+  buildShareholdersCard: () => buildShareholdersCard,
+  openAnnouncement: () => openAnnouncement
+});
 function sparkline(values, color) {
   const wrap = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   wrap.setAttribute("viewBox", `0 0 ${CHART_W} ${CHART_H}`);
@@ -15314,6 +15325,518 @@ var init_dtMarket = __esm({
   }
 });
 
+// src/chart/tradeChart.ts
+function svg2(tag, attrs = {}) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  return node;
+}
+function root() {
+  return svg2("svg", { viewBox: `0 0 ${W2} ${H2}`, width: "100%", height: "100%", preserveAspectRatio: "none" });
+}
+function normT(t) {
+  const s = String(t ?? "").replace(":", "");
+  return s.length >= 4 ? `${s.slice(0, 2)}:${s.slice(2, 4)}` : s;
+}
+function guide(y) {
+  return svg2("line", { x1: String(PAD_X), y1: String(y), x2: String(W2 - PAD_X), y2: String(y), stroke: "var(--outline)", opacity: "0.5" });
+}
+function polyline(vals, min, span, color, dash = "") {
+  const pts = vals.map((v, i) => {
+    if (v == null || !Number.isFinite(v)) return "";
+    const x = PAD_X + i / Math.max(vals.length - 1, 1) * (W2 - 2 * PAD_X);
+    const y = PAD_Y + (1 - (v - min) / (span || 1)) * (H2 - 2 * PAD_Y);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).filter(Boolean).join(" ");
+  return svg2("polyline", { points: pts, fill: "none", stroke: color, "stroke-width": "1.4", ...dash ? { "stroke-dasharray": dash } : {} });
+}
+function bars(vals, min, span, colorFn) {
+  const g = svg2("g");
+  const bw = (W2 - 2 * PAD_X) / Math.max(vals.length, 1);
+  const zero = PAD_Y + (1 - (0 - min) / (span || 1)) * (H2 - 2 * PAD_Y);
+  vals.forEach((v, i) => {
+    if (!Number.isFinite(v)) return;
+    const y = PAD_Y + (1 - (v - min) / (span || 1)) * (H2 - 2 * PAD_Y);
+    g.append(svg2("rect", {
+      x: (PAD_X + i * bw).toFixed(1),
+      y: Math.min(y, zero).toFixed(1),
+      width: Math.max(1, bw - 1).toFixed(1),
+      height: Math.max(0.5, Math.abs(zero - y)).toFixed(1),
+      fill: colorFn ? colorFn(v, i) : "var(--accent)",
+      opacity: "0.85"
+    }));
+  });
+  return g;
+}
+function range(vals) {
+  const valid = vals.filter(Number.isFinite);
+  if (!valid.length) return { min: 0, span: 1 };
+  const min = Math.min(0, ...valid);
+  const max = Math.max(0, ...valid);
+  return { min, span: max - min || 1 };
+}
+function emptyText(s, text) {
+  const t = svg2("text", { x: String(W2 / 2), y: String(H2 / 2), fill: "var(--text-3)", "text-anchor": "middle", "font-size": "10" });
+  t.textContent = text;
+  s.append(t);
+  return s;
+}
+function renderMinuteChart(minute, preClose) {
+  const s = root();
+  if (minute.length < 2) return emptyText(s, "\u6682\u65E0\u5206\u65F6\u6570\u636E");
+  const prices = minute.map((m) => m.price);
+  const avgs = minute.map((m) => m.avg);
+  const all = [...prices, ...avgs];
+  const lo = Math.min(...all);
+  const hi = Math.max(...all);
+  const pad = (hi - lo) * 0.1 || lo * 5e-3;
+  const min = lo - pad;
+  const span = hi - lo + 2 * pad;
+  const base = preClose || prices[0];
+  const maxAbs = Math.max(0.01, ...prices.map((p) => Math.abs((p - base) / base * 100)));
+  const pctVals = prices.map((p) => (p - base) / base * 100);
+  s.append(guide(PAD_Y + (1 - (base - min) / span) * (H2 - 2 * PAD_Y)));
+  s.append(polyline(pctVals, -maxAbs * 1.2, maxAbs * 2.4, "#388bfd", "3 2"));
+  s.append(polyline(avgs, min, span, "#ffd700", "5 3"));
+  s.append(polyline(prices, min, span, "#f0f6fc"));
+  return s;
+}
+function delta(vals) {
+  return vals.map((v, i) => i === 0 ? v : Math.max(0, v - vals[i - 1]));
+}
+function renderSubchart(id, d, day5) {
+  const s = root();
+  const m = d.minute ?? [];
+  const f = d.fund ?? [];
+  const q = d.quote ?? {};
+  switch (id) {
+    case "volfs": {
+      if (!m.length) return emptyText(s, "\u6682\u65E0\u6570\u636E");
+      const vals = m.map((x) => x.vol);
+      const r = range(vals);
+      s.append(bars(vals, r.min, r.span, (_, i) => m[i].price >= (m[i - 1]?.price ?? m[i].price) ? "#f85149" : "#3fb950"));
+      break;
+    }
+    case "mainflow": {
+      if (!f.length) return emptyText(s, "\u6682\u65E0\u6570\u636E");
+      const vals = f.map((x) => x.main / 1e8);
+      const r = range(vals);
+      s.append(guide(H2 / 2), polyline(vals, r.min, r.span, "#a371f7"));
+      break;
+    }
+    case "game": {
+      if (!f.length) return emptyText(s, "\u6682\u65E0\u6570\u636E");
+      const main = delta(f.map((x) => x.main)).map((v) => v / 1e4);
+      const small = delta(f.map((x) => x.small)).map((v) => v / 1e4);
+      const r = range([...main, ...small]);
+      const sorted = [...main].map(Math.abs).sort((a, b) => a - b);
+      const med = sorted[Math.floor(sorted.length / 2)] || 0;
+      s.append(guide(H2 / 2));
+      s.append(bars(main, r.min, r.span, (v) => med > 0 && Math.abs(v) > med * 3 ? "#ff8c00" : "#a371f7"));
+      s.append(polyline(small, r.min, r.span, "#ffd700"));
+      break;
+    }
+    case "smallnet":
+    case "bignet":
+    case "superbig":
+    case "middlenet": {
+      if (!f.length) return emptyText(s, "\u6682\u65E0\u6570\u636E");
+      const key = { smallnet: "small", bignet: "big", superbig: "super_big", middlenet: "mid" }[id];
+      const vals = delta(f.map((x) => Number(x[key]))).map((v) => v / 1e4);
+      const r = range(vals);
+      const color = id === "smallnet" ? "#ffd700" : id === "bignet" ? "#f85149" : id === "superbig" ? "#a371f7" : "#58a6ff";
+      s.append(guide(H2 / 2), polyline(vals, r.min, r.span, color));
+      break;
+    }
+    case "power": {
+      if (!f.length) return emptyText(s, "\u6682\u65E0\u6570\u636E");
+      const vals = delta(f.map((x) => x.main - x.small)).map((v) => v / 1e4);
+      const r = range(vals);
+      s.append(guide(H2 / 2), polyline(vals, r.min, r.span, "#3fb950"));
+      break;
+    }
+    case "turnover": {
+      if (!m.length || !q.turnover_pct) return emptyText(s, "\u6682\u65E0\u6570\u636E");
+      const vals = m.map((_, i) => q.turnover_pct / 240 * (i + 1));
+      const r = range(vals);
+      s.append(polyline(vals, r.min, r.span, "#58a6ff"));
+      break;
+    }
+    case "outerbuy": {
+      if (!q.outer || !q.inner) return emptyText(s, "\u6682\u65E0\u6570\u636E");
+      const diff = q.outer - q.inner;
+      const label = svg2("text", { x: String(W2 / 2), y: String(H2 / 2), fill: "#58a6ff", "text-anchor": "middle", "font-size": "11" });
+      label.textContent = `\u5916\u76D8\u2212\u5185\u76D8 ${diff > 0 ? "+" : ""}${diff.toFixed(0)}\uFF08\u65E5\u7EA7\u5FEB\u7167\uFF09`;
+      s.append(guide(H2 / 2), label);
+      break;
+    }
+    case "amtdiff": {
+      if (!m.length) return emptyText(s, "\u6682\u65E0\u6570\u636E");
+      const vals = m.map((x) => x.amount / 1e4);
+      const r = range(vals);
+      s.append(bars(vals, r.min, r.span, (_, i) => m[i].price >= (m[i - 1]?.price ?? m[i].price) ? "#f85149" : "#3fb950"));
+      break;
+    }
+    case "mainratio": {
+      if (!f.length || !m.length) return emptyText(s, "\u6682\u65E0\u6570\u636E");
+      const vals = f.map((x, i) => m[i]?.amount ? x.main / m[i].amount * 100 : 0);
+      const r = range(vals);
+      s.append(guide(H2 / 2), polyline(vals, r.min, r.span, "#a371f7"));
+      break;
+    }
+    case "day5": {
+      if (!day5?.length) return emptyText(s, "\u8FD15\u65E5\u4E3B\u529B\u6682\u65E0\u6570\u636E");
+      const vals = day5.map((x) => x.main_net / 1e4);
+      const r = range(vals);
+      s.append(bars(vals, r.min, r.span, (v) => v >= 0 ? "#f85149" : "#3fb950"));
+      break;
+    }
+  }
+  return s;
+}
+var W2, H2, PAD_X, PAD_Y, SUB_TYPES;
+var init_tradeChart = __esm({
+  "src/chart/tradeChart.ts"() {
+    "use strict";
+    W2 = 480;
+    H2 = 120;
+    PAD_X = 6;
+    PAD_Y = 8;
+    SUB_TYPES = [
+      { id: "volfs", name: "VOLFS \u6210\u4EA4\u91CF" },
+      { id: "mainflow", name: "\u4E3B\u529B\u8FFD\u8E2A" },
+      { id: "game", name: "\u8D44\u91D1\u535A\u5F08" },
+      { id: "smallnet", name: "\u6563\u6237\u51C0\u989D" },
+      { id: "bignet", name: "\u5927\u5355\u51C0\u989D" },
+      { id: "superbig", name: "\u8D85\u5927\u5355\u51C0\u989D" },
+      { id: "middlenet", name: "\u4E2D\u5355\u51C0\u989D" },
+      { id: "power", name: "\u4E70\u5356\u529B\u9053" },
+      { id: "turnover", name: "\u6362\u624B\u7387" },
+      { id: "outerbuy", name: "\u5916\u76D8\u5185\u76D8\u5DEE" },
+      { id: "amtdiff", name: "\u6210\u4EA4\u989D\u5DEE\u5206" },
+      { id: "mainratio", name: "\u4E3B\u529B\u5360\u6BD4" },
+      { id: "day5", name: "\u8FD15\u65E5\u4E3B\u529B" }
+    ];
+  }
+});
+
+// src/pages/tradeDesk.ts
+var tradeDesk_exports = {};
+__export(tradeDesk_exports, {
+  renderTradeDesk: () => renderTradeDesk
+});
+function loadSubs() {
+  try {
+    const raw = localStorage.getItem(SUB_CONFIG_KEY);
+    if (!raw) return [...DEFAULT_SUBS];
+    const arr = JSON.parse(raw);
+    const valid = arr.filter((id) => SUB_TYPES.some((s) => s.id === id));
+    return valid.length ? valid.slice(0, 5) : [...DEFAULT_SUBS];
+  } catch {
+    return [...DEFAULT_SUBS];
+  }
+}
+function saveSubs(ids) {
+  try {
+    localStorage.setItem(SUB_CONFIG_KEY, JSON.stringify(ids));
+  } catch {
+  }
+}
+function yi(v) {
+  if (v == null || !Number.isFinite(v)) return "\u2014";
+  const abs = Math.abs(v);
+  if (abs >= 1e8) return `${(v / 1e8).toFixed(2)}\u4EBF`;
+  if (abs >= 1e4) return `${(v / 1e4).toFixed(2)}\u4E07`;
+  return v.toFixed(2);
+}
+function sgnPct(v) {
+  if (v == null || !Number.isFinite(v)) return "\u2014";
+  return `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`;
+}
+function kv3(label, value, cls = "") {
+  return el("div", { class: "td-kv" }, [
+    el("span", { class: "td-k" }, [label]),
+    el("span", { class: `td-v ${cls}` }, [value])
+  ]);
+}
+function section(title, body) {
+  return el("div", { class: "td-sec" }, [
+    el("div", { class: "td-sec-h" }, [title]),
+    body
+  ]);
+}
+function renderOrderBook(q) {
+  if (!q) return el("div", { class: "empty" }, ["\u76D8\u53E3\u6570\u636E\u6682\u65E0"]);
+  const ob = q.order_book;
+  const askRows = (ob?.asks ?? []).slice(0, 5).reverse().map((x, i) => kv3(`\u5356${5 - i}`, `${x.price.toFixed(2)} / ${Math.round(x.vol)}`, "is-down"));
+  const bidRows = (ob?.bids ?? []).slice(0, 5).map((x, i) => kv3(`\u4E70${i + 1}`, `${x.price.toFixed(2)} / ${Math.round(x.vol)}`, "is-up"));
+  const shares = q.total_mv && q.price ? q.total_mv / q.price : 0;
+  const floatShares = q.float_mv && q.price ? q.float_mv / q.price : 0;
+  const stats2 = el("div", { class: "td-kvgrid" }, [
+    kv3("\u73B0\u4EF7", fmtOrDash(q.price, 2), pctClass(q.change ?? 0)),
+    kv3("\u4ECA\u5F00", fmtOrDash(q.open, 2)),
+    kv3("\u6DA8\u8DCC", q.change == null ? "\u2014" : `${q.change >= 0 ? "+" : ""}${q.change.toFixed(2)}`, pctClass(q.change ?? 0)),
+    kv3("\u6700\u9AD8", fmtOrDash(q.high, 2)),
+    kv3("\u6DA8\u5E45", sgnPct(q.change_pct), pctClass(q.change_pct ?? 0)),
+    kv3("\u6700\u4F4E", fmtOrDash(q.low, 2)),
+    kv3("\u603B\u624B", yi(q.volume)),
+    kv3("\u91CF\u6BD4", fmtOrDash(q.volume_ratio, 2)),
+    kv3("\u5916\u76D8", yi(q.outer)),
+    kv3("\u5185\u76D8", yi(q.inner)),
+    kv3("\u6362\u624B", q.turnover_pct == null ? "\u2014" : `${q.turnover_pct.toFixed(2)}%`),
+    kv3("\u80A1\u672C", yi(shares)),
+    kv3("\u51C0\u8D44", q.pb && q.price ? (q.price / q.pb).toFixed(2) : "\u2014"),
+    kv3("\u6D41\u901A", yi(floatShares)),
+    kv3("\u6536\u76CA", q.pe_dyn && q.price ? (q.price / q.pe_dyn).toFixed(2) : "\u2014"),
+    kv3("PE(\u52A8)", fmtOrDash(q.pe_dyn, 2))
+  ]);
+  return el("div", { class: "col" }, [
+    el("div", { class: "td-price" }, [
+      el("span", { class: "num" }, [fmtOrDash(q.price, 2)]),
+      el("span", { class: `num ${pctClass(q.change ?? 0)}` }, [
+        `${q.change == null ? "" : q.change >= 0 ? "+" : ""}${fmtOrDash(q.change, 2)}  ${sgnPct(q.change_pct)}`
+      ])
+    ]),
+    el("div", { class: "td-kvgrid" }, askRows),
+    el("div", { class: "td-mid" }, [q.name || q.code || ""]),
+    el("div", { class: "td-kvgrid" }, bidRows),
+    stats2
+  ]);
+}
+function renderMinuteDetail(minute) {
+  const rowsHost = el("div", { class: "td-detail-list" });
+  const rows = [];
+  let active = -1;
+  minute.slice(0, DETAIL_LIMIT).forEach((m, i) => {
+    const prev = i > 0 ? minute[i - 1] : null;
+    const vol = Math.max(0, m.vol);
+    const amt = Math.max(0, m.amount);
+    const diff = prev ? m.price - prev.price : 0;
+    const arrow = diff > 0 ? "\u2191" : diff < 0 ? "\u2193" : " ";
+    const row = el("div", {
+      class: "td-detail-row",
+      onclick: () => setActive(i)
+    }, [
+      el("span", { class: "num" }, [normT(m.t)]),
+      el("span", { class: `num ${pctClass(diff)}` }, [`${m.price.toFixed(2)}${arrow}`]),
+      el("span", { class: "num" }, [fmtNum(vol, 0)]),
+      el("span", { class: "num" }, [fmtNum(amt / 1e4, 1)])
+    ]);
+    rows.push(row);
+    rowsHost.append(row);
+  });
+  function setActive(i) {
+    if (!rows.length) return;
+    active = Math.max(0, Math.min(rows.length - 1, i));
+    rows.forEach((r, j) => r.classList.toggle("is-active", j === active));
+    rows[active].scrollIntoView({ block: "nearest" });
+  }
+  const node = el("div", { class: "col" }, [
+    el("div", { class: "td-detail-head" }, ["\u65F6\u95F4", "\u4EF7\u683C", "\u91CF(\u624B)", "\u989D(\u4E07)"]),
+    rowsHost
+  ]);
+  return { node, setActive };
+}
+function renderMarket(d) {
+  const q = d.quote ?? {};
+  const s = d.stats ?? {};
+  const f = d.finance ?? {};
+  const c = d.company ?? {};
+  const fc = d.forecast ?? {};
+  const mg = d.margin?.[0];
+  return el("div", { class: "col" }, [
+    section("\u884C\u60C5\uFF08\u65E5K\uFF09", el("div", { class: "col" }, [
+      kv3("60\u65E5", sgnPct(s.pct_60d), pctClass(s.pct_60d ?? 0)),
+      kv3("360\u65E5", sgnPct(s.pct_360d), pctClass(s.pct_360d ?? 0)),
+      kv3("\u4ECA\u5E74", sgnPct(s.pct_ytd), pctClass(s.pct_ytd ?? 0)),
+      kv3("\u4E00\u5E74\u9AD8", fmtOrDash(s.hi_1y, 2)),
+      kv3("\u4E00\u5E74\u4F4E", fmtOrDash(s.lo_1y, 2))
+    ])),
+    section("\u4F30\u503C/\u5E02\u503C", el("div", { class: "col" }, [
+      kv3("\u603B\u5E02\u503C", yi(q.total_mv)),
+      kv3("\u6D41\u901A\u5E02\u503C", yi(q.float_mv)),
+      kv3("PE(\u52A8)", fmtOrDash(q.pe_dyn, 2)),
+      kv3("PB", fmtOrDash(q.pb, 2)),
+      kv3("\u91CF\u6BD4", fmtOrDash(q.volume_ratio, 2)),
+      kv3("\u6362\u624B", q.turnover_pct == null ? "\u2014" : `${q.turnover_pct.toFixed(2)}%`)
+    ])),
+    section("\u8D22\u52A1\uFF08\u62A5\u544A\u671F\uFF09", el("div", { class: "col" }, [
+      kv3("\u8425\u6536", yi(Number(f.revenue))),
+      kv3("\u8425\u6536\u540C\u6BD4", sgnPct(Number(f.yoy_revenue))),
+      kv3("\u51C0\u5229", yi(Number(f.net_profit))),
+      kv3("\u51C0\u5229\u540C\u6BD4", sgnPct(Number(f.yoy_profit))),
+      kv3("EPS", fmtOrDash(Number(f.eps), 2)),
+      kv3("ROE", sgnPct(Number(f.roe)))
+    ])),
+    section("\u5E74\u5EA6\u51C0\u5229(\u4EBF)", el("div", { class: "col" }, (d.profit_trend ?? []).map((p) => kv3(String(p.year), `${yi(p.net_profit)} / ${sgnPct(p.yoy)}`, pctClass(p.yoy ?? 0))))),
+    section("\u4E3B\u529B\u591A\u7A7A", el("div", { class: "col" }, [
+      kv3("\u591A\u65B9", sgnPct(d.sentiment?.bull_pct), pctClass(d.sentiment?.bull_pct ?? 0)),
+      kv3("\u7A7A\u65B9", sgnPct(d.sentiment?.bear_pct), pctClass(-(d.sentiment?.bear_pct ?? 0))),
+      kv3("\u7EDF\u8BA1\u5929\u6570", String(d.sentiment?.days ?? "\u2014"))
+    ])),
+    section(`\u878D\u8D44\u878D\u5238${mg?.date ? ` (${mg.date})` : ""}`, el("div", { class: "col" }, [
+      kv3("\u878D\u8D44\u4F59\u989D", yi(mg?.rzye)),
+      kv3("\u878D\u5238\u4F59\u989D", yi(mg?.rqye)),
+      kv3("\u4E24\u878D\u5408\u8BA1", yi(mg?.rzrqye)),
+      kv3("\u878D\u8D44\u5360\u6BD4", mg?.rzyezb == null ? "\u2014" : `${(mg.rzyezb * 100).toFixed(2)}%`)
+    ])),
+    section("\u80A1\u4E1C\u6237\u6570", el("div", { class: "col" }, (d.holders ?? []).slice(0, 3).map((h) => kv3(h.date.slice(5), `${h.total.toLocaleString()} / ${sgnPct(h.change_pct)}`, pctClass(h.change_pct ?? 0))))),
+    section("\u9F99\u864E\u699C", el("div", { class: "col" }, (d.lhb ?? []).slice(0, 2).map((h) => kv3(h.date.slice(5), `${yi(h.amount)} / ${sgnPct(h.change_pct)}`, pctClass(h.change_pct ?? 0))))),
+    section("\u516C\u53F8", el("div", { class: "col" }, [
+      kv3("\u540D\u79F0", c.org_name || "\u2014"),
+      kv3("\u884C\u4E1A", c.industry || "\u2014"),
+      kv3("\u5E02\u573A", c.market || "\u2014")
+    ])),
+    section("\u76C8\u5229\u9884\u6D4B", el("div", { class: "col" }, [
+      kv3("\u673A\u6784\u6570", String(fc.org_num ?? "\u2014")),
+      kv3("\u4E70\u5165", String(fc.buy_num ?? "\u2014")),
+      kv3("\u589E\u6301", String(fc.add_num ?? "\u2014")),
+      ...(fc.eps_years ?? []).map((e) => kv3(`${e.year} ${e.mark}`, fmtOrDash(e.eps, 2)))
+    ])),
+    section(`\u6700\u65B0\u516C\u544A (${(d.announcements ?? []).length})`, el("div", { class: "col" }, (d.announcements ?? []).slice(0, 10).map((a) => el("div", {
+      class: "td-ann",
+      title: a.title,
+      onclick: () => {
+        void openAnnouncementById(a.code);
+      }
+    }, [el("span", { class: "page__sub" }, [a.date.slice(5)]), el("span", {}, [a.title])]))))
+  ]);
+}
+async function openAnnouncementById(code) {
+  if (!code) return;
+  try {
+    const { openAnnouncement: openAnnouncement2 } = await Promise.resolve().then(() => (init_dtExtra(), dtExtra_exports));
+    await openAnnouncement2(code);
+  } catch {
+  }
+}
+async function renderTradeDesk(host, secid, onSwitchKline) {
+  let data = null;
+  let subs2 = loadSubs();
+  let activeMinute = -1;
+  let disposed = false;
+  const leftTop = el("div", { class: "td-chart" });
+  const leftSubs = el("div", { class: "col" });
+  const midHost = el("div", { class: "col" });
+  const rightHost = el("div", { class: "td-right" });
+  const status = el("span", { class: "page__sub" }, ["\u52A0\u8F7D\u4E2D\u2026"]);
+  const subConfigBtn = el("button", {
+    class: "btn btn--sm",
+    title: "\u914D\u7F6E\u526F\u56FE\uFF08\u6700\u591A 5 \u4E2A\uFF09",
+    onclick: () => openSubConfig()
+  }, ["\u2699 \u526F\u56FE"]);
+  const root2 = el("div", { class: "td-desk" }, [
+    el("div", { class: "td-toolbar" }, [status, subConfigBtn]),
+    el("div", { class: "td-cols" }, [
+      el("div", { class: "td-left" }, [leftTop, leftSubs]),
+      el("div", { class: "td-mid" }, [midHost]),
+      rightHost
+    ])
+  ]);
+  host.append(root2);
+  function openSubConfig() {
+    const selects = subs2.map((id) => {
+      const sel = el("select", { class: "select" });
+      for (const t of SUB_TYPES) {
+        sel.append(el("option", { value: t.id, selected: t.id === id }, [t.name]));
+      }
+      return sel;
+    });
+    const countSel = el("select", { class: "select" });
+    for (let i = 1; i <= 5; i++) countSel.append(el("option", { value: String(i), selected: i === subs2.length }, [`${i} \u4E2A\u526F\u56FE`]));
+    const apply = () => {
+      subs2 = selects.slice(0, Number(countSel.value)).map((s) => s.value);
+      saveSubs(subs2);
+      paintSubs();
+      modal.remove();
+    };
+    const modal = el("div", { class: "modal-mask" }, [
+      el("div", { class: "card", style: { width: "min(420px, 92vw)" } }, [
+        el("h3", { class: "card__title" }, ["\u5206\u949F\u526F\u56FE\u914D\u7F6E"]),
+        el("div", { class: "col" }, [countSel, ...selects]),
+        el("div", { class: "row", style: { justifyContent: "flex-end", gap: "8px" } }, [
+          el("button", { class: "btn btn--sm", onclick: () => modal.remove() }, ["\u53D6\u6D88"]),
+          el("button", { class: "btn btn--sm", onclick: apply }, ["\u5E94\u7528"])
+        ])
+      ])
+    ]);
+    document.body.append(modal);
+  }
+  function paintSubs() {
+    const safe = data ?? { code: secid };
+    leftSubs.replaceChildren(...subs2.map((id) => {
+      const name = SUB_TYPES.find((t) => t.id === id)?.name ?? id;
+      return el("div", { class: "td-sub" }, [
+        el("div", { class: "td-sub-h" }, [name]),
+        renderSubchart(id, safe)
+      ]);
+    }));
+  }
+  function paint() {
+    if (!data) return;
+    const q = data.quote ?? {};
+    status.textContent = `${q.name || ""} \xB7 \u6570\u636E\u6E90 ${q.source || "\u2014"} \xB7 ${(/* @__PURE__ */ new Date()).toLocaleTimeString("zh-CN")}`;
+    leftTop.replaceChildren(renderMinuteChart(data.minute ?? [], q.pre_close || q.price || 0));
+    paintSubs();
+    midHost.replaceChildren(renderOrderBook(q));
+    const detail = renderMinuteDetail(data.minute ?? []);
+    midHost.append(detail.node);
+    if (activeMinute >= 0) detail.setActive(activeMinute);
+    root2._setActive = (i) => {
+      activeMinute = i;
+      detail.setActive(i);
+    };
+    rightHost.replaceChildren(renderMarket(data));
+  }
+  async function load() {
+    if (disposed) return;
+    try {
+      data = await api.getDtQuoteDetail(secid);
+      paint();
+    } catch (e) {
+      status.textContent = `\u52A0\u8F7D\u5931\u8D25\uFF1A${e.message}`;
+    }
+  }
+  const onKey = (e) => {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    const tag = e.target?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    e.preventDefault();
+    const setter = root2._setActive;
+    setter?.((data?.minute?.length ?? 0) > 0 ? Math.max(0, Math.min(
+      (data?.minute?.length ?? 1) - 1,
+      (activeMinute < 0 ? -1 : activeMinute) + (e.key === "ArrowDown" ? 1 : -1)
+    )) : 0);
+    if (activeMinute < 0) activeMinute = 0;
+  };
+  document.addEventListener("keydown", onKey);
+  leftTop.addEventListener("dblclick", onSwitchKline);
+  await load();
+  const timer = window.setInterval(() => {
+    void load();
+  }, REFRESH_MS);
+  return () => {
+    disposed = true;
+    window.clearInterval(timer);
+    document.removeEventListener("keydown", onKey);
+    leftTop.removeEventListener("dblclick", onSwitchKline);
+  };
+}
+var DEFAULT_SUBS, SUB_CONFIG_KEY, REFRESH_MS, DETAIL_LIMIT;
+var init_tradeDesk = __esm({
+  "src/pages/tradeDesk.ts"() {
+    "use strict";
+    init_store();
+    init_api();
+    init_tradeChart();
+    init_table();
+    DEFAULT_SUBS = ["volfs", "mainflow", "game"];
+    SUB_CONFIG_KEY = "tanghulu.tradeDesk.subs";
+    REFRESH_MS = 3e4;
+    DETAIL_LIMIT = 240;
+  }
+});
+
 // src/pages/stock.ts
 var stock_exports = {};
 __export(stock_exports, {
@@ -15331,25 +15854,32 @@ async function render22(host, params) {
   let style = "hollow";
   let indicatorIds = [...DEFAULT_INDICATORS];
   let chart = null;
-  let bars = [];
+  let bars2 = [];
   let quote = null;
   const headHost = el("div", { class: "stock__head" });
   const toolbar = el("div", { class: "row" });
   const chartHost = el("div", { class: "stock__chart" });
   const readout = el("div", { class: "stock__readout" });
   const sideHost = el("div", { class: "stock__side scroll-x" });
+  const deskHost = el("div", { class: "stock__desk" });
   const crumbs = Array.isArray(params.crumbs) ? params.crumbs : [];
   const crumbNode = renderCrumbs(crumbs);
-  const root = el("div", { class: "stock" }, [
+  const body = el("div", { class: "stock__body" }, [
+    el("div", { class: "stock__main" }, [chartHost, readout]),
+    sideHost
+  ]);
+  const root2 = el("div", { class: "stock" }, [
     ...crumbNode ? [crumbNode] : [],
     headHost,
+    el("div", { class: "stock__tabs" }, [
+      el("button", { class: "btn btn--sm is-on", "data-view": "kline" }, ["K\u7EBF\u8BE6\u60C5"]),
+      el("button", { class: "btn btn--sm", "data-view": "desk" }, ["\u5206\u65F6\u4EA4\u6613\u53F0"])
+    ]),
     toolbar,
-    el("div", { class: "stock__body" }, [
-      el("div", { class: "stock__main" }, [chartHost, readout]),
-      sideHost
-    ])
+    body,
+    deskHost
   ]);
-  host.append(root);
+  host.append(root2);
   const kltSel = el("select", { class: "select", "aria-label": "K \u7EBF\u5468\u671F" }, KLT_OPTIONS3.map(
     (k) => el("option", { value: String(k.v), selected: k.v === klt }, [k.n])
   ));
@@ -15448,8 +15978,8 @@ async function render22(host, params) {
     );
   }
   function applySpec() {
-    if (!chart || !bars.length) return;
-    chart.setSpec(buildChartSpec(bars, indicatorIds, style, { scripts: store.enabledScripts() }));
+    if (!chart || !bars2.length) return;
+    chart.setSpec(buildChartSpec(bars2, indicatorIds, style, { scripts: store.enabledScripts() }));
   }
   async function loadKline() {
     if (!secid) return;
@@ -15465,15 +15995,15 @@ async function render22(host, params) {
       chartHost.replaceChildren(el("div", { class: "empty" }, ["\u6682\u65E0 K \u7EBF\u6570\u636E"]));
       return;
     }
-    bars = series.bars;
-    if (series.prevCloseUnknown && quote?.prevClose && bars.length) {
-      const first = bars[0];
-      bars = [{ ...first, pct: (first.close - quote.prevClose) / quote.prevClose * 100 }, ...bars.slice(1)];
+    bars2 = series.bars;
+    if (series.prevCloseUnknown && quote?.prevClose && bars2.length) {
+      const first = bars2[0];
+      bars2 = [{ ...first, pct: (first.close - quote.prevClose) / quote.prevClose * 100 }, ...bars2.slice(1)];
     }
     chartHost.replaceChildren();
     chart?.destroy();
     chart = createChart(chartHost, { style, showVolume: true, theme: store.get().settings.theme });
-    chart.setData(bars);
+    chart.setData(bars2);
     applySpec();
     chart.on((e) => {
       if (e.type === "dblclick" && e.data?.bar) {
@@ -15502,8 +16032,8 @@ async function render22(host, params) {
     }
   }
   function openDayDetail(bar) {
-    const idx = bars.findIndex((b) => b.t === bar.t);
-    const prev = idx > 0 ? bars[idx - 1] : void 0;
+    const idx = bars2.findIndex((b) => b.t === bar.t);
+    const prev = idx > 0 ? bars2[idx - 1] : void 0;
     const prevClose = prev?.close ?? bar.open;
     const change = prevClose > 0 ? Number((bar.close - prevClose).toFixed(2)) : 0;
     const pct2 = prevClose > 0 ? Number(((bar.close - prevClose) / prevClose * 100).toFixed(2)) : bar.pct;
@@ -15535,16 +16065,16 @@ async function render22(host, params) {
     const panel = el("div", { class: "modal__panel daydetail" }, [
       el("h3", { class: "modal__title" }, [`\u65E5K\u8BE6\u60C5 \xB7 ${dayCn} ${quote?.name ?? ""}`]),
       el("div", { class: "stock__kvgrid" }, [
-        kv3("\u5F00\u76D8", fmtNum(bar.open)),
-        kv3("\u6700\u9AD8", fmtNum(bar.high)),
-        kv3("\u6700\u4F4E", fmtNum(bar.low)),
-        kv3("\u6536\u76D8", fmtNum(bar.close)),
-        kv3("\u6DA8\u8DCC\u989D", `${change >= 0 ? "+" : ""}${fmtNum(change)}`, pctClass(change)),
-        kv3("\u6DA8\u8DCC\u5E45", `${pct2 >= 0 ? "+" : ""}${fmtNum(pct2)}%`, pctClass(pct2)),
-        kv3("\u632F\u5E45", amplitude === null ? "\u2014" : `${fmtNum(amplitude)}%`),
-        kv3("\u6210\u4EA4\u91CF", fmtAmount(bar.volume)),
-        kv3("\u6210\u4EA4\u989D", fmtAmount(bar.amount)),
-        kv3("\u6362\u624B\u7387", bar.turnover > 0 ? `${fmtNum(bar.turnover)}%` : "\u2014")
+        kv4("\u5F00\u76D8", fmtNum(bar.open)),
+        kv4("\u6700\u9AD8", fmtNum(bar.high)),
+        kv4("\u6700\u4F4E", fmtNum(bar.low)),
+        kv4("\u6536\u76D8", fmtNum(bar.close)),
+        kv4("\u6DA8\u8DCC\u989D", `${change >= 0 ? "+" : ""}${fmtNum(change)}`, pctClass(change)),
+        kv4("\u6DA8\u8DCC\u5E45", `${pct2 >= 0 ? "+" : ""}${fmtNum(pct2)}%`, pctClass(pct2)),
+        kv4("\u632F\u5E45", amplitude === null ? "\u2014" : `${fmtNum(amplitude)}%`),
+        kv4("\u6210\u4EA4\u91CF", fmtAmount(bar.volume)),
+        kv4("\u6210\u4EA4\u989D", fmtAmount(bar.amount)),
+        kv4("\u6362\u624B\u7387", bar.turnover > 0 ? `${fmtNum(bar.turnover)}%` : "\u2014")
       ]),
       chartBox,
       note,
@@ -15585,7 +16115,7 @@ async function render22(host, params) {
       }
     })();
   }
-  function kv3(label, value, cls = "") {
+  function kv4(label, value, cls = "") {
     return el("div", { class: "stock__kv" }, [
       el("span", { class: "stock__k" }, [label]),
       el("span", { class: `stock__v num ${cls}` }, [value])
@@ -15631,22 +16161,22 @@ async function render22(host, params) {
       cards.push(el("div", { class: "card" }, [
         el("div", { class: "card__title" }, ["\u884C\u60C5\u5FEB\u7167"]),
         el("div", { class: "stock__kvgrid" }, [
-          kv3("\u6700\u65B0\u4EF7", fmtNum(quote.price), pctClass(quote.pct)),
-          kv3("\u6DA8\u8DCC\u989D", `${quote.change >= 0 ? "+" : ""}${fmtNum(quote.change)}`, pctClass(quote.pct)),
-          kv3("\u6DA8\u8DCC\u5E45", `${quote.pct >= 0 ? "+" : ""}${fmtNum(quote.pct)}%`, pctClass(quote.pct)),
-          kv3("\u6628\u6536", fmtNum(quote.prevClose)),
-          kv3("\u4ECA\u5F00", fmtNum(quote.open)),
-          kv3("\u6700\u9AD8", fmtNum(quote.high)),
-          kv3("\u6700\u4F4E", fmtNum(quote.low)),
-          kv3("\u632F\u5E45", `${fmtNum((quote.high - quote.low) / Math.max(quote.prevClose, 1e-4) * 100)}%`),
-          kv3("\u6210\u4EA4\u91CF", fmtAmount(quote.volume)),
-          kv3("\u6210\u4EA4\u989D", fmtAmount(quote.amount)),
-          kv3("\u6362\u624B\u7387", `${fmtOrDash(quote.turnover)}%`),
-          kv3("\u91CF\u6BD4", fmtOrDash(quote.volumeRatio)),
-          kv3("\u5E02\u76C8\u7387", quote.pe ? fmtNum(quote.pe) : "\u2014"),
-          kv3("\u5E02\u51C0\u7387", quote.pb ? fmtNum(quote.pb) : "\u2014"),
-          kv3("\u603B\u5E02\u503C", fmtAmount(quote.marketCap)),
-          kv3("\u6D41\u901A\u5E02\u503C", fmtAmount(quote.floatCap))
+          kv4("\u6700\u65B0\u4EF7", fmtNum(quote.price), pctClass(quote.pct)),
+          kv4("\u6DA8\u8DCC\u989D", `${quote.change >= 0 ? "+" : ""}${fmtNum(quote.change)}`, pctClass(quote.pct)),
+          kv4("\u6DA8\u8DCC\u5E45", `${quote.pct >= 0 ? "+" : ""}${fmtNum(quote.pct)}%`, pctClass(quote.pct)),
+          kv4("\u6628\u6536", fmtNum(quote.prevClose)),
+          kv4("\u4ECA\u5F00", fmtNum(quote.open)),
+          kv4("\u6700\u9AD8", fmtNum(quote.high)),
+          kv4("\u6700\u4F4E", fmtNum(quote.low)),
+          kv4("\u632F\u5E45", `${fmtNum((quote.high - quote.low) / Math.max(quote.prevClose, 1e-4) * 100)}%`),
+          kv4("\u6210\u4EA4\u91CF", fmtAmount(quote.volume)),
+          kv4("\u6210\u4EA4\u989D", fmtAmount(quote.amount)),
+          kv4("\u6362\u624B\u7387", `${fmtOrDash(quote.turnover)}%`),
+          kv4("\u91CF\u6BD4", fmtOrDash(quote.volumeRatio)),
+          kv4("\u5E02\u76C8\u7387", quote.pe ? fmtNum(quote.pe) : "\u2014"),
+          kv4("\u5E02\u51C0\u7387", quote.pb ? fmtNum(quote.pb) : "\u2014"),
+          kv4("\u603B\u5E02\u503C", fmtAmount(quote.marketCap)),
+          kv4("\u6D41\u901A\u5E02\u503C", fmtAmount(quote.floatCap))
         ])
       ]));
     }
@@ -15674,17 +16204,17 @@ async function render22(host, params) {
       cards.push(el("div", { class: "card" }, [
         el("div", { class: "card__title" }, ["\u8D44\u91D1\u6D41\u5411"]),
         el("div", { class: "stock__kvgrid" }, [
-          kv3("\u4E3B\u529B\u51C0\u6D41\u5165", fmtAmount(cf.main), mainCls),
+          kv4("\u4E3B\u529B\u51C0\u6D41\u5165", fmtAmount(cf.main), mainCls),
           el("div", { class: "stock__kv" }, [
             el("span", { class: "stock__k", title: ratioTitle(cf) }, ["\u4E3B\u529B\u51C0\u5360\u6BD4"]),
             el("span", { class: "stock__v num" }, [
               cf.mainRatio === null ? "\u2014" : `${fmtNum(cf.mainRatio)}%`
             ])
           ]),
-          kv3("\u8D85\u5927\u5355", fmtAmount(cf.superLarge)),
-          kv3("\u5927\u5355", fmtAmount(cf.large)),
-          kv3("\u4E2D\u5355", fmtAmount(cf.medium)),
-          kv3("\u5C0F\u5355", fmtAmount(cf.small))
+          kv4("\u8D85\u5927\u5355", fmtAmount(cf.superLarge)),
+          kv4("\u5927\u5355", fmtAmount(cf.large)),
+          kv4("\u4E2D\u5355", fmtAmount(cf.medium)),
+          kv4("\u5C0F\u5355", fmtAmount(cf.small))
         ]),
         ...flowNotes(cf)
       ]));
@@ -15773,11 +16303,40 @@ async function render22(host, params) {
     await loadKline();
     await loadSide();
   }
+  let view = "kline";
+  let deskCleanup = null;
+  async function switchView(next) {
+    if (view === next) return;
+    view = next;
+    root2.querySelectorAll(".stock__tabs button").forEach((b) => b.classList.toggle("is-on", b.dataset.view === next));
+    body.style.display = next === "kline" ? "" : "none";
+    deskHost.style.display = next === "desk" ? "" : "none";
+    toolbar.style.display = next === "kline" ? "" : "none";
+    if (next === "desk") {
+      if (!secid) return;
+      const { renderTradeDesk: renderTradeDesk2 } = await Promise.resolve().then(() => (init_tradeDesk(), tradeDesk_exports));
+      deskCleanup = await renderTradeDesk2(deskHost, secid, () => {
+        void switchView("kline");
+      });
+    } else {
+      deskCleanup?.();
+      deskCleanup = null;
+      deskHost.replaceChildren();
+      chart?.resize();
+    }
+  }
+  root2.querySelectorAll(".stock__tabs button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      void switchView(btn.dataset.view);
+    });
+  });
+  deskHost.style.display = "none";
   const onResize = () => chart?.resize();
   window.addEventListener("resize", onResize);
   await loadAll();
   return () => {
     window.removeEventListener("resize", onResize);
+    deskCleanup?.();
     chart?.destroy();
     chart = null;
   };
@@ -17173,12 +17732,12 @@ async function runCoreSelfTest() {
       parseExpression("close > ") === null && parseExpression("") === null,
       "\u7A7A\u8868\u8FBE\u5F0F\u4E0D\u89E3\u6790"
     );
-    const bars = [
+    const bars2 = [
       { t: 1, open: 10, high: 11, low: 9, close: 10, volume: 100, amount: 1e3, pct: 0, turnover: 0 },
       { t: 2, open: 0, high: 0, low: 0, close: 0, volume: 0, amount: 0, pct: 0, turnover: 0 },
       { t: 3, open: 11, high: 12, low: 10.5, close: 11.5, volume: 120, amount: 1300, pct: 15, turnover: 0 }
     ];
-    const ctx = buildAlertContext(bars);
+    const ctx = buildAlertContext(bars2);
     check(
       "\u8B66\u62A5\uFF1A\u5360\u4F4D\u884C\uFF08\u6536\u76D8\u4EF7 0\uFF09\u4E0D\u53C2\u4E0E\u5224\u5B9A\u4E0A\u4E0B\u6587",
       !!ctx && ctx.close === 11.5 && ctx.ma5 === null,
@@ -17288,7 +17847,7 @@ async function runCoreSelfTest() {
     );
   }
   {
-    const bars = Array.from({ length: 10 }, (_, i) => ({
+    const bars2 = Array.from({ length: 10 }, (_, i) => ({
       t: 17e11 + i * 864e5,
       open: i + 1,
       high: i + 2,
@@ -17299,13 +17858,13 @@ async function runCoreSelfTest() {
       pct: 0,
       turnover: 0
     }));
-    const ma = evalTscript("MA3: MA(CLOSE,3);", bars);
+    const ma = evalTscript("MA3: MA(CLOSE,3);", bars2);
     check(
       "TScript\uFF1AMA(CLOSE,3) \u7A97\u53E3\u672A\u6EE1\u4E3A null\u3001\u7A97\u53E3\u6EE1\u4E3A\u7B49\u6743\u5747\u503C",
       ma.errors.length === 0 && ma.outputs.length === 1 && ma.outputs[0].values[0] === null && ma.outputs[0].values[1] === null && Math.abs(ma.outputs[0].values[2] - 2) < 1e-9 && Math.abs(ma.outputs[0].values[9] - 9) < 1e-9,
       `values=${JSON.stringify(ma.outputs[0]?.values)}`
     );
-    const ref = evalTscript("R: REF(CLOSE,1);", bars);
+    const ref = evalTscript("R: REF(CLOSE,1);", bars2);
     check(
       "TScript\uFF1AREF(CLOSE,1) \u524D\u79FB\u4E00\u6839\u3001\u9996\u6839\u4E3A null",
       ref.errors.length === 0 && ref.outputs[0].values[0] === null && ref.outputs[0].values[1] === 1 && ref.outputs[0].values[9] === 9,
@@ -17314,7 +17873,7 @@ async function runCoreSelfTest() {
     check(
       "TScript\uFF1A\u6BD4\u8F83\u8FD0\u7B97\u8FD4\u56DE 0/1\uFF0C\u903B\u8F91\u8FD0\u7B97\u53EF\u7528",
       (() => {
-        const r = evalTscript("A: CLOSE>5;\nB: AND(CLOSE>5,CLOSE<9);\nC: OR(CLOSE>8,CLOSE<2);", bars);
+        const r = evalTscript("A: CLOSE>5;\nB: AND(CLOSE>5,CLOSE<9);\nC: OR(CLOSE>8,CLOSE<2);", bars2);
         return r.errors.length === 0 && r.outputs[0].values[4] === 0 && r.outputs[0].values[5] === 1 && r.outputs[1].values[5] === 1 && r.outputs[1].values[9] === 0 && r.outputs[2].values[9] === 1;
       })(),
       "\u6BD4\u8F83\u4E0E AND/OR \u8BED\u4E49\u6B63\u786E"
@@ -17322,7 +17881,7 @@ async function runCoreSelfTest() {
     check(
       "TScript\uFF1AHHV / LLV / STD \u7A97\u53E3\u7EDF\u8BA1",
       (() => {
-        const r = evalTscript("H: HHV(HIGH,3);\nL: LLV(LOW,3);\nS: STD(CLOSE,3);", bars);
+        const r = evalTscript("H: HHV(HIGH,3);\nL: LLV(LOW,3);\nS: STD(CLOSE,3);", bars2);
         return r.errors.length === 0 && r.outputs[0].values[2] === 4 && r.outputs[1].values[2] === 0 && Math.abs(r.outputs[2].values[2] - Math.sqrt(2 / 3)) < 1e-9;
       })(),
       "HHV=4 / LLV=0 / STD=\u603B\u4F53\u6807\u51C6\u5DEE"
@@ -17330,7 +17889,7 @@ async function runCoreSelfTest() {
     check(
       "TScript\uFF1ACROSS \u8F93\u51FA\u4E0A\u7A7F\u4FE1\u53F7",
       (() => {
-        const r = evalTscript("X: CROSS(CLOSE,5);", bars);
+        const r = evalTscript("X: CROSS(CLOSE,5);", bars2);
         return r.errors.length === 0 && r.outputs[0].values[4] === 0 && r.outputs[0].values[5] === 1 && r.outputs[0].values[6] === 0;
       })(),
       "\u7B2C 6 \u6839\uFF08\u6536\u76D8 6 > 5\uFF09\u4E0A\u7A7F\u4E3A 1"
@@ -17338,7 +17897,7 @@ async function runCoreSelfTest() {
     check(
       "TScript\uFF1A\u9664\u96F6\u8FD4\u56DE null \u800C\u4E0D\u662F Infinity",
       (() => {
-        const r = evalTscript("Z: CLOSE/0;", bars);
+        const r = evalTscript("Z: CLOSE/0;", bars2);
         return r.errors.length === 0 && r.outputs[0].values[0] === null;
       })(),
       "CLOSE/0 \u2192 null"
@@ -17346,7 +17905,7 @@ async function runCoreSelfTest() {
     check(
       "TScript\uFF1A\u672A\u77E5\u51FD\u6570\u62A5\u9519\u4F46\u4E0D\u5F71\u54CD\u5176\u5B83\u8BED\u53E5",
       (() => {
-        const r = evalTscript("OK: MA(CLOSE,2);\nBAD: NOSUCHFN(CLOSE);", bars);
+        const r = evalTscript("OK: MA(CLOSE,2);\nBAD: NOSUCHFN(CLOSE);", bars2);
         return r.errors.length === 1 && r.errors[0].line === 2 && r.outputs.length === 2 && r.outputs[0].values[1] === 1.5;
       })(),
       "\u7B2C 2 \u884C\u672A\u77E5\u51FD\u6570 \u2192 1 \u6761\u9519\u8BEF\uFF0C\u7B2C 1 \u884C\u4ECD\u7B97\u51FA MA=1.5"
@@ -17354,7 +17913,7 @@ async function runCoreSelfTest() {
     check(
       "TScript\uFF1A\u4E2D\u6587\u8F93\u51FA\u540D\u4E0E @pane: sub \u6307\u4EE4",
       (() => {
-        const r = evalTscript("\u4E3B\u56FE: MA(CLOSE,3);\n// @pane: sub\n\u526F\u56FE: MA(CLOSE,2);", bars);
+        const r = evalTscript("\u4E3B\u56FE: MA(CLOSE,3);\n// @pane: sub\n\u526F\u56FE: MA(CLOSE,2);", bars2);
         return r.errors.length === 0 && r.outputs.length === 2 && r.outputs[0].name === "\u4E3B\u56FE" && r.outputs[0].pane === "main" && r.outputs[1].name === "\u526F\u56FE" && r.outputs[1].pane === "sub";
       })(),
       "\u4E2D\u6587\u540D\u4E0E\u526F\u56FE\u6307\u4EE4\u751F\u6548\uFF08\u6307\u4EE4\u5BF9\u4E4B\u540E\u7684\u8BED\u53E5\u751F\u6548\uFF09"
@@ -17364,7 +17923,7 @@ async function runCoreSelfTest() {
       (() => {
         const r = evalTscript(
           "A: MA(CLOSE,3);\n// @pane: sub\nB: MA(CLOSE,2);\n// @pane: sub\nC: CROSS(A,B);",
-          bars
+          bars2
         );
         return r.errors.length === 0 && r.outputs.length === 3 && r.outputs[0].group === 0 && r.outputs[1].group === 1 && r.outputs[2].group === 2 && r.outputs[2].pane === "sub";
       })(),
@@ -17395,7 +17954,7 @@ async function runCoreSelfTest() {
           "HH20: HHV(HIGH,20);",
           "BREAKOUT: CROSS(CLOSE,REF(HHV(HIGH,20),1));"
         ].join("\n");
-        const r = evalTscript(code, bars);
+        const r = evalTscript(code, bars2);
         return r.errors.length === 0 && r.outputs.length === 20;
       })(),
       "Agent \u751F\u6210\u7684 20 \u6761\u8BED\u53E5\u5168\u90E8\u65E0\u9519"

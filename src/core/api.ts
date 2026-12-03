@@ -269,6 +269,44 @@ export function getDtFull(secid: SecId): Promise<Record<string, unknown>> {
   return request(`/deepthink/full${qs({ secid })}`);
 }
 
+/** 五档盘口条目 */
+export interface DtOrderLevel { price: number; vol: number }
+/** 分时交易台：一次请求的完整快照（深度分析 /api/quote 口径） */
+export interface DtQuoteDetail {
+  code: string;
+  errors?: string[];
+  quote?: {
+    code?: string; name?: string; price?: number; pre_close?: number;
+    open?: number; high?: number; low?: number; change?: number; change_pct?: number;
+    volume?: number; amount?: number; time?: string; turnover_pct?: number; amplitude_pct?: number;
+    outer?: number; inner?: number; pe_dyn?: number; pb?: number;
+    float_mv?: number; total_mv?: number; volume_ratio?: number; avg_price?: number;
+    order_book?: { bids: DtOrderLevel[]; asks: DtOrderLevel[] };
+    source?: string;
+  };
+  minute?: { t: string; price: number; avg: number; vol: number; amount: number }[];
+  fund?: { t: string; main: number; super_big: number; big: number; mid: number; small: number }[];
+  stats?: { pct_60d?: number; pct_360d?: number; pct_ytd?: number; hi_1y?: number; lo_1y?: number };
+  announcements?: { date: string; title: string; code: string }[];
+  finance?: Record<string, number | null>;
+  holders?: { date: string; total: number; change_pct: number | null }[];
+  margin?: { date: string; rzye: number; rqye: number; rzrqye: number; rzyezb: number }[];
+  lhb?: { date: string; amount: number; change_pct: number | null; explain: string }[];
+  company?: { org_name?: string; industry?: string; market?: string };
+  forecast?: { org_num?: number; buy_num?: number; add_num?: number; eps_years?: { year: number; mark: string; eps: number | null }[] };
+  profit_trend?: { year: number; net_profit: number; yoy: number | null }[];
+  sentiment?: { days?: number; bull_pct?: number; bear_pct?: number };
+  day_fund_5d?: { date: string; main: number }[];
+}
+
+/**
+ * 分时交易台主数据（30 秒自动刷新）。
+ * @param secid 内部标的 id
+ */
+export function getDtQuoteDetail(secid: SecId): Promise<DtQuoteDetail> {
+  return request(`/deepthink/quote_detail${qs({ secid })}`);
+}
+
 /** 财务面板：一行财务指标（27 项之一） */
 export interface DtFinanceRow {
   key: string;
@@ -499,7 +537,7 @@ export const api = {
   getTiers, getAccount, getTestAccounts, requestLoginCode, login, logout, subscribe, restorePurchase,
   agentChat, generateTscript, runBacktest, getUserData, putUserData,
   getDtEngine, getDtHealth, searchDt, getDtQuote, getDtKline, getDtMinute,
-  getDtFundamentals, getDtFull, getDtFinanceFull, getDtBacktest, getDtWatchlist,
+  getDtFundamentals, getDtFull, getDtQuoteDetail, getDtFinanceFull, getDtBacktest, getDtWatchlist,
   getDtShareholders, getDtLhb, getDtNorth, getDtAnnouncement,
   invalidateCache,
 };

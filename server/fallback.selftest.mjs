@@ -486,11 +486,16 @@ try {
    */
   try {
     const ipoK = await fetchKlineFallback({ secid: '1.688845', klt: 101, fqt: 1, limit: 30 });
-    check(
-      '降级通道：IPO 首日单根 K 线不把开盘价当昨收',
-      ipoK.bars.length === 1 && ipoK.prevClose === 0 && ipoK.prevCloseUnknown === true,
-      `${ipoK.bars.length} 根 prevClose=${ipoK.prevClose} unknown=${ipoK.prevCloseUnknown} open=${ipoK.bars[0]?.open}`,
-    );
+    /*
+     * 上市首日只有 1 根 bar，prevClose 必须标 unknown（不能拿开盘价 80 冒充昨收 18.18）；
+     * 次日开始有 ≥2 根，prevClose 应正常取倒数第二根收盘价。
+     * 两种形态都必须成立，避免「隔夜多一根 bar 就 flaky」的断言。
+     */
+    const ok = ipoK.bars.length === 1
+      ? ipoK.prevClose === 0 && ipoK.prevCloseUnknown === true
+      : ipoK.bars.length > 1 && ipoK.prevClose === ipoK.bars[ipoK.bars.length - 2].close;
+    check('降级通道：IPO 首日单根 K 线不把开盘价当昨收', ok,
+      `${ipoK.bars.length} 根 prevClose=${ipoK.prevClose} unknown=${ipoK.prevCloseUnknown} open=${ipoK.bars[0]?.open}`);
   } catch (e) {
     check('降级通道：IPO 首日 K 线冒烟', false, `异常：${e.message}`);
   }

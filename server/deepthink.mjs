@@ -173,6 +173,15 @@ export function getFull(secid) {
 }
 
 /**
+ * 分时交易台主数据：一次返回 quote（含五档）+ minute + fund + 12 市场小节。
+ * 这是深度分析「个股详情」Tab 的权威接口，前端不重复拼装。
+ * @param {string} secid 糖葫芦标的标识
+ */
+export function getQuoteDetail(secid) {
+  return call('/api/quote', { code: toDtCode(secid) });
+}
+
+/**
  * 本地财务面板（10 个子视图：财务指标/诊断/趋势/估值/杜邦/单季/变动/现金流/资产负债/量价）。
  * 零网络、毫秒级，是原生个股页财务 tab 的数据源。
  * @param {string} secid 糖葫芦标的标识

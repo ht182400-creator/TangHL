@@ -443,6 +443,40 @@ body.is-resizing-rail {
   flex: 1;
 }
 
+/* ---------- 个股详情：K线/交易台 切换 Tab ---------- */
+.stock__tabs { display: flex; gap: 6px; padding: 4px 8px; border-bottom: 1px solid var(--outline); }
+.stock__tabs button.is-on { background: var(--accent); color: var(--bg); }
+.stock__desk { min-height: 0; }
+
+/* ---------- 分时交易台三栏布局（1:1 复刻深度分析） ---------- */
+.td-desk { display: flex; flex-direction: column; height: 100%; min-height: 620px; }
+.td-toolbar { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; }
+.td-cols { display: grid; grid-template-columns: minmax(0, 1fr) 264px 236px; gap: 6px; min-height: 0; flex: 1; }
+.td-left { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.td-chart { height: 240px; border: 1px solid var(--outline); border-radius: 4px; background: var(--surface-1); }
+.td-sub { border: 1px solid var(--outline); border-radius: 4px; padding: 4px; min-height: 90px; }
+.td-sub-h { font-size: 11px; color: var(--text-3); padding-bottom: 3px; }
+.td-sub svg { height: 74px; display: block; }
+.td-mid { display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: hidden; }
+.td-right { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; max-height: 800px; }
+.td-price { display: flex; align-items: baseline; gap: 10px; font-size: 16px; padding: 4px 6px; }
+.td-mid { font-size: 12px; }
+.td-kvgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 8px; padding: 2px 6px; font-size: 11px; }
+.td-kv { display: flex; justify-content: space-between; gap: 6px; padding: 1px 0; }
+.td-k { color: var(--text-3); }
+.td-v.is-up { color: var(--up); }
+.td-v.is-down { color: var(--down); }
+.td-sec { border-bottom: 1px solid var(--outline); padding-bottom: 5px; font-size: 11px; }
+.td-sec-h { color: var(--text-1); font-weight: 600; padding: 3px 0; }
+.td-detail-head, .td-detail-row { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 2px; padding: 1px 6px; font-size: 11px; }
+.td-detail-head { color: var(--text-3); border-bottom: 1px solid var(--outline); }
+.td-detail-list { max-height: 360px; overflow-y: auto; }
+.td-detail-row { cursor: pointer; }
+.td-detail-row:hover { background: var(--surface-2); }
+.td-detail-row.is-active { background: var(--accent); color: var(--bg); }
+.td-ann { display: flex; gap: 6px; cursor: pointer; padding: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.td-ann:hover { text-decoration: underline; }
+
 /* ---------- 面包屑树形返回条（个股详情 → 来源页） ---------- */
 .crumbs {
   display: flex;

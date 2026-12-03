@@ -96,18 +96,26 @@ export async function render(host: HTMLElement, params: Record<string, unknown>)
   const chartHost = el('div', { class: 'stock__chart' });
   const readout = el('div', { class: 'stock__readout' });
   const sideHost = el('div', { class: 'stock__side scroll-x' });
+  /** 分时交易台挂载点（与原有 K线+侧栏并存，通过顶部 Tab 切换） */
+  const deskHost = el('div', { class: 'stock__desk' });
 
   /** 树形返回路径（引擎离线时也会走到本降级页，返回条保持一致） */
   const crumbs = Array.isArray(params.crumbs) ? (params.crumbs as NavCrumb[]) : [];
   const crumbNode = renderCrumbs(crumbs);
+  const body = el('div', { class: 'stock__body' }, [
+    el('div', { class: 'stock__main' }, [chartHost, readout]),
+    sideHost,
+  ]);
   const root = el('div', { class: 'stock' }, [
     ...(crumbNode ? [crumbNode] : []),
     headHost,
-    toolbar,
-    el('div', { class: 'stock__body' }, [
-      el('div', { class: 'stock__main' }, [chartHost, readout]),
-      sideHost,
+    el('div', { class: 'stock__tabs' }, [
+      el('button', { class: 'btn btn--sm is-on', 'data-view': 'kline' }, ['K线详情']),
+      el('button', { class: 'btn btn--sm', 'data-view': 'desk' }, ['分时交易台']),
     ]),
+    toolbar,
+    body,
+    deskHost,
   ]);
   host.append(root);
 
@@ -631,6 +639,40 @@ export async function render(host: HTMLElement, params: Record<string, unknown>)
     await loadSide();
   }
 
+  /* ------------------------------ 交易台切换 ------------------------------ */
+
+  /** 当前视图：kline=原有 K线+侧栏；desk=分时交易台 */
+  let view: 'kline' | 'desk' = 'kline';
+  /** 交易台清理函数 */
+  let deskCleanup: (() => void) | null = null;
+
+  /** 切换视图（双击分时图时也能切回 K线） */
+  async function switchView(next: 'kline' | 'desk'): Promise<void> {
+    if (view === next) return;
+    view = next;
+    root.querySelectorAll('.stock__tabs button').forEach((b) =>
+      b.classList.toggle('is-on', (b as HTMLElement).dataset.view === next));
+    body.style.display = next === 'kline' ? '' : 'none';
+    deskHost.style.display = next === 'desk' ? '' : 'none';
+    toolbar.style.display = next === 'kline' ? '' : 'none';
+
+    if (next === 'desk') {
+      if (!secid) return;
+      const { renderTradeDesk } = await import('./tradeDesk');
+      deskCleanup = await renderTradeDesk(deskHost, secid, () => { void switchView('kline'); });
+    } else {
+      deskCleanup?.();
+      deskCleanup = null;
+      deskHost.replaceChildren();
+      chart?.resize();
+    }
+  }
+
+  root.querySelectorAll<HTMLButtonElement>('.stock__tabs button').forEach((btn) => {
+    btn.addEventListener('click', () => { void switchView(btn.dataset.view as 'kline' | 'desk'); });
+  });
+  deskHost.style.display = 'none';
+
   /* ------------------------------ 生命周期 ------------------------------ */
 
   const onResize = () => chart?.resize();
@@ -640,6 +682,7 @@ export async function render(host: HTMLElement, params: Record<string, unknown>)
 
   return () => {
     window.removeEventListener('resize', onResize);
+    deskCleanup?.();
     chart?.destroy();
     chart = null;
   };
