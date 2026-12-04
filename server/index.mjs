@@ -71,19 +71,45 @@ const send = (res, status, body, headers = {}) => {
 
 const json = (res, data, status = 200, headers = {}) => send(res, status, data, headers);
 
-const readBody = (req) =>
+/** 请求体大小上限（字节）：超过直接回 413，避免无限内存占用 */
+const BODY_LIMIT = 4_000_000;
+
+/**
+ * 读取并解析 JSON 请求体。
+ * 按 Buffer 收集后一次性解码，避免中文 UTF-8 字节跨 chunk 被拆成乱码；
+ * 超限返回 413，解析失败返回 null（由路由决定如何友好提示）。
+ */
+const readBody = (req, res) =>
   new Promise((resolve) => {
-    let raw = '';
+    const chunks = [];
+    let size = 0;
+    let tooLarge = false;
     req.on('data', (c) => {
-      raw += c;
-      if (raw.length > 4_000_000) req.destroy();
+      if (tooLarge) return;
+      size += c.length;
+      if (size > BODY_LIMIT) {
+        tooLarge = true;
+        chunks.length = 0;
+        if (!res.headersSent) json(res, { message: '请求体过大' }, 413);
+        return;
+      }
+      chunks.push(c);
     });
     req.on('end', () => {
+      if (tooLarge) return resolve(null);
       try {
+        const raw = Buffer.concat(chunks).toString('utf8');
         resolve(raw ? JSON.parse(raw) : {});
-      } catch {
-        resolve({});
+      } catch (exc) {
+        console.error('[server] 请求体 JSON 解析失败: %s', exc.message);
+        // 必须写回响应，否则调用方拿到 null 后直接 return，请求会一直挂起（fetch failed）
+        if (!res.headersSent) json(res, { message: '请求体不是合法的 JSON' }, 400);
+        resolve(null);
       }
+    });
+    req.on('error', (exc) => {
+      console.error('[server] 请求体读取失败: %s', exc.message);
+      resolve(null);
     });
   });
 
@@ -658,13 +684,17 @@ get('/api/account', async (req, res) => {
 });
 
 post('/api/auth/code', async (req, res) => {
-  const { phone } = await readBody(req);
+  const body = await readBody(req, res);
+  if (!body) return;
+  const { phone } = body;
   if (!/^1\d{10}$/.test(String(phone || ''))) return json(res, { ok: false, message: '请输入正确的手机号' }, 400);
   return json(res, { ok: true, message: '验证码已发送（演示环境固定为 8888）', demoCode: '8888' });
 });
 
 post('/api/auth/login', async (req, res) => {
-  const { phone, code } = await readBody(req);
+  const body = await readBody(req, res);
+  if (!body) return;
+  const { phone, code } = body;
   if (!/^1\d{10}$/.test(String(phone || ''))) return json(res, { message: '手机号格式不正确' }, 400);
   if (String(code) !== '8888') return json(res, { message: '验证码不正确' }, 400);
 
@@ -711,17 +741,23 @@ post('/api/auth/login', async (req, res) => {
 
 post('/api/auth/logout', async (req, res) => {
   const s = getSession(req);
+  const token = String(req.headers.authorization || '').startsWith('Bearer ')
+    ? String(req.headers.authorization).slice(7) : '';
   if (s) {
     phoneIndex.delete(s.user.phone);
-    sessions.delete(req.headers.authorization.slice(7));
+    sessions.delete(token);
   }
+  // 同时清除落盘 token，否则刷新后 getSession 会用磁盘里的旧 token 重建会话
+  acc.clearToken(token);
   return json(res, { ok: true });
 });
 
 post('/api/subscribe', async (req, res) => {
   const s = getSession(req);
   if (!s) return json(res, { message: '请先登录' }, 401);
-  const { tier, cycle = 'monthly' } = await readBody(req);
+  const body = await readBody(req, res);
+  if (!body) return;
+  const { tier, cycle = 'monthly' } = body;
   const def = TIERS.find((t) => t.id === tier);
   if (!def) return json(res, { message: '无效的会员档位' }, 400);
   const months = cycle === 'yearly' ? 12 : cycle === 'quarterly' ? 3 : 1;
@@ -753,7 +789,8 @@ get('/api/user-data/:key', async (req, res, params) => {
 put('/api/user-data/:key', async (req, res, params) => {
   const s = getSession(req);
   if (!s) return json(res, { ok: false, message: '未登录，仅保存在本地' }, 401);
-  const value = await readBody(req);
+  const value = await readBody(req, res);
+  if (value === null) return;
   s.data.set(params.key, value);
   s.updatedAt = Date.now();
   acc.writeAccount(s.user.phone, s.user, s.data);
@@ -762,20 +799,25 @@ put('/api/user-data/:key', async (req, res, params) => {
 
 /* ---------- Agent / AI 写指标 ---------- */
 post('/api/agent/chat', async (req, res) => {
-  const { messages = [], context = {} } = await readBody(req);
+  const body = await readBody(req, res);
+  if (!body) return;
+  const { messages = [], context = {} } = body;
   const out = await agentReply(messages, context);
   return json(res, out);
 });
 
 post('/api/agent/tscript', async (req, res) => {
-  const { prompt = '', kind = 'indicator' } = await readBody(req);
+  const body = await readBody(req, res);
+  if (!body) return;
+  const { prompt = '', kind = 'indicator' } = body;
   const out = await generateTscript(prompt, kind);
   return json(res, out);
 });
 
 /* ---------- 回测 ---------- */
 post('/api/backtest', async (req, res) => {
-  const config = await readBody(req);
+  const config = await readBody(req, res);
+  if (!config) return;
   if (!config?.secid) return json(res, { message: '缺少 secid' }, 400);
   if (!validSecid(config.secid)) return json(res, { message: `secid 格式非法：${config.secid}` }, 400);
   const klt = parseKlt(config.klt ?? 101);
@@ -809,7 +851,16 @@ const MIME = {
 
 function serveStatic(req, res, pathname) {
   if (!SERVE_DIST) return false;
-  let rel = decodeURIComponent(pathname);
+  // 畸形百分号编码（如 /%ZZ）会让 decodeURIComponent 抛 URIError，
+  // 该函数在统一 try/catch 之外，未捕获会变成 unhandled rejection 拖垮进程
+  let rel;
+  try {
+    rel = decodeURIComponent(pathname);
+  } catch (exc) {
+    console.error('[server] 非法 URL 编码: %s', exc.message);
+    if (!res.headersSent) json(res, { message: '请求路径包含非法编码' }, 400);
+    return true;
+  }
   if (rel === '/' || rel === '') rel = '/index.html';
   const file = path.join(DIST, rel);
   if (!file.startsWith(DIST)) return false;

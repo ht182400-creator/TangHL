@@ -33,6 +33,8 @@ export interface MultiSelectHandle {
   setTitle(text: string): void;
   /** 关闭浮层 */
   close(): void;
+  /** 页面卸载时移除全局监听 */
+  destroy(): void;
 }
 
 /**
@@ -104,6 +106,12 @@ export function multiSelect(opts: {
     document.removeEventListener('click', onDocClick, true);
   }
 
+  /** 页面卸载时移除全局监听，避免反复切页造成 keydown 监听器累积 */
+  function destroy(): void {
+    close();
+    document.removeEventListener('keydown', onKey);
+  }
+
   function toggle(): void {
     if (root.classList.contains('is-open')) close();
     else open();
@@ -149,5 +157,6 @@ export function multiSelect(opts: {
       trigger.title = text;
     },
     close,
+    destroy,
   };
 }

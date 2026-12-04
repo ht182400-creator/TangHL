@@ -2222,6 +2222,8 @@ function createChart(container, opts) {
     },
     destroy() {
       destroyed = true;
+      if (longPressTimer) clearTimeout(longPressTimer);
+      longPressTimer = 0;
       offPointer();
       listeners.clear();
       stage.destroy();
@@ -2616,6 +2618,7 @@ var Store = class {
       const { account, ...rest } = this.state;
       localStorage.setItem(KEY, JSON.stringify(rest));
       if (account.token) localStorage.setItem(`${KEY}.token`, account.token);
+      else localStorage.removeItem(`${KEY}.token`);
     } catch {
     }
   }

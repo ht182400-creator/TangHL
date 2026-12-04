@@ -461,7 +461,11 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
 
   /** 开始/继续回放；reset=true 时从首帧开始并立即绘制 */
   function startPlay(reset: boolean): void {
-    if (!model) return;
+    if (!model) {
+      // 数据还没到时点击「回放」不能静默无反应，否则用户以为按钮坏了
+      toast('数据加载中，请稍后再试回放', 'warn');
+      return;
+    }
     playing = true;
     playBtn.textContent = '❚❚ 暂停';
     if (reset && progress >= 1) {

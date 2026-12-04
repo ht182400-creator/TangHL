@@ -72,6 +72,21 @@ export function writeAccount(phone, user, data, token) {
  * 按 token 找回账号（服务重启后重建会话用）。
  * 返回 { phone, user, data } 或 null。
  */
+/**
+ * 退出登录：清除落盘 token，避免服务重启后用旧 token 重建会话。
+ * @param {string} token 待失效的会话令牌
+ */
+export function clearToken(token) {
+  if (!token) return;
+  const db = load();
+  let changed = false;
+  for (const hit of Object.values(db)) {
+    if (hit?.token === token) { delete hit.token; changed = true; }
+  }
+  if (changed) flush();
+}
+
+/** 按 token 找回账号（服务重启后重建会话用）。 */
 export function readAccountByToken(token) {
   if (!token) return null;
   const db = load();

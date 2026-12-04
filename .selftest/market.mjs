@@ -795,17 +795,22 @@ function computeMarketStyle(series, benchmarkBars) {
   );
   const raw = usable.map((s) => {
     const { r, m } = computeRsFromPrices(s.bars, benchBars);
-    const lastR = lastFinite(r);
-    const lastM = lastFinite(m);
-    const quad = rrgQuadrant(isFinite(lastR) ? lastR : 100, isFinite(lastM) ? lastM : 100);
     const t = s.bars.map((b) => b.t);
-    return { code: s.code, name: s.name, rs: r, mom: m, t, quad };
+    return { code: s.code, name: s.name, rs: r, mom: m, t };
   });
   const aligned = alignRrgAxes(raw.map((s) => ({ code: s.code, name: s.name, r: s.rs, m: s.mom })));
-  const styles = raw.map((s, i) => ({
-    ...s,
-    mom: aligned[i]?.m ?? s.mom
-  }));
+  const styles = raw.map((s, i) => {
+    const rs = aligned[i]?.r ?? s.rs;
+    const mom = aligned[i]?.m ?? s.mom;
+    const lastR = lastFinite(rs);
+    const lastM = lastFinite(mom);
+    return {
+      ...s,
+      rs,
+      mom,
+      quad: rrgQuadrant(isFinite(lastR) ? lastR : 100, isFinite(lastM) ? lastM : 100)
+    };
+  });
   return { styles, benchmark };
 }
 

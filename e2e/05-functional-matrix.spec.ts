@@ -167,12 +167,17 @@ test('热力图：切换面积/榜单与权重分段后 is-on 状态同步', asy
 
 test('相对轮动：回放按钮切换为暂停再切回', async ({ page }) => {
   await openPage(page, 'rrg');
-  const play = page.locator('.shl__page button').filter({ hasText: /回放/ }).first();
+  // 页面可能有隐藏的 rrgAnalytics 也含「回放」按钮，限定可见页面作用域避免选错
+  const scope = page.locator('.shl__page:visible');
+  const play = scope.locator('button').filter({ hasText: /回放/ }).first();
   await expect(play).toBeVisible({ timeout: 10_000 });
+  // 等数据加载完成（帧标签从「—」变为具体间隔），否则点击回放只会提示「加载中」
+  await expect(scope.locator('.page__sub.num').filter({ hasText: /—/ }).first()).toHaveCount(0, { timeout: 15_000 });
   await play.click();
-  await expect(page.locator('.shl__page button').filter({ hasText: /暂停/ }).first()).toBeVisible();
-  await page.locator('.shl__page button').filter({ hasText: /暂停/ }).first().click();
-  await expect(page.locator('.shl__page button').filter({ hasText: /回放/ }).first()).toBeVisible();
+  const pause = scope.locator('button').filter({ hasText: /暂停/ }).first();
+  await expect(pause).toBeVisible();
+  await pause.click();
+  await expect(scope.locator('button').filter({ hasText: /回放/ }).first()).toBeVisible();
 });
 
 test('绘图：工具 chip 切换后 is-on 状态变化', async ({ page }) => {

@@ -167,15 +167,12 @@ export function computeMarketStyle(
     synthBar(p.t, p.value, i > 0 ? benchmark[i - 1].value : p.value),
   );
 
-  // 每个风格相对等权组合的 RS
+  // 每个风格相对等权组合的 RS（象限用对齐后的轴计算，与显示的 rs/mom 保持一致）
   const raw = usable.map((s) => {
     const { r, m } = computeRsFromPrices(s.bars, benchBars);
-    const lastR = lastFinite(r);
-    const lastM = lastFinite(m);
-    const quad = rrgQuadrant(isFinite(lastR) ? lastR : 100, isFinite(lastM) ? lastM : 100);
     // 时间轴与 rs / mom 逐点对齐（computeRsFromPrices 的输出长度 = 输入 K 线根数）
     const t = s.bars.map((b) => b.t);
-    return { code: s.code, name: s.name, rs: r, mom: m, t, quad };
+    return { code: s.code, name: s.name, rs: r, mom: m, t };
   });
 
   /*
@@ -188,10 +185,18 @@ export function computeMarketStyle(
    */
   const aligned = alignRrgAxes(raw.map((s) => ({ code: s.code, name: s.name, r: s.rs, m: s.mom })));
 
-  const styles: StyleSeries[] = raw.map((s, i) => ({
-    ...s,
-    mom: aligned[i]?.m ?? s.mom,
-  }));
+  const styles: StyleSeries[] = raw.map((s, i) => {
+    const rs = aligned[i]?.r ?? s.rs;
+    const mom = aligned[i]?.m ?? s.mom;
+    const lastR = lastFinite(rs);
+    const lastM = lastFinite(mom);
+    return {
+      ...s,
+      rs,
+      mom,
+      quad: rrgQuadrant(isFinite(lastR) ? lastR : 100, isFinite(lastM) ? lastM : 100),
+    };
+  });
 
   return { styles, benchmark };
 }

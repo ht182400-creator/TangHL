@@ -174,7 +174,9 @@ class Store {
     try {
       const { account, ...rest } = this.state;
       localStorage.setItem(KEY, JSON.stringify(rest));
+      // 退出登录时 token 变 null：必须删除旧 token，否则刷新后被 load() 读回，退出形同虚设
       if (account.token) localStorage.setItem(`${KEY}.token`, account.token);
+      else localStorage.removeItem(`${KEY}.token`);
     } catch {
       /* 存储不可用时忽略 */
     }

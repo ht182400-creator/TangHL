@@ -1208,6 +1208,8 @@ export function createChart(
 
     destroy(): void {
       destroyed = true;
+      if (longPressTimer) clearTimeout(longPressTimer);
+      longPressTimer = 0;
       offPointer();
       listeners.clear();
       stage.destroy();

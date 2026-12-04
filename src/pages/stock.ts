@@ -682,6 +682,7 @@ export async function render(host: HTMLElement, params: Record<string, unknown>)
 
   return () => {
     window.removeEventListener('resize', onResize);
+    indicatorPicker.destroy();
     deskCleanup?.();
     chart?.destroy();
     chart = null;

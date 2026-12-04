@@ -51,6 +51,14 @@
 | R09-B | 跨标签档位权限偶发读到「免费」 | S2（竞态） | flaky 多轮运行 | `store.scheduleSave` 有 300ms 防抖，`loginPro` 只等 DOM 显示 Ultra 就返回，token 尚未落盘，新标签 bootstrap 读不到登录态 | `loginPro` 末尾等 `localStorage` token 落盘；R09-B 再断言磁贴 `is-on` 确认导航成功 | 2026-12-04 Closed | 连续 3 轮 2/2 + 全量 257/257 |
 | TOOL-004 | `run-flaky.ps1` 在 PS 5.1 写 UTF-16LE 且 `--grep` 正则被当管道符 | S2（工具缺陷） | 上传前代码审查 | `1>` 重定向经 `Out-File` 默认 UTF-16LE；正则含 `\|` 时 cmd /c 解析为管道 | 改用 `cmd /c` 字节级重定向，并给 `--grep` 参数整体加引号 | 2026-12-04 Closed | 含 `\|` 正则的 1 轮运行 JSON 解析成功 |
 | TOOL-005 | 单轮报告损坏导致整个 flaky 汇总失败 | S2（工具缺陷） | 上传前验证 | 被中断的运行留下空 JSON，`JSON.parse` 抛错终止汇总 | `aggregate()` 逐文件 try-catch，跳过并 WARN，有效轮次单独计数 | 2026-12-04 Closed | 汇总跳过损坏报告后正常输出 3 轮 / 257 用例 |
+| AUTH-001 | 退出登录后刷新自动恢复登录态 | S1 | 全运行时审查 | `store.save()` 只写 token 不删旧值；服务端 logout 只清内存会话，落盘 token 仍在 | 客户端 `removeItem` + 服务端 `clearToken()` 双清 | 2026-12-04 Closed | `tools/serverRegress.test.mjs` 2 项 + selftest 全绿 |
+| API-001 | 中文请求体跨 TCP 包解析成乱码 | S1 | 全运行时审查 | `readBody` 以字符串累加 chunk，UTF-8 多字节字符被切包后解码失败，静默 `{}` | 按 Buffer 收集后一次性 UTF-8 解码；超限 413、非法 JSON 400 | 2026-12-04 Closed | 跨 chunk 解码测试 + selftest 14 模块全绿 |
+| API-002 | 畸形 URL 编码导致静态服务抛未捕获异常 | S2 | 全运行时审查 | `decodeURIComponent(pathname)` 未捕获 `URIError`，位于统一 try/catch 之外 | try-catch 后返回 400 | 2026-12-04 Closed | `decodeURIComponent('/%ZZ')` 抛错可捕获测试 |
+| CHART-001 | 资金副图把净流出吞成 0 | S2 | 全运行时审查 | `delta()` 用 `Math.max(0, v - prev)` 把负差分截断 | 保留负值，净流出可见 | 2026-12-04 Closed | `delta([10,15,12,12,5]) === [10,5,-3,0,-7]` |
+| UI-003 | 指标多选器关闭后全局 keydown 监听泄漏 | S2 | 全运行时审查 | `multiSelect` 只 close 不移除 keydown，切页反复创建累积 | 增加 `destroy()`，个股页/布局页 cleanup 调用 | 2026-12-04 Closed | `tsc --noEmit` 0 + 全量 E2E |
+| UI-004 | 风格页 RS 与象限取值不一致 | S3 | 全运行时审查 | 象限在轴对齐前用原始 rs/mom 计算，与显示曲线不同源 | 对齐后重算象限 | 2026-12-04 Closed | 全量 E2E |
+| UI-005 | 图表销毁时未清除长按定时器 | S3 | 全运行时审查 | `destroy()` 未 `clearTimeout(longPressTimer)` | 销毁时清理并归零 | 2026-12-04 Closed | 全量 E2E |
+| E2E-001 | 回放按钮用例偶发失败 | S3 | 全量回归 | 同名按钮存在于两个页面；数据未就绪时点击只提示不切换 | 限定可见页面作用域 + 等帧标签就绪 | 2026-12-04 Closed | 连续 3 轮通过 + 全量 257/257 |
 
 ## 3. 待办改进项（非缺陷，但需排期）
 

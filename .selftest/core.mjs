@@ -499,6 +499,7 @@ var init_store = __esm({
           const { account, ...rest } = this.state;
           localStorage.setItem(KEY, JSON.stringify(rest));
           if (account.token) localStorage.setItem(`${KEY}.token`, account.token);
+          else localStorage.removeItem(`${KEY}.token`);
         } catch {
         }
       }
@@ -5490,6 +5491,8 @@ function createChart(container, opts) {
     },
     destroy() {
       destroyed = true;
+      if (longPressTimer) clearTimeout(longPressTimer);
+      longPressTimer = 0;
       offPointer();
       listeners.clear();
       stage.destroy();
@@ -6452,6 +6455,10 @@ function multiSelect(opts) {
     root2.classList.remove("is-open");
     document.removeEventListener("click", onDocClick, true);
   }
+  function destroy() {
+    close2();
+    document.removeEventListener("keydown", onKey);
+  }
   function toggle() {
     if (root2.classList.contains("is-open")) close2();
     else open();
@@ -6489,7 +6496,8 @@ function multiSelect(opts) {
     setTitle(text) {
       trigger.title = text;
     },
-    close: close2
+    close: close2,
+    destroy
   };
 }
 var init_multiselect = __esm({
@@ -6761,14 +6769,21 @@ function replacePane(root2, id, fn) {
     second: replacePane(root2.second, id, fn)
   };
 }
+function prunePane(root2, id) {
+  if (root2.k === "pane") return root2.id === id ? null : root2;
+  const first = prunePane(root2.first, id);
+  if (!first) return root2.second;
+  const second = prunePane(root2.second, id);
+  if (!second) return root2.first;
+  return { ...root2, first, second };
+}
 function removePane(root2, id) {
-  if (root2.k === "pane") return root2;
-  const f = removePane(root2.first, id);
-  const s = removePane(root2.second, id);
-  if (f.k === "pane" && s.k === "pane") return f;
-  if (f.k === "split" && s.k === "pane") return f;
-  if (f.k === "pane" && s.k === "split") return s;
-  return { ...root2, first: f, second: s };
+  try {
+    return prunePane(root2, id) ?? root2;
+  } catch (exc) {
+    console.error("[layout] \u5220\u9664\u7A97\u683C\u5931\u8D25\uFF0C\u4FDD\u6301\u539F\u5E03\u5C40: %s", exc);
+    return root2;
+  }
 }
 function collectPanes(root2) {
   if (root2.k === "pane") return [root2];
@@ -8254,6 +8269,7 @@ async function render3(host) {
   return () => {
     stopReplay();
     destroyAllRuntimes();
+    indicatorPicker.destroy();
     window.removeEventListener("resize", onResize);
   };
 }
@@ -12836,17 +12852,22 @@ function computeMarketStyle(series, benchmarkBars) {
   );
   const raw = usable.map((s) => {
     const { r, m } = computeRsFromPrices(s.bars, benchBars);
-    const lastR = lastFinite(r);
-    const lastM = lastFinite(m);
-    const quad = rrgQuadrant(isFinite(lastR) ? lastR : 100, isFinite(lastM) ? lastM : 100);
     const t = s.bars.map((b) => b.t);
-    return { code: s.code, name: s.name, rs: r, mom: m, t, quad };
+    return { code: s.code, name: s.name, rs: r, mom: m, t };
   });
   const aligned = alignRrgAxes(raw.map((s) => ({ code: s.code, name: s.name, r: s.rs, m: s.mom })));
-  const styles = raw.map((s, i) => ({
-    ...s,
-    mom: aligned[i]?.m ?? s.mom
-  }));
+  const styles = raw.map((s, i) => {
+    const rs = aligned[i]?.r ?? s.rs;
+    const mom = aligned[i]?.m ?? s.mom;
+    const lastR = lastFinite(rs);
+    const lastM = lastFinite(mom);
+    return {
+      ...s,
+      rs,
+      mom,
+      quad: rrgQuadrant(isFinite(lastR) ? lastR : 100, isFinite(lastM) ? lastM : 100)
+    };
+  });
   return { styles, benchmark };
 }
 var init_style = __esm({
@@ -15788,7 +15809,7 @@ function renderMinuteChart(minute, preClose) {
   return s;
 }
 function delta(vals) {
-  return vals.map((v, i) => i === 0 ? v : Math.max(0, v - vals[i - 1]));
+  return vals.map((v, i) => i === 0 ? v : v - vals[i - 1]);
 }
 function renderSubchart(id, d, day5) {
   const s = root();
@@ -16064,6 +16085,10 @@ function modal(title, body, width = "min(720px, 94vw)") {
     if (e.target === mask) mask.remove();
   });
   const onKey = (e) => {
+    if (!mask.isConnected) {
+      document.removeEventListener("keydown", onKey);
+      return;
+    }
     if (e.key !== "Escape") return;
     mask.remove();
     document.removeEventListener("keydown", onKey);
@@ -16626,7 +16651,11 @@ async function renderTradeDesk(host, secid, onSwitchKline) {
   const subConfigBtn = el("button", {
     class: "btn btn--sm",
     title: "\u914D\u7F6E\u526F\u56FE\uFF08\u6700\u591A 5 \u4E2A\uFF09",
-    onclick: () => openSubConfig()
+    // 按当前视图分发，避免 K线视图同时打开分钟与 K线两个配置弹窗
+    onclick: () => {
+      if (view === "kline") kline?.configSubs();
+      else openSubConfig();
+    }
   }, ["\u2699 \u526F\u56FE"]);
   const refreshBtn = el("button", {
     class: "btn btn--sm",
@@ -16766,9 +16795,6 @@ async function renderTradeDesk(host, secid, onSwitchKline) {
       void load(true);
     } }
   ]);
-  subConfigBtn.addEventListener("click", () => {
-    if (view === "kline") kline?.configSubs();
-  });
   await load(true);
   const timer = window.setInterval(() => {
     if (view === "minute") void load();
@@ -17300,6 +17326,7 @@ async function render22(host, params) {
   await loadAll();
   return () => {
     window.removeEventListener("resize", onResize);
+    indicatorPicker.destroy();
     deskCleanup?.();
     chart?.destroy();
     chart = null;

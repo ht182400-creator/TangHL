@@ -1084,6 +1084,7 @@ export async function render(host: HTMLElement): Promise<() => void> {
   return () => {
     stopReplay();
     destroyAllRuntimes();
+    indicatorPicker.destroy();
     window.removeEventListener('resize', onResize);
   };
 }

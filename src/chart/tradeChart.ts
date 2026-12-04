@@ -136,9 +136,9 @@ export function renderMinuteChart(minute: Minute[], preClose: number): SVGElemen
   return s;
 }
 
-/** 累计值 → 每分钟净额 */
+/** 累计值 → 每分钟净额（保留负值，净流出必须可见） */
 function delta(vals: number[]): number[] {
-  return vals.map((v, i) => (i === 0 ? v : Math.max(0, v - vals[i - 1])));
+  return vals.map((v, i) => (i === 0 ? v : v - vals[i - 1]));
 }
 
 /**

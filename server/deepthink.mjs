@@ -83,6 +83,8 @@ export function fromDtCode(code) {
   const s = String(code ?? '').trim();
   const m = s.match(/^(sh|sz|bj)(\d{6})$/i);
   if (!m) return '';
+  // 本项目 secid 口径：0 = 深交所/北交所（见 src/core/types.ts），
+  // 47/115 只是展示层 MARKET_ABBR 的 BJ 别名，不作为请求侧前缀。
   return `${m[1].toLowerCase() === 'sh' ? '1' : '0'}.${m[2]}`;
 }
 
