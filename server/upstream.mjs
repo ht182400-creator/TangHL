@@ -249,6 +249,7 @@ export const BOARD_FILTERS = {
 
 export const SORT_FIELDS = {
   pct: 'f3',
+  name: 'f14',
   change: 'f4',
   price: 'f2',
   amount: 'f6',
@@ -512,13 +513,20 @@ function toListItem(row) {
   return { ...rest, industry: _industry || undefined };
 }
 
-/** 按东财原始字段排序（f3 = 涨跌幅、f6 = 成交额…） */
+/** 按东财原始字段排序（f3 = 涨跌幅、f6 = 成交额、f14 = 名称…） */
 function sortRawRows(rows, fid, asc) {
+  const isText = fid === 'f14';
   return [...rows].sort((a, b) => {
-    const av = Number(a[fid] ?? 0);
-    const bv = Number(b[fid] ?? 0);
-    if (av === bv) return String(a.f12 ?? '').localeCompare(String(b.f12 ?? ''));
-    return asc ? av - bv : bv - av;
+    let cmp;
+    if (isText) {
+      cmp = String(a[fid] ?? '').localeCompare(String(b[fid] ?? ''), 'zh-CN');
+    } else {
+      cmp = Number(a[fid] ?? 0) - Number(b[fid] ?? 0);
+    }
+    if (!Number.isFinite(cmp) || cmp === 0) {
+      return String(a.f12 ?? '').localeCompare(String(b.f12 ?? ''));
+    }
+    return asc ? cmp : -cmp;
   });
 }
 

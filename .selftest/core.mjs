@@ -2783,7 +2783,8 @@ function renderQuoteTable(rows, opts = {}) {
   const degraded = opts.degraded ?? rows.some((r) => r.degraded === true);
   const labelOf = (c) => (degraded ? degradedCaliberLabel(c.key, rows) : void 0) ?? c.label;
   const ordered = opts.clientSort ? sortRows(rows, opts.clientSort.state, quoteSortValue) : rows;
-  const thead = opts.clientSort ? sortableThead(quoteSortColumns(cols), opts.clientSort.state, opts.clientSort.onSort) : el("thead", {}, [
+  const sortCfg = opts.clientSort ?? opts.serverSort;
+  const thead = sortCfg ? sortableThead(quoteSortColumns(cols), sortCfg.state, sortCfg.onSort) : el("thead", {}, [
     el("tr", {}, cols.map(
       (c) => el("th", { style: c.width ? { width: c.width } : void 0 }, [labelOf(c)])
     ))
@@ -2845,16 +2846,28 @@ async function loadQuoteTable(host, board, opts = {}) {
   wrap.append(loading);
   host.append(wrap);
   let sort = opts.sort ?? "pct";
+  let asc = opts.asc ?? false;
   let page = 1;
   const size = opts.size ?? 50;
   async function load() {
     try {
-      const data = await api.getList(board, { sort, page, size });
+      const data = await api.getList(board, { sort, page, size, asc });
       loading.remove();
       wrap.replaceChildren(
         renderQuoteTable(data.items, {
           ...opts,
           degraded: data.degraded === true,
+          // 表头可点：点击后回调页面重新拉全量数据（服务端排序），不只对当前页排序
+          serverSort: opts.onSortChange ? {
+            state: { key: sort, dir: asc ? "asc" : "desc" },
+            onSort: (next) => {
+              sort = next.key;
+              asc = next.dir === "asc";
+              page = 1;
+              opts.onSortChange?.(next);
+              void load();
+            }
+          } : void 0,
           onRow: (q) => {
             opts.onRow?.(q);
           }
@@ -8305,12 +8318,14 @@ __export(quotes_exports, {
 async function render4(host) {
   let board = "all";
   let sort = "pct";
+  let asc = false;
   const tabs = el("div", { class: "row" });
   const sortSel = el("select", {
     class: "select",
     "aria-label": "\u6392\u5E8F\u5B57\u6BB5",
     onchange: (e) => {
       sort = e.target.value;
+      asc = false;
       void refresh();
     }
   }, SORTS.map((s) => el("option", { value: s.id }, [s.name])));
@@ -8353,10 +8368,17 @@ async function render4(host) {
     cleanup?.();
     cleanup = await loadQuoteTable(listHost, board, {
       sort,
+      asc,
       size: 60,
       watchable: true,
       columns: columnsFromConfig(store.get().quoteColumns),
-      onRow: (q) => openStock(q.secid)
+      onRow: (q) => openStock(q.secid),
+      // 表头点击后同步顶部下拉框（服务端排序字段以列 key 为准）
+      onSortChange: (next) => {
+        sort = next.key;
+        asc = next.dir === "asc";
+        sortSel.value = SORTS.some((s) => s.id === sort) ? sort : "";
+      }
     });
   }
   const colPanel = el("div", { class: "colpop" });
@@ -8511,6 +8533,9 @@ var init_quotes = __esm({
     ];
     SORTS = [
       { id: "pct", name: "\u6DA8\u8DCC\u5E45" },
+      { id: "name", name: "\u540D\u79F0" },
+      { id: "price", name: "\u6700\u65B0\u4EF7" },
+      { id: "change", name: "\u6DA8\u8DCC\u989D" },
       { id: "amount", name: "\u6210\u4EA4\u989D" },
       { id: "volume", name: "\u6210\u4EA4\u91CF" },
       { id: "turnover", name: "\u6362\u624B\u7387" },
@@ -10458,7 +10483,10 @@ async function render9(host, _params) {
     playBtn.textContent = "\u25B6 \u56DE\u653E";
   }
   function startPlay(reset) {
-    if (!model) return;
+    if (!model) {
+      toast("\u6570\u636E\u52A0\u8F7D\u4E2D\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5\u56DE\u653E", "warn");
+      return;
+    }
     playing = true;
     playBtn.textContent = "\u275A\u275A \u6682\u505C";
     if (reset && progress >= 1) {

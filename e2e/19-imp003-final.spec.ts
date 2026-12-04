@@ -98,6 +98,10 @@ const ACTIONS: Record<string, (page: Page) => Promise<void>> = {
       }) as typeof window.setInterval;
     });
     await openStock(page);
+    await page.bringToFront();
+    // startPolling 在 document.hidden 时不注册定时器；多 worker 交叉运行时新标签可能是后台页
+    await expect.poll(() => page.evaluate(() => !document.hidden), { timeout: 5_000 }).toBe(true);
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await page.locator('.stock__tabs button[data-view="desk"]').click();
     await expect(page.locator('.td-desk')).toBeVisible({ timeout: 30_000 });
     // renderTradeDesk 在 await load() 完成后才注册 30s 定时器；等「加载中」消失

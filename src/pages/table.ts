@@ -79,10 +79,19 @@ export interface QuoteTableOptions {
    */
   degraded?: boolean;
   /**
-   * 前端排序配置。不传则表头不可点（用于服务端排序/分页的行情列表）。
+   * 前端排序配置。不传则表头不可点（用于一次性返回全部数据的表格）。
    * `state` 为当前排序状态，`onSort` 由调用方更新状态并重绘表格。
    */
   clientSort?: { state: SortState; onSort: (next: SortState) => void };
+  /**
+   * 服务端排序配置。用于分页行情列表：表头可点击，但只把排序意图回调给页面，
+   * 由页面重新拉全量数据，避免「只排当前页」造成误判。
+   */
+  serverSort?: { state: SortState; onSort: (next: SortState) => void };
+  /** 服务端排序方向 */
+  asc?: boolean;
+  /** 表头点击后通知页面更新排序状态并刷新（服务端排序模式） */
+  onSortChange?: (next: SortState) => void;
 }
 
 /** 把行情列定义转成可排序表头列；派生列 amplitude 需自定义取值 */
@@ -128,8 +137,9 @@ export function renderQuoteTable(rows: Quote[], opts: QuoteTableOptions = {}): H
     (degraded ? degradedCaliberLabel(c.key, rows) : undefined) ?? c.label;
   // 前端排序：只有传了 sort 配置才启用（行情列表走服务端排序，不能只排当前页）
   const ordered = opts.clientSort ? sortRows(rows, opts.clientSort.state, quoteSortValue) : rows;
-  const thead = opts.clientSort
-    ? sortableThead(quoteSortColumns(cols), opts.clientSort.state, opts.clientSort.onSort)
+  const sortCfg = opts.clientSort ?? opts.serverSort;
+  const thead = sortCfg
+    ? sortableThead(quoteSortColumns(cols), sortCfg.state, sortCfg.onSort)
     : el('thead', {}, [
         el('tr', {}, cols.map((c) =>
           el('th', { style: c.width ? { width: c.width } : undefined }, [labelOf(c)]),
@@ -207,17 +217,31 @@ export async function loadQuoteTable(
   host.append(wrap);
 
   let sort = opts.sort ?? 'pct';
+  let asc = opts.asc ?? false;
   let page = 1;
   const size = opts.size ?? 50;
 
   async function load(): Promise<void> {
     try {
-      const data = await api.getList(board, { sort, page, size });
+      const data = await api.getList(board, { sort, page, size, asc });
       loading.remove();
       wrap.replaceChildren(
         renderQuoteTable(data.items, {
           ...opts,
           degraded: data.degraded === true,
+          // 表头可点：点击后回调页面重新拉全量数据（服务端排序），不只对当前页排序
+          serverSort: opts.onSortChange
+            ? {
+                state: { key: sort, dir: asc ? 'asc' : 'desc' },
+                onSort: (next) => {
+                  sort = next.key;
+                  asc = next.dir === 'asc';
+                  page = 1;
+                  opts.onSortChange?.(next);
+                  void load();
+                },
+              }
+            : undefined,
           onRow: (q) => {
             opts.onRow?.(q);
           },

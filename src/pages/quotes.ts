@@ -22,6 +22,9 @@ const BOARDS: { id: string; name: string }[] = [
 
 const SORTS: { id: string; name: string }[] = [
   { id: 'pct', name: '涨跌幅' },
+  { id: 'name', name: '名称' },
+  { id: 'price', name: '最新价' },
+  { id: 'change', name: '涨跌额' },
   { id: 'amount', name: '成交额' },
   { id: 'volume', name: '成交量' },
   { id: 'turnover', name: '换手率' },
@@ -36,6 +39,7 @@ const SORTS: { id: string; name: string }[] = [
 export async function render(host: HTMLElement): Promise<() => void> {
   let board = 'all';
   let sort = 'pct';
+  let asc = false;
 
   const tabs = el('div', { class: 'row' });
   const sortSel = el('select', {
@@ -43,6 +47,7 @@ export async function render(host: HTMLElement): Promise<() => void> {
     'aria-label': '排序字段',
     onchange: (e: Event) => {
       sort = (e.target as HTMLSelectElement).value;
+      asc = false;
       void refresh();
     },
   }, SORTS.map((s) => el('option', { value: s.id }, [s.name])));
@@ -94,10 +99,17 @@ export async function render(host: HTMLElement): Promise<() => void> {
     // 点任何一行都没反应 —— 于是「看不了个股 K 线详情」。
     cleanup = await loadQuoteTable(listHost, board, {
       sort,
+      asc,
       size: 60,
       watchable: true,
       columns: columnsFromConfig(store.get().quoteColumns),
       onRow: (q) => openStock(q.secid),
+      // 表头点击后同步顶部下拉框（服务端排序字段以列 key 为准）
+      onSortChange: (next) => {
+        sort = next.key;
+        asc = next.dir === 'asc';
+        sortSel.value = SORTS.some((s) => s.id === sort) ? sort : '';
+      },
     });
   }
 

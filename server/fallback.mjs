@@ -343,6 +343,7 @@ export function matchBoard(symbol, board) {
 /** 排序字段映射（降级通道能提供的字段） */
 const SORT_KEYS = {
   pct: 'pct',
+  name: 'name',
   change: 'change',
   price: 'price',
   amount: 'amount',
@@ -381,11 +382,26 @@ export async function fetchListFallback({ board = 'all', sort = 'pct', page = 1,
   }
 
   const key = SORT_KEYS[sort] || 'pct';
+  // name 是字符串列：按中文拼音排序；其余数值列按大小排。
+  // 若用 Number(name) 会得到 NaN，比较恒为 0，用户点「名称」表头看不到任何变化。
+  const isText = key === 'name';
   rows.sort((a, b) => {
-    const av = Number(a[key] ?? 0);
-    const bv = Number(b[key] ?? 0);
-    if (av === bv) return String(a.code).localeCompare(String(b.code));
-    return asc ? av - bv : bv - av;
+    const av = a[key];
+    const bv = b[key];
+    let cmp;
+    if (isText) {
+      cmp = String(av ?? '').localeCompare(String(bv ?? ''), 'zh-CN');
+    } else {
+      const an = Number(av);
+      const bn = Number(bv);
+      if (!Number.isFinite(an) || !Number.isFinite(bn)) {
+        cmp = Number.isFinite(an) ? -1 : Number.isFinite(bn) ? 1 : 0;
+      } else {
+        cmp = an - bn;
+      }
+    }
+    if (cmp === 0) return String(a.code).localeCompare(String(b.code));
+    return asc ? cmp : -cmp;
   });
   const start = Math.max(0, (page - 1) * size);
   return {

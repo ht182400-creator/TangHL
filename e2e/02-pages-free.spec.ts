@@ -83,6 +83,22 @@ test('行情页：板块 chip 切换 + 搜索 + 列设置', async ({ page }) => 
   await search.fill('');
 });
 
+test('行情页：表头点击触发服务端排序', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.shl__tile[data-page="quotes"]').click();
+  const scope = page.locator('.shl__page:visible');
+  const th = scope.locator('th[role="button"][aria-sort]').filter({ hasText: '最新价' }).first();
+  await expect(th, '行情表头应可点击排序').toBeVisible({ timeout: 10_000 });
+  const before = await th.getAttribute('aria-sort');
+  await th.click();
+  await expect(th).not.toHaveAttribute('aria-sort', before ?? '');
+  await expect(th).toHaveAttribute('aria-sort', /ascending|descending/);
+  // 顶部下拉框应与表头同步，避免出现「表头按价格、下拉仍写涨跌幅」的错位
+  await expect(scope.locator('select[aria-label="排序字段"]')).toHaveValue('price');
+  await th.click();
+  await expect(th).toHaveAttribute('aria-sort', /ascending|descending/);
+});
+
 test('自选页：分组 chip 与表头排序', async ({ page }) => {
   await page.goto('/');
   await page.locator('.shl__tile[data-page="watchlist"]').click();

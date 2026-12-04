@@ -59,6 +59,8 @@
 | UI-004 | 风格页 RS 与象限取值不一致 | S3 | 全运行时审查 | 象限在轴对齐前用原始 rs/mom 计算，与显示曲线不同源 | 对齐后重算象限 | 2026-12-04 Closed | 全量 E2E |
 | UI-005 | 图表销毁时未清除长按定时器 | S3 | 全运行时审查 | `destroy()` 未 `clearTimeout(longPressTimer)` | 销毁时清理并归零 | 2026-12-04 Closed | 全量 E2E |
 | E2E-001 | 回放按钮用例偶发失败 | S3 | 全量回归 | 同名按钮存在于两个页面；数据未就绪时点击只提示不切换 | 限定可见页面作用域 + 等帧标签就绪 | 2026-12-04 Closed | 连续 3 轮通过 + 全量 257/257 |
+| FEAT-001 | 行情表头关键字不能点击排序 | S3（功能缺口） | 用户截图反馈 | 行情页排序只靠顶部下拉框；表头是静态 th，且前端排序会只排当前页造成误判 | 表头改为可点击，点击触发服务端重排并同步下拉框；主/降级通道补 name→f14 与中文排序 | 2026-12-04 Closed | `02-pages-free.spec.ts` 新增用例，连续 3 轮 + 全量 258/258 |
+| E2E-002 | 交易台 CSV 导出 / 30s 轮询用例受上游与页面状态影响 | S3 | 全量回归 | 五档偶发空盘口；mock 的 minute 为空导致导出无可写数据；后台页 hidden 时轮询不注册 | 五档 mock 提升到 openDesk 并补分钟数据；轮询用例 bringToFront + visibilitychange | 2026-12-04 Closed | 定向 2/2 + 全量 258/258 |
 
 ## 3. 待办改进项（非缺陷，但需排期）
 
@@ -71,7 +73,7 @@
 | IMP-003 | 功能点基线存在 29 个占位 ID（无独立控件标签） | P2 | **Completed 2026-12-04** | 根因：`counts` 按实例总数写、`items` 只列斜杠合并的分组标签，后段 ID 无标签。修复：code-explorer 逐项核对源码后把 items 展开到与 counts 等长（真实控件文本），3 处 counts 按源码校正（rrgAnalytics.B 21→25、backtest.I 5→6、agent.B 3→4、dtExtra.C 3→2）；34 个暴露的真实控件中 24 项修正 covers 旧 ID 映射、7 项新增 `19-imp003-final.spec.ts` 补测，剩 1 项 `rrgAnalytics.A10` 确认为非独立控件。L0 95.03%→99.83%（587/588），占位 ID 29→0 | 已完成 | 无 |
 | IMP-004 | 未自动化交互（布局窗格拖拽、公告弹窗、订阅等） | P1 | **Completed 2026-12-04** | 四批共 66 项用例 + 7 项标注补全：14/15/16 常规与数据态、15 指针、17/18 常规收尾；所有「可测试」项已补完，残余占位 ID 由 IMP-003 收尾 | 已完成 | IMP-001 |
 | IMP-005 | Flaky 用例治理 | P1 | **Completed 2026-12-04** | 基础设施已落地（`tools/flaky-tracker.mjs` + `run-flaky.ps1` + `FLAKY_REGISTER.md` + 6 项单测）；静态审计 37 处假绿守卫已修至 8 处（剩余均为配空态断言的合理可选），修正 6 个错误定位器；发现并修复 1 个真实 flaky（热力图色块点击，连续 5 轮全绿）；7 个 spec 共 130/130 回归通过。2 轮全量 257/257 全绿无真实 flaky。本轮修脆弱 `nth()`/`option[1]` 定位 8 处（源码加 aria-label）；修 selftest 3 类第三方依赖 flaky（conformance 裸 fetch、fallback 快照 vs 收盘 1% 断言、api 上游限流误判），连续 5 轮 selftest 14 模块全绿；canvas `.first()/.last()` 语义锚定 12 项已清零（源码补 data-testid，8 个 spec 133/133 通过，热力图连续 5 轮全绿）。最后两项 P2 也已清零：R09 跨标签 localStorage 改 expect.poll；checkPolling 发现"装时钟太晚"的假绿，改 addInitScript hook 定时器 + bringToFront，6 个页面真实断言预期间隔，连续 5 轮全绿。**台账 P0/P1/P2 全部清零**，仅剩持续监控机制 | 持续 | 无 |
-| OBS-003 | `rrgAnalytics.A10` 3D 选中无独立命中检测 | S3（非独立控件，非产品缺陷） | Open 2026-12-04 | `rrgScene3d.ts` 的 `draw(frame, selected)` 无独立 click 命中，`selected` 由统计表行选中（A05）/矩阵跳帧（A06）驱动，二者已覆盖 | 观察项，不单列用例 | A05/A06 |
+| OBS-003 | `rrgAnalytics.A10` 3D 选中无独立命中检测 | S3（非独立控件，非产品缺陷） | **Closed 2026-12-04（Won't fix，非缺陷）** | `rrgScene3d.ts` 的 `draw(frame, selected)` 无独立 click 命中，`selected` 由统计表行选中（A05）/矩阵跳帧（A06）驱动，二者已覆盖。经复核：3D 画布本就是「展示选中结果的视图」而非选择入口，强行加命中检测等于新增产品功能，不属于缺陷修复；覆盖率 588 点中唯一未覆盖项即此，99.83% 为当前真实上限 | 不修复；如需 3D 直接选股另立需求 | A05/A06 |
 
 ## 4. 缺陷流转规则
 

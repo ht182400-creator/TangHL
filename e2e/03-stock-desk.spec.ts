@@ -11,8 +11,28 @@ async function openStock(page: Page, code = '000001'): Promise<void> {
   await expect(page.locator('.stock__tabs')).toBeVisible({ timeout: 15_000 });
 }
 
-/** 打开分时交易台并等待数据渲染（五档出现即 data 已加载） */
+/**
+ * 打开分时交易台并等待数据渲染（五档出现即 data 已加载）。
+ * 五档来自上游实时行情，偶发返回空盘口；统一在助手里 mock 固定数据，
+ * 让「布局/交互」用例不受上游波动影响（真实数据口径由契约层覆盖）。
+ */
 async function openDesk(page: Page): Promise<void> {
+  await page.route('**/api/deepthink/quote_detail**', (route) => route.fulfill({ json: {
+    code: '000001',
+    quote: {
+      code: '000001', name: '测试标的', price: 10, pre_close: 9.9, source: 'mock',
+      order_book: {
+        bids: Array.from({ length: 5 }, (_, i) => ({ price: 10 - i * 0.01, vol: 100 + i * 10 })),
+        asks: Array.from({ length: 5 }, (_, i) => ({ price: 10.01 + i * 0.01, vol: 100 + i * 10 })),
+      },
+    },
+    // 导出 CSV 依赖分钟数据；空数组会让导出逻辑直接 return，download 事件永不触发
+    minute: [
+      { t: '2026-12-04 09:30', price: 10, volume: 100, amount: 1000 },
+      { t: '2026-12-04 09:31', price: 10.01, volume: 200, amount: 2002 },
+    ],
+    fund: [],
+  } }));
   await page.locator('.stock__tabs button[data-view="desk"]').click();
   await expect(page.locator('.td-desk')).toBeVisible({ timeout: 30_000 });
   await expect(
@@ -45,19 +65,6 @@ test('个股详情：K线详情 Tab 健康 + 图表 + 周期/复权/样式下拉
 
 test('个股详情 → 分时交易台：三栏布局 + 主图 + 副图 + 五档', async ({ page }) => {
   const errors = collectErrors(page);
-  // 五档来自上游实时行情，偶发返回空盘口；用固定 mock 验证布局与渲染，真实数据口径由契约层覆盖
-  await page.route('**/api/deepthink/quote_detail**', (route) => route.fulfill({ json: {
-    code: '000001',
-    quote: {
-      code: '000001', name: '测试标的', price: 10, pre_close: 9.9, source: 'mock',
-      order_book: {
-        bids: Array.from({ length: 5 }, (_, i) => ({ price: 10 - i * 0.01, vol: 100 + i * 10 })),
-        asks: Array.from({ length: 5 }, (_, i) => ({ price: 10.01 + i * 0.01, vol: 100 + i * 10 })),
-      },
-    },
-    minute: [],
-    fund: [],
-  } }));
   await openStock(page);
   await openDesk(page);
   await expect(page.locator('.td-desk svg').first()).toBeVisible({ timeout: 30_000 });
