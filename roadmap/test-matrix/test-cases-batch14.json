@@ -1,0 +1,139 @@
+{
+  "schemaVersion": "1.0",
+  "snapshotDate": "2026-12-04",
+  "note": "第十四批 16 项：IMP-004 第四批 B 组（e2e/18-imp004-batch4b.spec.ts），案例库 e2e/data/imp004-batch4b.json。dtExtra.C01 基线声明 sparkline×3 但源码只有 2 处，按真实源码断言（登记 OBS-002）。",
+  "cases": [
+    {
+      "id": "S01",
+      "file": "18-imp004-batch4b.spec.ts",
+      "title": "回测逐笔交易 7 列",
+      "covers": [
+        "backtest.T01@0"
+      ]
+    },
+    {
+      "id": "S02",
+      "file": "18-imp004-batch4b.spec.ts",
+      "title": "回测标的 chip 搜索",
+      "covers": [
+        "backtest.A02@1"
+      ]
+    },
+    {
+      "id": "S03",
+      "file": "18-imp004-batch4b.spec.ts",
+      "title": "回测 AI 生成策略",
+      "covers": [
+        "backtest.A04@1",
+        "backtest.I06@1"
+      ]
+    },
+    {
+      "id": "S04",
+      "file": "18-imp004-batch4b.spec.ts",
+      "title": "回测开始回测",
+      "covers": [
+        "backtest.A05@1"
+      ]
+    },
+    {
+      "id": "S05",
+      "file": "18-imp004-batch4b.spec.ts",
+      "title": "回测表头排序",
+      "covers": [
+        "backtest.A07@1"
+      ]
+    },
+    {
+      "id": "S06",
+      "file": "18-imp004-batch4b.spec.ts",
+      "title": "回测建议资金重跑",
+      "covers": [
+        "backtest.A08@1"
+      ]
+    },
+    {
+      "id": "S07",
+      "file": "18-imp004-batch4b.spec.ts",
+      "title": "个股 F10/财务/龙虎榜迷你表",
+      "covers": [
+        "stock.T01@0",
+        "stock.T02@0",
+        "stock.T03@0"
+      ]
+    },
+    {
+      "id": "S08",
+      "file": "18-imp004-batch4b.spec.ts",
+      "title": "个股 K线周期下拉切换",
+      "covers": [
+        "stock.A02@1"
+      ]
+    },
+    {
+      "id": "S09",
+      "file": "18-imp004-batch4b.spec.ts",
+      "title": "个股脚本指标弹窗",
+      "covers": [
+        "stock.A03@1"
+      ]
+    },
+    {
+      "id": "S10",
+      "file": "18-imp004-batch4b.spec.ts",
+      "title": "个股加入/移出自选",
+      "covers": [
+        "stock.A04@1"
+      ]
+    },
+    {
+      "id": "S11",
+      "file": "18-imp004-batch4b.spec.ts",
+      "title": "绘图页工具 chip 切换",
+      "covers": [
+        "drawing.A01@1"
+      ]
+    },
+    {
+      "id": "S12",
+      "file": "18-imp004-batch4b.spec.ts",
+      "title": "Agent 保存为脚本指标",
+      "covers": [
+        "agent.B03@1"
+      ]
+    },
+    {
+      "id": "S13",
+      "file": "18-imp004-batch4b.spec.ts",
+      "title": "个股扩展 sparkline",
+      "covers": [
+        "dtExtra.C01@0",
+        "dtExtra.C02@0"
+      ]
+    },
+    {
+      "id": "S14",
+      "file": "18-imp004-batch4b.spec.ts",
+      "title": "公告弹窗遮罩关闭",
+      "covers": [
+        "dtExtra.A02@1"
+      ]
+    },
+    {
+      "id": "S15",
+      "file": "18-imp004-batch4b.spec.ts",
+      "title": "近5日主力 SVG",
+      "covers": [
+        "dtMarket.C01@0"
+      ]
+    },
+    {
+      "id": "S16",
+      "file": "18-imp004-batch4b.spec.ts",
+      "title": "交易台资金流明细 6 列",
+      "covers": [
+        "tradeDeskTools.T01@1"
+      ]
+    }
+  ]
+}

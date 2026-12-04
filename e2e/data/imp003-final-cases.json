@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "1.0",
+  "snapshotDate": "2026-12-04",
+  "note": "IMP-003 收尾批次 10 项：基线 items 展开后暴露的真实控件补测。heatmap 榜单条长成交额、交易台副图类型下拉、K线配置弹窗取消/应用、右键菜单、30s 轮询；rrgAnalytics.A10 为非独立控件按观察项登记不测。",
+  "cases": [
+    { "id": "F01", "title": "热力图榜单条长口径切成交额 is-on", "page": "heatmap", "action": "heatmapBarAmount", "covers": ["heatmap.B14@1"] },
+    { "id": "F02", "title": "交易台副图类型下拉切换并应用", "page": "desk", "action": "deskSubTypeSelect", "covers": ["tradeDesk.S02@1", "tradeDesk.S03@1", "tradeDesk.S04@1"] },
+    { "id": "F03", "title": "交易台分时 30s 轮询重发请求", "page": "desk", "action": "deskPolling", "covers": ["tradeDesk.A06@1"] },
+    { "id": "F04", "title": "内嵌K线副图配置弹窗取消", "page": "desk", "action": "klineSubCancel", "covers": ["tradeDeskKline.B09@1"] },
+    { "id": "F05", "title": "内嵌K线副图配置弹窗应用", "page": "desk", "action": "klineSubApply", "covers": ["tradeDeskKline.B10@1"] },
+    { "id": "F06", "title": "内嵌K线副图类型下拉切换并应用", "page": "desk", "action": "klineSubTypeSelect", "covers": ["tradeDeskKline.S02@1"] },
+    { "id": "F07", "title": "内嵌K线右键菜单打开K线副图配置", "page": "desk", "action": "klineContextMenu", "covers": ["tradeDeskKline.A06@1"] }
+  ]
+}

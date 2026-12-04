@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "1.0",
+  "note": "四类风险场景数据驱动案例库，配合 risk-helpers.ts 使用。对应 scenario-cases.json 的 RISK-08~11。",
+  "sse": [
+    {
+      "id": "R08-A",
+      "name": "SSE 推送新价格后页面同步更新",
+      "price": 13.57,
+      "expectedText": "13.57"
+    },
+    {
+      "id": "R08-B",
+      "name": "SSE 与轮询数据不同时不回退到旧值",
+      "price": 14.2,
+      "expectedText": "14.20"
+    }
+  ],
+  "multiTab": [
+    {
+      "id": "R09-A",
+      "name": "A 页切主题后 B 页刷新同步",
+      "action": "theme",
+      "storageKey": "tanghulu.theme.v1"
+    },
+    {
+      "id": "R09-B",
+      "name": "A 页改列配置后 B 页刷新同步",
+      "action": "columns",
+      "storageKey": "tanghulu.quoteColumns.v1"
+    }
+  ],
+  "slowSubmit": [
+    {
+      "id": "R10-A",
+      "name": "慢网双击添加警报只产生一条",
+      "page": "alerts",
+      "button": "添加警报",
+      "delayMs": 800,
+      "rowSelector": ".shl__page .card"
+    },
+    {
+      "id": "R10-B",
+      "name": "慢网双击保存笔记只产生一条",
+      "page": "notes",
+      "button": "保存",
+      "delayMs": 800,
+      "rowSelector": ".shl__page .card"
+    }
+  ],
+  "boundary": [
+    { "id": "R11-A", "code": "000001", "expectedText": "+20.00%", "note": "涨停边界" },
+    { "id": "R11-B", "code": "000002", "expectedText": "-20.00%", "note": "跌停边界" },
+    { "id": "R11-C", "code": "000003", "expectedText": "+0.00%", "note": "零涨幅不是缺失" },
+    { "id": "R11-D", "code": "000004", "expectedText": "0.00", "note": "价格 0 是合法值" },
+    { "id": "R11-E", "code": "000005", "expectedText": "—", "note": "缺失值显示破折号" }
+  ]
+}

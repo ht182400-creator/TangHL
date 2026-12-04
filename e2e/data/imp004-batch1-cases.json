@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "1.0",
+  "snapshotDate": "2026-12-04",
+  "note": "IMP-004 第一批 10 项：真实未测的常规交互（e2e/14-imp004-batch1.spec.ts）。v1 只收录核实过『现有用例确实未执行』的功能点；已测未登记的项在既有矩阵中补全 covers。",
+  "cases": [
+    { "id": "V01", "title": "首页快捷入口跳转热力图", "page": "home", "action": "quickLink", "covers": ["home.A03@1"] },
+    { "id": "V02", "title": "风格页刷新按钮重新取数", "page": "style", "action": "refreshButton", "covers": ["style.B01@1"] },
+    { "id": "V03", "title": "风格页视口变化触发 ResizeObserver 重绘", "page": "style", "action": "resizeRedraw", "covers": ["style.A03@1"] },
+    { "id": "V04", "title": "RRG 排名模式分段切换重建模型", "page": "rrg", "action": "segSwitch", "covers": ["rrg.A01@1"] },
+    { "id": "V05", "title": "RRG 回放与暂停按钮状态切换", "page": "rrg", "action": "replay", "covers": ["rrg.A03@1"] },
+    { "id": "V06", "title": "热力图图例色带 canvas 实际绘制", "page": "heatmap", "action": "legendCanvas", "covers": ["heatmap.C03@0"] },
+    { "id": "V07", "title": "交易台刷新按钮重新取数", "page": "desk", "action": "deskRefresh", "covers": ["tradeDesk.B02@1"] },
+    { "id": "V08", "title": "交易台副图配置应用", "page": "desk", "action": "deskApply", "covers": ["tradeDesk.B04@1"] },
+    { "id": "V09", "title": "交易台副图配置取消", "page": "desk", "action": "deskCancel", "covers": ["tradeDesk.B03@1"] },
+    { "id": "V10", "title": "筛选页刷新行情按钮", "page": "screener", "action": "screenerRefresh", "covers": ["screener.A05@1"] }
+  ]
+}

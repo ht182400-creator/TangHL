@@ -1,0 +1,198 @@
+{
+  "schemaVersion": "1.0",
+  "snapshotDate": "2026-12-04",
+  "note": "第三批 21 项 E2E（e2e/06-controls-matrix.spec.ts）的功能点追踪矩阵。",
+  "cases": [
+    {
+      "id": "M01",
+      "file": "06-controls-matrix.spec.ts",
+      "title": "行情排序字段下拉切换后值变化",
+      "covers": [
+        "quotes.S01@1"
+      ]
+    },
+    {
+      "id": "M02",
+      "file": "06-controls-matrix.spec.ts",
+      "title": "个股周期/复权/样式三个下拉切换",
+      "covers": [
+        "stock.S01-S03@1"
+      ]
+    },
+    {
+      "id": "M03",
+      "file": "06-controls-matrix.spec.ts",
+      "title": "相对轮动尾迹天数下拉切换",
+      "covers": [
+        "rrg.S01@1",
+        "rrg.A02@1"
+      ]
+    },
+    {
+      "id": "M04",
+      "file": "06-controls-matrix.spec.ts",
+      "title": "警报监控字段与比较方式下拉切换",
+      "covers": [
+        "alerts.S01-S02@1"
+      ]
+    },
+    {
+      "id": "M05",
+      "file": "06-controls-matrix.spec.ts",
+      "title": "资金监控表头排序",
+      "covers": [
+        "capital.T01@1",
+        "capital.A01@1"
+      ]
+    },
+    {
+      "id": "M06",
+      "file": "06-controls-matrix.spec.ts",
+      "title": "龙虎榜表头排序",
+      "covers": [
+        "dragon.T01@1",
+        "dragon.A01@1"
+      ]
+    },
+    {
+      "id": "M07",
+      "file": "06-controls-matrix.spec.ts",
+      "title": "涨停梯队表头排序",
+      "covers": [
+        "rhythm.T01@1",
+        "rhythm.A01@1"
+      ]
+    },
+    {
+      "id": "M08",
+      "file": "06-controls-matrix.spec.ts",
+      "title": "统计页表头排序",
+      "covers": [
+        "stats.T01-T04@1",
+        "stats.A01@1"
+      ]
+    },
+    {
+      "id": "M09",
+      "file": "06-controls-matrix.spec.ts",
+      "title": "筛选器结果表表头排序",
+      "covers": [
+        "screener.T01@1",
+        "screener.A01@1"
+      ]
+    },
+    {
+      "id": "M10",
+      "file": "06-controls-matrix.spec.ts",
+      "title": "自选表行内自选切换",
+      "covers": [
+        "watchlist.A04@1",
+        "table.A03@1"
+      ]
+    },
+    {
+      "id": "M11",
+      "file": "06-controls-matrix.spec.ts",
+      "title": "市场风格画布十字线 hover 与移出",
+      "covers": [
+        "style.A01@1",
+        "style.A02@1"
+      ]
+    },
+    {
+      "id": "M12",
+      "file": "06-controls-matrix.spec.ts",
+      "title": "资金流向四象限气泡交互",
+      "covers": [
+        "capitalFlow.A02@1"
+      ]
+    },
+    {
+      "id": "M13",
+      "file": "06-controls-matrix.spec.ts",
+      "title": "轮动分析 3D 轨迹旋转缩放",
+      "covers": [
+        "rrgAnalytics.C04@1",
+        "rrgAnalytics.A07@1"
+      ]
+    },
+    {
+      "id": "M14",
+      "file": "06-controls-matrix.spec.ts",
+      "title": "绘图画布实际绘制一笔并撤销",
+      "covers": [
+        "drawing.A05@1",
+        "drawing.A04@1"
+      ]
+    },
+    {
+      "id": "M15",
+      "file": "06-controls-matrix.spec.ts",
+      "title": "个股侧栏 F10 九个子页逐个切换",
+      "covers": [
+        "f10.B01-B09@1",
+        "f10.T01-T06@0",
+        "f10.C01@0",
+        "f10.A01@1"
+      ]
+    },
+    {
+      "id": "M16",
+      "file": "06-controls-matrix.spec.ts",
+      "title": "交易台右键菜单与内嵌 K线画布",
+      "covers": [
+        "tradeDesk.C03@0",
+        "tradeDesk.A04@1"
+      ]
+    },
+    {
+      "id": "M17",
+      "file": "06-controls-matrix.spec.ts",
+      "title": "Agent 抽屉快捷问题与 Ctrl+Enter 发送",
+      "covers": [
+        "agent.B01@1",
+        "agent.B02@1",
+        "agent.I01@1",
+        "agent.A02@1",
+        "agent.A03@1"
+      ]
+    },
+    {
+      "id": "M18",
+      "file": "06-controls-matrix.spec.ts",
+      "title": "点页面空白处关闭搜索浮层",
+      "covers": [
+        "shell.A04@1"
+      ]
+    },
+    {
+      "id": "M19",
+      "file": "06-controls-matrix.spec.ts",
+      "title": "左轨宽度拖拽持久化",
+      "covers": [
+        "shell.A06@1"
+      ]
+    },
+    {
+      "id": "M20",
+      "file": "06-controls-matrix.spec.ts",
+      "title": "我的档位 chip 与指标 chip 切换",
+      "covers": [
+        "me.B10@1",
+        "me.B11@1",
+        "me.A05@1",
+        "me.A09@1",
+        "me.A12@1"
+      ]
+    },
+    {
+      "id": "M21",
+      "file": "06-controls-matrix.spec.ts",
+      "title": "我的计费周期分段切换",
+      "covers": [
+        "me.B07-B09@1",
+        "me.A06@1"
+      ]
+    }
+  ]
+}

@@ -38,7 +38,8 @@ interface Frame { x: (i: number, total: number) => number; y: (v: number, min: n
 function frame(): Frame {
   return {
     x: (i, total) => PAD + (i / Math.max(total - 1, 1)) * (W - 2 * PAD),
-    y: (v, min, span) => H - PAD - ((v - min) / (span || 1)) * (H - 2 * PAD),
+    // span 由调用方的 `max - min || 1` 保证 ≥1，无需重复兜底
+    y: (v, min, span) => H - PAD - ((v - min) / span) * (H - 2 * PAD),
   };
 }
 

@@ -1,0 +1,115 @@
+{
+  "schemaVersion": "1.0",
+  "snapshotDate": "2026-12-04",
+  "note": "第十二批 13 项：IMP-004 第三批虚拟时钟 + 数据/状态类交互（e2e/16-imp004-batch3.spec.ts），案例库 e2e/data/imp004-batch3-cases.json。13 项覆盖 16 个功能点（部分用例合并同类断言）。",
+  "cases": [
+    {
+      "id": "Q01",
+      "file": "16-imp004-batch3.spec.ts",
+      "title": "首页 60s 轮询经虚拟时钟快进真实重发请求",
+      "covers": [
+        "home.A04@1"
+      ]
+    },
+    {
+      "id": "Q02",
+      "file": "16-imp004-batch3.spec.ts",
+      "title": "首页热力缩略块点击 openStock",
+      "covers": [
+        "home.A02@1"
+      ]
+    },
+    {
+      "id": "Q03",
+      "file": "16-imp004-batch3.spec.ts",
+      "title": "深度分析独立窗口按钮打开新标签",
+      "covers": [
+        "deepthink.A02@1"
+      ]
+    },
+    {
+      "id": "Q04",
+      "file": "16-imp004-batch3.spec.ts",
+      "title": "筛选页表行点击进入个股详情",
+      "covers": [
+        "screener.A07@1"
+      ]
+    },
+    {
+      "id": "Q05",
+      "file": "16-imp004-batch3.spec.ts",
+      "title": "警报页标的名点击进入个股详情",
+      "covers": [
+        "alerts.A04@1"
+      ]
+    },
+    {
+      "id": "Q06",
+      "file": "16-imp004-batch3.spec.ts",
+      "title": "热力图榜单行点击打开个股详情",
+      "covers": [
+        "heatmap.A04@1"
+      ]
+    },
+    {
+      "id": "Q07",
+      "file": "16-imp004-batch3.spec.ts",
+      "title": "我的页面订阅按钮变为已订阅",
+      "covers": [
+        "me.B05@1",
+        "me.A07@1"
+      ]
+    },
+    {
+      "id": "Q08",
+      "file": "16-imp004-batch3.spec.ts",
+      "title": "我的页面一键登录快捷入口",
+      "covers": [
+        "me.A04@1"
+      ]
+    },
+    {
+      "id": "Q09",
+      "file": "16-imp004-batch3.spec.ts",
+      "title": "个股相关资讯公告点击打开正文弹窗",
+      "covers": [
+        "stock.A08@1",
+        "stock.M02@1"
+      ]
+    },
+    {
+      "id": "Q10",
+      "file": "16-imp004-batch3.spec.ts",
+      "title": "无 secid 进入个股页通过 picker 选标的",
+      "covers": [
+        "stock.A09@1"
+      ]
+    },
+    {
+      "id": "Q11",
+      "file": "16-imp004-batch3.spec.ts",
+      "title": "绘图页 picker 切换绘图标的",
+      "covers": [
+        "drawing.A03@1"
+      ]
+    },
+    {
+      "id": "Q12",
+      "file": "16-imp004-batch3.spec.ts",
+      "title": "交易台公告点击打开正文弹窗",
+      "covers": [
+        "dtExtra.A01@1"
+      ]
+    },
+    {
+      "id": "Q13",
+      "file": "16-imp004-batch3.spec.ts",
+      "title": "公告正文弹窗三种关闭方式",
+      "covers": [
+        "dtExtra.B01@1",
+        "dtExtra.M01@1",
+        "dtExtra.A03@1"
+      ]
+    }
+  ]
+}

@@ -477,6 +477,27 @@ body.is-resizing-rail {
 .td-ann { display: flex; gap: 6px; cursor: pointer; padding: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .td-ann:hover { text-decoration: underline; }
 
+/* ---------- 分时交易台：内嵌K线 / 右键菜单 / 弹窗（第二批） ---------- */
+.td-minute-view { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.td-kline-host { min-width: 0; height: 100%; }
+.td-kline-view { display: flex; flex-direction: column; gap: 6px; height: 100%; min-height: 560px; }
+.td-kline-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding: 4px 6px; border: 1px solid var(--outline); border-radius: 4px; }
+.td-kline-bar .kperiod { padding: 2px 7px; font-size: 11px; cursor: pointer; background: transparent; color: var(--text-2); border: 1px solid var(--outline); border-radius: 3px; }
+.td-kline-bar .kperiod.active { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.td-kline-chart { flex: 1; min-height: 480px; border: 1px solid var(--outline); border-radius: 4px; background: var(--surface-1); }
+.td-hist-chart { min-height: 220px; border: 1px solid var(--outline); border-radius: 4px; }
+.td-hist-chart svg { width: 100%; height: 220px; display: block; }
+.td-ctx-menu { position: fixed; z-index: 1000; min-width: 168px; padding: 4px 0; background: var(--surface-2); border: 1px solid var(--outline); border-radius: 5px; box-shadow: 0 6px 20px rgba(0,0,0,.35); font-size: 12px; }
+.td-ctx-menu.hidden { display: none; }
+.td-ctx-item { padding: 6px 12px; cursor: pointer; white-space: nowrap; }
+.td-ctx-item:hover { background: var(--accent); color: var(--bg); }
+.wl-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.wl-table th, .wl-table td { padding: 3px 8px; border-bottom: 1px solid var(--outline); text-align: right; white-space: nowrap; }
+.wl-table th:first-child, .wl-table td:first-child { text-align: left; }
+.wl-table th { color: var(--text-3); font-weight: 600; }
+.wl-table td.is-up { color: var(--up); }
+.wl-table td.is-down { color: var(--down); }
+
 /* ---------- 面包屑树形返回条（个股详情 → 来源页） ---------- */
 .crumbs {
   display: flex;
@@ -529,6 +550,46 @@ body.is-resizing-rail {
   padding: 0;
   /* 整页铺满时必须有确定高度，否则里面的图表会按内容撑到几千像素高 */
   height: 100%;
+}
+
+/* ---------- 投研·行业图谱：表格撑满视口，消除卡片下方空白 ----------
+ * 原来的表格限高 460px，而概念板块有 800+ 行，视口下方空出一大片。
+ * 这里让 .page 变成 flex 列、表格区 flex:1 吃掉剩余高度；
+ * 表头沿用 .tbl th 的 sticky，滚动时始终可见。 */
+.page--graph {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.research__body--graph {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.research__body--graph > .grid--2 {
+  flex: 1 1 auto;
+  min-height: 0;
+  /* grid 行默认 auto 会被 899 行内容撑到几万像素；
+   * minmax(0,1fr) 把行高压回容器高度，滚动交给下面的 .tbl-wrap */
+  grid-template-rows: minmax(0, 1fr);
+}
+.research__body--graph .card {
+  /* grid 的 minmax(0,1fr) 能可靠约束内容高度；
+   * flex 在这里会被 899 行表格撑爆（flex-basis 取内容高） */
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+}
+/* hosts[i] 是 .card 与 .tbl-wrap 之间的wrapper，必须一起约束高度 */
+.research__body--graph .research__table-host {
+  min-height: 0;
+  overflow: hidden;
+}
+.research__body--graph .tbl-wrap {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .page__head {

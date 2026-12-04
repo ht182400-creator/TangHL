@@ -88,6 +88,9 @@ export function createHeatRenderer(
 
   const base = document.createElement('canvas');
   const fx = document.createElement('canvas');
+  // IMP-005：两层 canvas（底图/交互高亮）加稳定标识，测试可精确命中底图
+  base.dataset.testid = 'heatmap-treemap-base';
+  fx.dataset.testid = 'heatmap-treemap-fx';
   for (const c of [base, fx]) {
     c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
   }

@@ -296,7 +296,17 @@ export interface DtQuoteDetail {
   forecast?: { org_num?: number; buy_num?: number; add_num?: number; eps_years?: { year: number; mark: string; eps: number | null }[] };
   profit_trend?: { year: number; net_profit: number; yoy: number | null }[];
   sentiment?: { days?: number; bull_pct?: number; bear_pct?: number };
-  day_fund_5d?: { date: string; main: number }[];
+  /** 近 5 日主力净额；字段口径以 Python `/api/stock/day5fund` 为准（main_net，非 main） */
+  day_fund_5d?: { date: string; main_net: number }[];
+  /** 北向资金（与深度分析 iframe 的市场综合小节对齐） */
+  north?: {
+    latest_date?: string;
+    holdings?: number;
+    hold_value?: number;
+    ratio?: number;
+    change_pct?: number;
+    error?: string;
+  };
 }
 
 /**

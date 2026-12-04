@@ -1,0 +1,104 @@
+{
+  "schemaVersion": "1.0",
+  "snapshotDate": "2026-12-04",
+  "note": "第十一批 12 项：IMP-004 第二批指针模拟交互（e2e/15-imp004-batch2.spec.ts），案例库 e2e/data/imp004-batch2-cases.json。定位器来自源码实证；P03/P11 发现并修复了布局页双击失效的产品缺陷。",
+  "cases": [
+    {
+      "id": "P01",
+      "file": "15-imp004-batch2.spec.ts",
+      "title": "首页热力缩略块 hover 显示 tooltip 并移出隐藏",
+      "covers": [
+        "home.A01@1"
+      ]
+    },
+    {
+      "id": "P02",
+      "file": "15-imp004-batch2.spec.ts",
+      "title": "布局页竖分隔条 pointer 拖拽改变窗格宽度",
+      "covers": [
+        "layout.A14@1"
+      ]
+    },
+    {
+      "id": "P03",
+      "file": "15-imp004-batch2.spec.ts",
+      "title": "布局页表行双击进入个股详情",
+      "covers": [
+        "layout.A08@1"
+      ]
+    },
+    {
+      "id": "P04",
+      "file": "15-imp004-batch2.spec.ts",
+      "title": "布局页表行拖拽到另一窗格",
+      "covers": [
+        "layout.A09@1"
+      ]
+    },
+    {
+      "id": "P05",
+      "file": "15-imp004-batch2.spec.ts",
+      "title": "布局页左轨磁贴拖入窗格",
+      "covers": [
+        "layout.A03@1"
+      ]
+    },
+    {
+      "id": "P06",
+      "file": "15-imp004-batch2.spec.ts",
+      "title": "RRG 分析 2D 轨迹视口变化重绘",
+      "covers": [
+        "rrgAnalytics.A09@1",
+        "rrgAnalytics.A12@1"
+      ]
+    },
+    {
+      "id": "P07",
+      "file": "15-imp004-batch2.spec.ts",
+      "title": "资金流向四象限视口变化重绘",
+      "covers": [
+        "capitalFlow.A03@1"
+      ]
+    },
+    {
+      "id": "P08",
+      "file": "15-imp004-batch2.spec.ts",
+      "title": "个股 K线画布视口变化重绘",
+      "covers": [
+        "stock.A10@1"
+      ]
+    },
+    {
+      "id": "P09",
+      "file": "15-imp004-batch2.spec.ts",
+      "title": "节奏页涨停梯队行双击进入个股",
+      "covers": [
+        "rhythm.A02@1"
+      ]
+    },
+    {
+      "id": "P10",
+      "file": "15-imp004-batch2.spec.ts",
+      "title": "投研行业全景成分股双击进入个股",
+      "covers": [
+        "research.A04@1"
+      ]
+    },
+    {
+      "id": "P11",
+      "file": "15-imp004-batch2.spec.ts",
+      "title": "公共表格行双击回调（布局页列表窗格）",
+      "covers": [
+        "table.A02@1"
+      ]
+    },
+    {
+      "id": "P12",
+      "file": "15-imp004-batch2.spec.ts",
+      "title": "交易台内嵌 K线双击历史分时弹窗",
+      "covers": [
+        "tradeDeskKline.A04@1"
+      ]
+    }
+  ]
+}

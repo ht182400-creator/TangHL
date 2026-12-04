@@ -1,0 +1,446 @@
+{
+  "schemaVersion": "1.0",
+  "snapshotDate": "2026-12-04",
+  "note": "49 项既有 E2E 用例到功能点的追踪矩阵。covers 语法：owner.ID@级别，ID 支持 01-03 区间与 * 通配符；@0=L0 存在性，@1=L1 行为性，@2=L2 结果性，@3=L3 健壮性。",
+  "cases": [
+    {
+      "id": "S01",
+      "file": "01-shell.spec.ts",
+      "title": "首页默认加载且无 JS 错误",
+      "covers": [
+        "shell.LOAD@0",
+        "home.LOAD@0"
+      ]
+    },
+    {
+      "id": "S02",
+      "file": "01-shell.spec.ts",
+      "title": "全局搜索：输入代码 → 结果浮层 → 进入个股详情",
+      "covers": [
+        "shell.I01@1",
+        "stock.LOAD@0"
+      ]
+    },
+    {
+      "id": "S03",
+      "file": "01-shell.spec.ts",
+      "title": "快捷键 / 聚焦搜索框",
+      "covers": [
+        "shell.A01@1"
+      ]
+    },
+    {
+      "id": "S04",
+      "file": "01-shell.spec.ts",
+      "title": "Escape 关闭搜索浮层",
+      "covers": [
+        "shell.A02@1"
+      ]
+    },
+    {
+      "id": "S05",
+      "file": "01-shell.spec.ts",
+      "title": "主题切换：html data-theme 变化",
+      "covers": [
+        "shell.B02@1"
+      ]
+    },
+    {
+      "id": "S06",
+      "file": "01-shell.spec.ts",
+      "title": "Agent 抽屉打开 + Escape 关闭",
+      "covers": [
+        "shell.B01@1",
+        "shell.A03@1",
+        "agent.A04@1"
+      ]
+    },
+    {
+      "id": "S07",
+      "file": "01-shell.spec.ts",
+      "title": "档位徽标点击进入我的页",
+      "covers": [
+        "shell.B03@1",
+        "me.LOAD@0"
+      ]
+    },
+    {
+      "id": "S08",
+      "file": "01-shell.spec.ts",
+      "title": "左轨 22 个磁贴存在",
+      "covers": [
+        "shell.T01-T22@0"
+      ]
+    },
+    {
+      "id": "S09",
+      "file": "01-shell.spec.ts",
+      "title": "顶栏页签切换与关闭",
+      "covers": [
+        "shell.A07@1",
+        "shell.B04@1"
+      ]
+    },
+    {
+      "id": "F01",
+      "file": "02-pages-free.spec.ts",
+      "title": "首页：加载健康 + 图表渲染",
+      "covers": [
+        "home.LOAD@0",
+        "home.C01@0"
+      ]
+    },
+    {
+      "id": "F02",
+      "file": "02-pages-free.spec.ts",
+      "title": "行情：加载健康",
+      "covers": [
+        "quotes.LOAD@0"
+      ]
+    },
+    {
+      "id": "F03",
+      "file": "02-pages-free.spec.ts",
+      "title": "自选：加载健康",
+      "covers": [
+        "watchlist.LOAD@0"
+      ]
+    },
+    {
+      "id": "F04",
+      "file": "02-pages-free.spec.ts",
+      "title": "警报：加载健康",
+      "covers": [
+        "alerts.LOAD@0"
+      ]
+    },
+    {
+      "id": "F05",
+      "file": "02-pages-free.spec.ts",
+      "title": "热力图：加载健康 + 图表渲染",
+      "covers": [
+        "heatmap.LOAD@0",
+        "heatmap.C01@0"
+      ]
+    },
+    {
+      "id": "F06",
+      "file": "02-pages-free.spec.ts",
+      "title": "节奏：加载健康",
+      "covers": [
+        "rhythm.LOAD@0"
+      ]
+    },
+    {
+      "id": "F07",
+      "file": "02-pages-free.spec.ts",
+      "title": "龙虎榜：加载健康",
+      "covers": [
+        "dragon.LOAD@0"
+      ]
+    },
+    {
+      "id": "F08",
+      "file": "02-pages-free.spec.ts",
+      "title": "笔记：加载健康",
+      "covers": [
+        "notes.LOAD@0"
+      ]
+    },
+    {
+      "id": "F09",
+      "file": "02-pages-free.spec.ts",
+      "title": "资讯：加载健康",
+      "covers": [
+        "news.LOAD@0"
+      ]
+    },
+    {
+      "id": "F10",
+      "file": "02-pages-free.spec.ts",
+      "title": "投研：加载健康",
+      "covers": [
+        "research.LOAD@0"
+      ]
+    },
+    {
+      "id": "F11",
+      "file": "02-pages-free.spec.ts",
+      "title": "统计：加载健康",
+      "covers": [
+        "stats.LOAD@0"
+      ]
+    },
+    {
+      "id": "F12",
+      "file": "02-pages-free.spec.ts",
+      "title": "布局：加载健康 + 图表渲染",
+      "covers": [
+        "layout.LOAD@0",
+        "layout.C01@0"
+      ]
+    },
+    {
+      "id": "F13",
+      "file": "02-pages-free.spec.ts",
+      "title": "我的：加载健康",
+      "covers": [
+        "me.LOAD@0"
+      ]
+    },
+    {
+      "id": "F14",
+      "file": "02-pages-free.spec.ts",
+      "title": "投研四 Tab 切换 + 表头排序",
+      "covers": [
+        "research.B01-B04@1",
+        "research.A06@1"
+      ]
+    },
+    {
+      "id": "F15",
+      "file": "02-pages-free.spec.ts",
+      "title": "统计/龙虎榜/节奏刷新按钮可用",
+      "covers": [
+        "stats.B01@1",
+        "dragon.B01@1",
+        "rhythm.B01@1"
+      ]
+    },
+    {
+      "id": "F16",
+      "file": "02-pages-free.spec.ts",
+      "title": "行情板块 chip + 搜索 + 列设置",
+      "covers": [
+        "quotes.A01@1",
+        "quotes.I01@1",
+        "quotes.B01@1",
+        "quotes.M01@0"
+      ]
+    },
+    {
+      "id": "F17",
+      "file": "02-pages-free.spec.ts",
+      "title": "自选表头排序",
+      "covers": [
+        "table.A04@1"
+      ]
+    },
+    {
+      "id": "D01",
+      "file": "03-stock-desk.spec.ts",
+      "title": "个股详情 K线 + 三个下拉存在",
+      "covers": [
+        "stock.LOAD@0",
+        "stock.C01@0",
+        "stock.S01-S03@0"
+      ]
+    },
+    {
+      "id": "D02",
+      "file": "03-stock-desk.spec.ts",
+      "title": "分时交易台三栏 + 主图 + 副图 + 五档",
+      "covers": [
+        "stock.B02@1",
+        "tradeDesk.C01@0",
+        "tradeDesk.C02@0"
+      ]
+    },
+    {
+      "id": "D03",
+      "file": "03-stock-desk.spec.ts",
+      "title": "副图配置弹窗打开/选择/应用",
+      "covers": [
+        "tradeDesk.B01@1",
+        "tradeDesk.S01@0",
+        "tradeDesk.M01@1",
+        "tradeDesk.A01@1"
+      ]
+    },
+    {
+      "id": "D04",
+      "file": "03-stock-desk.spec.ts",
+      "title": "右键菜单 5 项 + K线项显隐",
+      "covers": [
+        "tradeDesk.A04@1",
+        "tradeDeskTools.A01@0"
+      ]
+    },
+    {
+      "id": "D05",
+      "file": "03-stock-desk.spec.ts",
+      "title": "资金流明细弹窗 + Escape 关闭",
+      "covers": [
+        "tradeDeskTools.M01@1",
+        "tradeDeskTools.A02@1"
+      ]
+    },
+    {
+      "id": "D06",
+      "file": "03-stock-desk.spec.ts",
+      "title": "CSV 导出触发下载并校验文件名",
+      "covers": [
+        "tradeDesk.A04@2",
+        "tradeDeskTools.M03@2"
+      ]
+    },
+    {
+      "id": "D07",
+      "file": "03-stock-desk.spec.ts",
+      "title": "双击进内嵌 K线 + 周期切换 + 返回",
+      "covers": [
+        "tradeDeskKline.C01@0",
+        "tradeDeskKline.B01-B08@1",
+        "tradeDesk.A03@1"
+      ]
+    },
+    {
+      "id": "D08",
+      "file": "03-stock-desk.spec.ts",
+      "title": "侧栏卡片内容渲染",
+      "covers": [
+        "dtFinance.C01@0",
+        "dtFinance.T01@0",
+        "dtExtra.T01@0",
+        "f10.T01@0"
+      ]
+    },
+    {
+      "id": "D09",
+      "file": "03-stock-desk.spec.ts",
+      "title": "日K详情弹窗打开关闭",
+      "covers": [
+        "stock.M01@1",
+        "chart.F33@0"
+      ]
+    },
+    {
+      "id": "P01",
+      "file": "04-pages-pro.spec.ts",
+      "title": "筛选器：加载健康",
+      "covers": [
+        "screener.LOAD@0"
+      ]
+    },
+    {
+      "id": "P02",
+      "file": "04-pages-pro.spec.ts",
+      "title": "相对轮动：加载健康 + 图表",
+      "covers": [
+        "rrg.LOAD@0",
+        "rrg.C01@0"
+      ]
+    },
+    {
+      "id": "P03",
+      "file": "04-pages-pro.spec.ts",
+      "title": "轮动分析：加载健康 + 图表",
+      "covers": [
+        "rrgAnalytics.LOAD@0",
+        "rrgAnalytics.C01@0",
+        "rrgAnalytics.C03@0",
+        "rrgAnalytics.C04@0"
+      ]
+    },
+    {
+      "id": "P04",
+      "file": "04-pages-pro.spec.ts",
+      "title": "资金监控：加载健康",
+      "covers": [
+        "capital.LOAD@0"
+      ]
+    },
+    {
+      "id": "P05",
+      "file": "04-pages-pro.spec.ts",
+      "title": "资金流向分析：加载健康 + 图表",
+      "covers": [
+        "capitalFlow.LOAD@0",
+        "capitalFlow.C01@0",
+        "capitalFlow.C02@0"
+      ]
+    },
+    {
+      "id": "P06",
+      "file": "04-pages-pro.spec.ts",
+      "title": "市场风格：加载健康 + 图表",
+      "covers": [
+        "style.LOAD@0",
+        "style.C01@0"
+      ]
+    },
+    {
+      "id": "P07",
+      "file": "04-pages-pro.spec.ts",
+      "title": "回测：加载健康 + 图表",
+      "covers": [
+        "backtest.LOAD@0",
+        "backtest.C01@0"
+      ]
+    },
+    {
+      "id": "P08",
+      "file": "04-pages-pro.spec.ts",
+      "title": "绘图工具：加载健康 + 图表",
+      "covers": [
+        "drawing.LOAD@0",
+        "drawing.C01@0",
+        "drawing.C02@0"
+      ]
+    },
+    {
+      "id": "P09",
+      "file": "04-pages-pro.spec.ts",
+      "title": "深度分析：iframe 加载健康",
+      "covers": [
+        "deepthink.LOAD@0",
+        "deepthink.C01@0"
+      ]
+    },
+    {
+      "id": "P10",
+      "file": "04-pages-pro.spec.ts",
+      "title": "回测参数输入与按钮存在",
+      "covers": [
+        "backtest.I01-I05@0",
+        "backtest.B08@0"
+      ]
+    },
+    {
+      "id": "P11",
+      "file": "04-pages-pro.spec.ts",
+      "title": "筛选器添加条件 + 刷新行情",
+      "covers": [
+        "screener.B03@1",
+        "screener.I01@0",
+        "screener.S01@0",
+        "screener.B04@1"
+      ]
+    },
+    {
+      "id": "P12",
+      "file": "04-pages-pro.spec.ts",
+      "title": "轮动分析回放按钮存在",
+      "covers": [
+        "rrgAnalytics.A02@0",
+        "rrgAnalytics.B23@0"
+      ]
+    },
+    {
+      "id": "P13",
+      "file": "04-pages-pro.spec.ts",
+      "title": "绘图工具栏 chip 与画布存在",
+      "covers": [
+        "drawing.B01@0"
+      ]
+    },
+    {
+      "id": "P14",
+      "file": "04-pages-pro.spec.ts",
+      "title": "深度分析刷新与独立窗口按钮存在",
+      "covers": [
+        "deepthink.B01-B02@0"
+      ]
+    }
+  ]
+}

@@ -10,12 +10,28 @@
 import { displayCode } from '../core/secid';
 import { el, store } from '../core/store';
 import { api } from '../core/api';
+import { DEFAULT_SORT, sortRows, type SortState } from '../core/tableSort';
+import { sortableThead, type SortColumn } from '../ui/sortableTable';
 import { fmtOrDash } from '../pages/table';
 import type { KlineSeries } from '../core/types';
 import { buildTree, makePane, type LayoutNode, type PaneNode } from './tree';
 import { defaultSymbolAt } from './defaultSymbols';
 import type { Arrangement } from './arrangements';
 import type { ChartHandle } from '../chart/chart';
+
+/** 布局窗格内龙虎榜小表列定义 */
+const PANE_DRAGON_COLUMNS: SortColumn<string>[] = [
+  { key: 'name', label: '名称', dir: 'asc' },
+  { key: 'netAmount', label: '净买入', dir: 'desc' },
+  { key: 'pct', label: '涨跌幅', dir: 'desc' },
+];
+
+/** 布局窗格内资金监控小表列定义 */
+const PANE_CAPITAL_COLUMNS: SortColumn<string>[] = [
+  { key: 'name', label: '板块', dir: 'asc' },
+  { key: 'mainNetInflow', label: '主力净流入', dir: 'desc' },
+  { key: 'pct', label: '涨跌幅', dir: 'desc' },
+];
 
 export type PaneType =
   | 'kline' | 'listChart' | 'heatmap' | 'rrg'
@@ -135,17 +151,33 @@ export function replacePane(root: LayoutNode, id: string, fn: (p: PaneNode) => P
 }
 
 /**
- * 不可变删除：移除窗格后，剩余侧是叶子时直接提升为根，
- * 剩余侧仍是分裂节点时也提升（树的合法形态只有「窗格」或「分裂」两种）。
+ * 按 id 移除窗格并提升兄弟子树；目标不存在时原样返回。
+ * @param root 当前布局树
+ * @param id 待删除窗格 id
+ * @returns 删除后的树；若删除后为空返回 null
+ */
+function prunePane(root: LayoutNode, id: string): LayoutNode | null {
+  if (root.k === 'pane') return root.id === id ? null : root;
+  const first = prunePane(root.first, id);
+  if (!first) return root.second;
+  const second = prunePane(root.second, id);
+  if (!second) return root.first;
+  return { ...root, first, second };
+}
+
+/**
+ * 不可变删除窗格：至少保留一个窗格，删除唯一 pane 时保持原树不变。
+ * @param root 当前布局树
+ * @param id 待删除窗格 id
+ * @returns 删除后的布局树
  */
 export function removePane(root: LayoutNode, id: string): LayoutNode {
-  if (root.k === 'pane') return root;
-  const f = removePane(root.first, id);
-  const s = removePane(root.second, id);
-  if (f.k === 'pane' && s.k === 'pane') return f;
-  if (f.k === 'split' && s.k === 'pane') return f;
-  if (f.k === 'pane' && s.k === 'split') return s;
-  return { ...root, first: f, second: s };
+  try {
+    return prunePane(root, id) ?? root;
+  } catch (exc) {
+    console.error('[layout] 删除窗格失败，保持原布局: %s', exc);
+    return root;
+  }
 }
 
 /** 深度优先收集全部窗格节点 */
@@ -194,18 +226,29 @@ export async function renderSimplePaneBody(body: HTMLElement, key: string): Prom
     case 'dragon':
       await renderSimple(body, '龙虎榜', async () => {
         const rows = await api.getDragonTiger();
-        return el('div', { class: 'tbl-wrap' }, [
-          el('table', { class: 'tbl' }, [
-            el('thead', {}, [el('tr', {}, [el('th', {}, ['名称']), el('th', {}, ['净买入']), el('th', {}, ['涨跌幅'])])]),
-            el('tbody', {}, rows.slice(0, 40).map((r) =>
-              el('tr', {}, [
-                el('td', {}, [r.name]),
-                el('td', { class: `num ${r.netAmount >= 0 ? 'up' : 'down'}` }, [(r.netAmount / 1e8).toFixed(2) + '亿']),
-                el('td', { class: `num ${r.pct >= 0 ? 'up' : 'down'}` }, [`${r.pct.toFixed(2)}%`]),
+        let state: SortState = { ...DEFAULT_SORT };
+        const host = el('div');
+        const paint = () => {
+          host.replaceChildren(
+            el('div', { class: 'tbl-wrap' }, [
+              el('table', { class: 'tbl' }, [
+                sortableThead(PANE_DRAGON_COLUMNS, state, (next) => {
+                  state = next;
+                  paint();
+                }),
+                el('tbody', {}, sortRows(rows, state).slice(0, 40).map((r) =>
+                  el('tr', {}, [
+                    el('td', {}, [r.name]),
+                    el('td', { class: `num ${r.netAmount >= 0 ? 'up' : 'down'}` }, [(r.netAmount / 1e8).toFixed(2) + '亿']),
+                    el('td', { class: `num ${r.pct >= 0 ? 'up' : 'down'}` }, [`${r.pct.toFixed(2)}%`]),
+                  ]),
+                )),
               ]),
-            )),
-          ]),
-        ]);
+            ]),
+          );
+        };
+        paint();
+        return host;
       });
       return true;
     case 'news':
@@ -233,22 +276,33 @@ export async function renderSimplePaneBody(body: HTMLElement, key: string): Prom
     case 'capital':
       await renderSimple(body, '资金监控', async () => {
         const boards = await api.getBoards('industry');
-        return el('div', { class: 'tbl-wrap' }, [
-          el('table', { class: 'tbl' }, [
-            el('thead', {}, [el('tr', {}, [el('th', {}, ['板块']), el('th', {}, ['主力净流入']), el('th', {}, ['涨跌幅'])])]),
-            el('tbody', {}, [...boards].sort((a, b) => (b.mainNetInflow ?? 0) - (a.mainNetInflow ?? 0)).slice(0, 20).map((b) =>
-              el('tr', {}, [
-                el('td', {}, [b.name]),
-                el('td', { class: `num ${(b.mainNetInflow ?? 0) >= 0 ? 'up' : 'down'}` }, [
-                  b.mainNetInflow === null || b.mainNetInflow === undefined
-                    ? '—'
-                    : (b.mainNetInflow / 1e8).toFixed(2) + '亿',
-                ]),
-                el('td', { class: `num ${b.pct >= 0 ? 'up' : 'down'}` }, [`${b.pct.toFixed(2)}%`]),
+        let state: SortState = { ...DEFAULT_SORT };
+        const host = el('div');
+        const paint = () => {
+          host.replaceChildren(
+            el('div', { class: 'tbl-wrap' }, [
+              el('table', { class: 'tbl' }, [
+                sortableThead(PANE_CAPITAL_COLUMNS, state, (next) => {
+                  state = next;
+                  paint();
+                }),
+                el('tbody', {}, sortRows(boards, state).slice(0, 20).map((b) =>
+                  el('tr', {}, [
+                    el('td', {}, [b.name]),
+                    el('td', { class: `num ${(b.mainNetInflow ?? 0) >= 0 ? 'up' : 'down'}` }, [
+                      b.mainNetInflow === null || b.mainNetInflow === undefined
+                        ? '—'
+                        : (b.mainNetInflow / 1e8).toFixed(2) + '亿',
+                    ]),
+                    el('td', { class: `num ${b.pct >= 0 ? 'up' : 'down'}` }, [`${b.pct.toFixed(2)}%`]),
+                  ]),
+                )),
               ]),
-            )),
-          ]),
-        ]);
+            ]),
+          );
+        };
+        paint();
+        return host;
       });
       return true;
     case 'rhythm':

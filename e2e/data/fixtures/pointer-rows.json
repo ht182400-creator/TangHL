@@ -1,0 +1,8 @@
+{
+  "total": 3,
+  "items": [
+    { "secid": "0.000001", "code": "000001", "name": "指针测试甲", "price": 10.5, "change": 0.2, "pct": 1.94, "open": 10.3, "high": 10.8, "low": 10.2, "prevClose": 10.3, "volume": 1000, "amount": 10500, "turnover": 1, "volumeRatio": 1, "pe": 5, "pb": 0.5, "marketCap": 1e9, "amplitude": 5 },
+    { "secid": "0.000002", "code": "000002", "name": "指针测试乙", "price": 20.5, "change": -0.2, "pct": -0.97, "open": 20.7, "high": 20.8, "low": 20.2, "prevClose": 20.7, "volume": 2000, "amount": 41000, "turnover": 2, "volumeRatio": 1, "pe": 8, "pb": 1, "marketCap": 2e9, "amplitude": 3 },
+    { "secid": "0.000003", "code": "000003", "name": "指针测试丙", "price": 30.5, "change": 0.5, "pct": 1.67, "open": 30, "high": 31, "low": 29.9, "prevClose": 30, "volume": 3000, "amount": 91500, "turnover": 3, "volumeRatio": 1, "pe": 12, "pb": 2, "marketCap": 3e9, "amplitude": 4 }
+  ]
+}

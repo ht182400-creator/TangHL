@@ -9,6 +9,8 @@
  */
 
 import { el } from '../core/store';
+import { sortRows, type SortState } from '../core/tableSort';
+import { sortableThead, type SortColumn } from '../ui/sortableTable';
 import { barChart, chartLegend, lineChart, radarChart } from '../ui/svgchart';
 import { fmtNum, fmtOrDash } from './table';
 import type {
@@ -46,16 +48,36 @@ function cell(v: number | null | undefined, kind?: string): string {
   return fmtNum(v, 2);
 }
 
-/** 小表格：表头 + 数据行 */
+/**
+ * 小表格：表头 + 数据行。
+ * 财务表是「行=指标、列=报告期」的透视表：支持按任意报告期数值排序，
+ * 便于快速找出「哪期某个指标最高」；首列指标名按文本升序。
+ */
 function table(headers: string[], rows: (string | number | null | undefined)[][]): HTMLElement {
-  return el('div', { class: 'tbl-wrap' }, [
-    el('table', { class: 'tbl tbl--mini' }, [
-      el('thead', {}, [el('tr', {}, headers.map((h) => el('th', {}, [h])))]),
-      el('tbody', {}, rows.map((r) => el('tr', {}, r.map((c) =>
-        el('td', { class: typeof c === 'number' ? 'num' : '' }, [c === null || c === undefined ? '—' : String(c)]),
-      )))),
-    ]),
-  ]);
+  const columns: SortColumn<string>[] = headers.map((label, i) => ({
+    key: String(i),
+    label,
+    dir: i === 0 ? 'asc' : 'desc',
+  }));
+  const host = el('div');
+  const paint = (state: SortState = { key: '0', dir: 'asc' }) => {
+    const order = sortRows(rows.map((_, i) => i), state, (i, key) => {
+      const v = rows[i][Number(key)];
+      return v === null || v === undefined || v === '' ? null : v;
+    });
+    host.replaceChildren(
+      el('div', { class: 'tbl-wrap' }, [
+        el('table', { class: 'tbl tbl--mini' }, [
+          sortableThead(columns, state, (next) => paint(next)),
+          el('tbody', {}, order.map((i) => el('tr', {}, rows[i].map((c) =>
+            el('td', { class: typeof c === 'number' ? 'num' : '' }, [c === null || c === undefined ? '—' : String(c)]),
+          )))),
+        ]),
+      ]),
+    );
+  };
+  paint();
+  return host;
 }
 
 /** 键值卡：一行一个指标 */

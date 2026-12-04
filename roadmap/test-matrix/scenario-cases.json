@@ -1,0 +1,27 @@
+{
+  "schemaVersion": "1.0",
+  "note": "场景口径案例库：与控件口径（583 功能点）并列展示，解决 L2/L3 分母错配问题。covered=true 需有对应用例 ID 支撑。",
+  "business": [
+    { "id": "BIZ-01", "name": "行情价格与涨跌幅", "covered": true, "cases": ["L2-C03", "L2-U01", "L2-U02", "L2-U03"] },
+    { "id": "BIZ-02", "name": "K线 OHLC 几何关系", "covered": true, "cases": ["L2-C04"] },
+    { "id": "BIZ-03", "name": "资金流口径与缺失值", "covered": true, "cases": ["L2-C05", "OBS-001"] },
+    { "id": "BIZ-04", "name": "五档盘口空档处理", "covered": true, "cases": ["D-003", "D-005"] },
+    { "id": "BIZ-05", "name": "回测计算结果", "covered": true, "cases": ["N35", "N40"] },
+    { "id": "BIZ-06", "name": "CSV 导出内容", "covered": true, "cases": ["D06"] },
+    { "id": "BIZ-07", "name": "财务/分钟明细缺失值", "covered": true, "cases": ["D-008", "L2-U04"] }
+  ],
+  "risk": [
+    { "id": "RISK-01", "name": "未登录/Ultra 权限矩阵", "covered": true, "cases": ["V15", "V16"] },
+    { "id": "RISK-02", "name": "API 500 错误", "covered": true, "cases": ["V17"] },
+    { "id": "RISK-03", "name": "网络断开与恢复", "covered": true, "cases": ["N37", "V18"] },
+    { "id": "RISK-04", "name": "轮询快进（30/60/90/120s）", "covered": true, "cases": ["U01", "U02", "U03", "U04", "U05", "U06"] },
+    { "id": "RISK-05", "name": "空输入 / 超长 / 非法数值", "covered": true, "cases": ["N38", "N39", "N40"] },
+    { "id": "RISK-06", "name": "快速连续切页", "covered": true, "cases": ["V14"] },
+    { "id": "RISK-07", "name": "弹窗连续开关不泄漏", "covered": true, "cases": ["V19"] },
+    { "id": "RISK-08", "name": "SSE 推送与轮询叠加", "covered": true, "cases": ["K01", "K02", "K03"] },
+    { "id": "RISK-09", "name": "多标签页 localStorage 竞争", "covered": true, "cases": ["K04", "K05"] },
+    { "id": "RISK-10", "name": "慢网下重复提交", "covered": true, "cases": ["K06", "K07"] },
+    { "id": "RISK-11", "name": "涨跌停 ±20% 与零值边界", "covered": true, "cases": ["K08", "K09", "K10", "K11", "K12"] },
+    { "id": "RISK-12", "name": "接口超时后重试一致性", "covered": true, "cases": ["D-002"] }
+  ]
+}

@@ -239,9 +239,10 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
   /* ------------------------------ 视图容器 ------------------------------ */
 
   const statsHost = el('div', { class: 'ra-stats' });
-  const matrixCanvas = el('canvas', { class: 'ra-canvas' }) as HTMLCanvasElement;
-  const scene2dCanvas = el('canvas', { class: 'ra-canvas' }) as HTMLCanvasElement;
-  const scene3dCanvas = el('canvas', { class: 'ra-canvas' }) as HTMLCanvasElement;
+  // IMP-005：三视图画布互斥显示，加稳定标识替代 .first()/.last() 的顺序依赖
+  const matrixCanvas = el('canvas', { class: 'ra-canvas', 'data-testid': 'rrg-matrix-canvas' }) as HTMLCanvasElement;
+  const scene2dCanvas = el('canvas', { class: 'ra-canvas', 'data-testid': 'rrg-scene2d-canvas' }) as HTMLCanvasElement;
+  const scene3dCanvas = el('canvas', { class: 'ra-canvas', 'data-testid': 'rrg-scene3d-canvas' }) as HTMLCanvasElement;
 
   const tooltip = el('div', {
     class: 'card ra-tip',

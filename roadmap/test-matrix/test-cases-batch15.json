@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "1.0",
+  "snapshotDate": "2026-12-04",
+  "note": "IMP-003 收尾批次 7 项 E2E（e2e/19-imp003-final.spec.ts）：基线 items 展开后暴露的真实控件补测。",
+  "cases": [
+    { "id": "F01", "file": "19-imp003-final.spec.ts", "title": "热力图榜单条长口径切成交额 is-on", "covers": ["heatmap.B14@1"] },
+    { "id": "F02", "file": "19-imp003-final.spec.ts", "title": "交易台副图类型下拉切换并应用", "covers": ["tradeDesk.S02@1", "tradeDesk.S03@1", "tradeDesk.S04@1"] },
+    { "id": "F03", "file": "19-imp003-final.spec.ts", "title": "交易台分时 30s 轮询重发请求", "covers": ["tradeDesk.A06@1"] },
+    { "id": "F04", "file": "19-imp003-final.spec.ts", "title": "内嵌K线副图配置弹窗取消", "covers": ["tradeDeskKline.B09@1"] },
+    { "id": "F05", "file": "19-imp003-final.spec.ts", "title": "内嵌K线副图配置弹窗应用", "covers": ["tradeDeskKline.B10@1"] },
+    { "id": "F06", "file": "19-imp003-final.spec.ts", "title": "内嵌K线副图类型下拉切换并应用", "covers": ["tradeDeskKline.S02@1"] },
+    { "id": "F07", "file": "19-imp003-final.spec.ts", "title": "内嵌K线右键菜单打开K线副图配置", "covers": ["tradeDeskKline.A06@1"] }
+  ]
+}

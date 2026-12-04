@@ -15,9 +15,18 @@
  */
 
 import { el, store } from '../core/store';
+import { DEFAULT_SORT, sortRows, type SortState } from '../core/tableSort';
+import { sortableThead, type SortColumn } from '../ui/sortableTable';
 import { fmtAmount, fmtNum, fmtOrDash } from './table';
 import { themeOf } from '../chart/theme';
 import type { Fundamentals, NewsItem } from '../core/types';
+
+/**
+ * F10 小表的排序列用「列索引字符串」（"0"/"1"/...），与 values 矩阵下标对应。
+ * 文本列升序，数值列降序。
+ */
+const idxCols = (labels: string[], textIdx: number[] = [0]): SortColumn<string>[] =>
+  labels.map((label, i) => ({ key: String(i), label, dir: textIdx.includes(i) ? 'asc' : 'desc' }));
 
 /** F10 子页 */
 export type F10Tab =
@@ -55,16 +64,37 @@ export interface F10Input {
   error?: string;
 }
 
-/** 小表格：表头 + 数据行 */
-function table(headers: string[], rows: (string | HTMLElement)[][]): HTMLElement {
-  return el('div', { class: 'tbl-wrap' }, [
-    el('table', { class: 'tbl tbl--mini' }, [
-      el('thead', {}, [el('tr', {}, headers.map((h) => el('th', {}, [h])))]),
-      el('tbody', {}, rows.map((r) => el('tr', {}, r.map((c) =>
-        el('td', {}, [typeof c === 'string' ? c : c]),
-      )))),
-    ]),
-  ]);
+/**
+ * 小表格：表头 + 数据行。
+ * 传 sort 配置时启用表头排序；values 是与 rows 平行的原始值矩阵——
+ * 展示单元格已格式化（如「1.23亿」「+5.00%」），排序必须用原始数，不能解析字符串。
+ */
+function table(
+  headers: string[],
+  rows: (string | HTMLElement)[][],
+  sort?: { columns: SortColumn<string>[]; values: (string | number | null)[][] },
+): HTMLElement {
+  const host = el('div');
+  const paint = (state: SortState = { ...DEFAULT_SORT }) => {
+    // 按当前列重排展示行与原始值，保持两者一一对应
+    const order = sort
+      ? sortRows(sort.values.map((_, i) => i), state, (i, key) => sort.values[i][Number(key)] ?? null)
+      : rows.map((_, i) => i);
+    host.replaceChildren(
+      el('div', { class: 'tbl-wrap' }, [
+        el('table', { class: 'tbl tbl--mini' }, [
+          sort
+            ? sortableThead(sort.columns, state, (next) => paint(next))
+            : el('thead', {}, [el('tr', {}, headers.map((h) => el('th', {}, [h])))]),
+          el('tbody', {}, order.map((i) => el('tr', {}, rows[i].map((c) =>
+            el('td', {}, [typeof c === 'string' ? c : c]),
+          )))),
+        ]),
+      ]),
+    );
+  };
+  paint();
+  return host;
 }
 
 /** 空态（不是占位，是如实说明） */
@@ -105,8 +135,9 @@ function overviewBody(f: Fundamentals): HTMLElement {
 
 function segmentBody(f: Fundamentals): HTMLElement {
   if (!f.segments.length) return empty('上游未提供业务构成数据');
+  const headers = ['维度', '名称', '收入', '占比', '毛利率', '同比'];
   return table(
-    ['维度', '名称', '收入', '占比', '毛利率', '同比'],
+    headers,
     f.segments.map((s) => [
       s.typeLabel || s.type || '—',
       s.name,
@@ -115,13 +146,18 @@ function segmentBody(f: Fundamentals): HTMLElement {
       s.grossMargin === null || s.grossMargin === undefined ? '—' : `${fmtNum(s.grossMargin)}%`,
       s.yoy === null || s.yoy === undefined ? '—' : `${s.yoy >= 0 ? '+' : ''}${fmtNum(s.yoy)}%`,
     ]),
+    {
+      columns: idxCols(headers, [0, 1]),
+      values: f.segments.map((s) => [s.typeLabel || s.type || '', s.name, s.revenue, s.revenueRatio, s.grossMargin, s.yoy]),
+    },
   );
 }
 
 function holderBody(f: Fundamentals): HTMLElement {
   if (!f.holders.length) return empty('上游未提供股东数据');
+  const headers = ['类型', '股东名称', '持股数', '持股比例', '较上期'];
   return table(
-    ['类型', '股东名称', '持股数', '持股比例', '较上期'],
+    headers,
     f.holders.map((h) => [
       h.kind,
       h.name,
@@ -129,6 +165,10 @@ function holderBody(f: Fundamentals): HTMLElement {
       `${fmtNum(h.ratio)}%`,
       h.change === null || h.change === undefined ? '—' : `${h.change >= 0 ? '+' : ''}${fmtNum(h.change)}%`,
     ]),
+    {
+      columns: idxCols(headers, [0, 1]),
+      values: f.holders.map((h) => [h.kind, h.name, h.shares, h.ratio, h.change]),
+    },
   );
 }
 
@@ -157,8 +197,9 @@ function capitalBody(f: Fundamentals, news: NewsItem[]): HTMLElement {
 
 function financialBody(f: Fundamentals): HTMLElement {
   if (!f.periods.length) return empty('上游未提供财报数据');
+  const headers = ['报告期', '营业收入', '同比', '净利润', '同比', '毛利率', '净利率', 'ROE', '负债率'];
   return table(
-    ['报告期', '营业收入', '同比', '净利润', '同比', '毛利率', '净利率', 'ROE', '负债率'],
+    headers,
     f.periods.map((p) => [
       p.period,
       fmtAmount(p.revenue),
@@ -170,13 +211,21 @@ function financialBody(f: Fundamentals): HTMLElement {
       p.roe === null ? '—' : `${fmtNum(p.roe)}%`,
       p.debtRatio === null ? '—' : `${fmtNum(p.debtRatio)}%`,
     ]),
+    {
+      columns: idxCols(headers, [0]),
+      values: f.periods.map((p) => [
+        p.period, p.revenue, p.revenueYoy, p.netProfit, p.netProfitYoy,
+        p.grossMargin, p.netMargin, p.roe, p.debtRatio,
+      ]),
+    },
   );
 }
 
 function peersBody(f: Fundamentals): HTMLElement {
   if (!f.peers.length) return empty('上游未提供同行对比数据');
+  const headers = ['名称', '代码', '市盈率', '市净率', '涨跌幅', '总市值'];
   return table(
-    ['名称', '代码', '市盈率', '市净率', '涨跌幅', '总市值'],
+    headers,
     f.peers.map((p) => [
       p.name,
       p.code,
@@ -186,6 +235,11 @@ function peersBody(f: Fundamentals): HTMLElement {
       `${p.pct >= 0 ? '+' : ''}${fmtNum(p.pct)}%`,
       fmtAmount(p.marketCap),
     ]),
+    {
+      columns: idxCols(headers, [0, 1]),
+      // 负 PE 是亏损，排序时应排末尾（不能当「低估值」排最前），故传 null
+      values: f.peers.map((p) => [p.name, p.code, p.pe !== null && p.pe < 0 ? null : p.pe, p.pb, p.pct, p.marketCap]),
+    },
   );
 }
 

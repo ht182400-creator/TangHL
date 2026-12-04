@@ -5,13 +5,16 @@
  * 数据源一次请求 `/api/deepthink/quote_detail`（含五档+分时+资金+财务等）。
  *
  * 本页作为全新独立 Tab 挂在个股详情页顶部，与原有 K线+侧栏卡片并存。
- * 交互对齐深度分析：双击分时图切 K线、↑↓选分钟明细、右键配置副图、30s 自动刷新。
+ * 交互对齐深度分析：双击分时图切内嵌 K线、↑↓选分钟明细、右键菜单（副图配置/
+ * K线副图配置/资金流明细/导出CSV/立即刷新）、分时 30s 自动刷新且 K线视图暂停轮询。
  */
 
 import { el } from '../core/store';
-import { api, type DtQuoteDetail } from '../core/api';
+import { api, type DtOrderLevel, type DtQuoteDetail } from '../core/api';
 import { normT, renderMinuteChart, renderSubchart, SUB_TYPES, type SubId } from '../chart/tradeChart';
 import { fmtAmount, fmtNum, fmtOrDash, pctClass } from './table';
+import { createKlineView, type KlineView } from './tradeDeskKline';
+import { exportDeskCsv, installContextMenu, showFundFlow } from './tradeDeskTools';
 
 /** 默认副图（与深度分析一致） */
 const DEFAULT_SUBS: SubId[] = ['volfs', 'mainflow', 'game'];
@@ -72,16 +75,36 @@ function section(title: string, body: HTMLElement): HTMLElement {
 }
 
 /**
+ * 有效档位：上游用 price=0 占位表示「没有档位」，不是「价格 0 元」。
+ * 不要求 vol>0 —— 集合竞价/停牌时会出现 price>0 但 vol=0 的真实档位，
+ * 深度分析 iframe 也只按 price>0 过滤（single-app.js:516）。
+ */
+const validLevel = (x: DtOrderLevel | undefined): x is DtOrderLevel =>
+  !!x && Number.isFinite(x.price) && x.price > 0 && Number.isFinite(x.vol) && x.vol >= 0;
+
+/**
+ * 格式化五档盘口为固定 10 行文本（卖5→卖1、买1→买5）。
+ * 空档位显示「—」而不是「0.00 / 0」，避免把封板误读成真实 0 价；
+ * 保留固定行数让盘口区域高度稳定。
+ */
+export function formatOrderLevels(ob?: { bids: DtOrderLevel[]; asks: DtOrderLevel[] }): string[] {
+  const askLevels = (ob?.asks ?? []).slice(0, 5);
+  const bidLevels = (ob?.bids ?? []).slice(0, 5);
+  const fmt = (x: DtOrderLevel | undefined) => validLevel(x) ? `${x.price.toFixed(2)} / ${Math.round(x.vol)}` : '—';
+  return [
+    ...Array.from({ length: 5 }, (_, i) => fmt(askLevels[4 - i])),
+    ...Array.from({ length: 5 }, (_, i) => fmt(bidLevels[i])),
+  ];
+}
+
+/**
  * 渲染五档盘口 + 16 项盘口统计。
  */
 function renderOrderBook(q: DtQuoteDetail['quote']): HTMLElement {
   if (!q) return el('div', { class: 'empty' }, ['盘口数据暂无']);
-  const ob = q.order_book;
-  /** 卖5→卖1（倒序），买1→买5 */
-  const askRows = (ob?.asks ?? []).slice(0, 5).reverse().map((x, i) =>
-    kv(`卖${5 - i}`, `${x.price.toFixed(2)} / ${Math.round(x.vol)}`, 'is-down'));
-  const bidRows = (ob?.bids ?? []).slice(0, 5).map((x, i) =>
-    kv(`买${i + 1}`, `${x.price.toFixed(2)} / ${Math.round(x.vol)}`, 'is-up'));
+  const levels = formatOrderLevels(q.order_book);
+  const askRows = levels.slice(0, 5).map((text, i) => kv(`卖${5 - i}`, text, 'is-down'));
+  const bidRows = levels.slice(5).map((text, i) => kv(`买${i + 1}`, text, 'is-up'));
   /** 盘口统计 16 项（8 行 × 2 列） */
   const shares = q.total_mv && q.price ? q.total_mv / q.price : 0;
   const floatShares = q.float_mv && q.price ? q.float_mv / q.price : 0;
@@ -127,19 +150,24 @@ function renderMinuteDetail(minute: NonNullable<DtQuoteDetail['minute']>): { nod
 
   minute.slice(0, DETAIL_LIMIT).forEach((m, i) => {
     const prev = i > 0 ? minute[i - 1] : null;
-    /** 后端分钟 vol/amount 已是增量；这里只做非负值保护 */
-    const vol = Math.max(0, m.vol);
-    const amt = Math.max(0, m.amount);
-    const diff = prev ? m.price - prev.price : 0;
-    const arrow = diff > 0 ? '↑' : diff < 0 ? '↓' : ' ';
+    /**
+     * 后端分钟 vol/amount 已是增量；这里只做非负值保护。
+     * 缺失值不能走 Math.max(0, null)（会把 null 变成真实 0），统一交给 fmtOrDash 显示 —。
+     */
+    const vol = Number.isFinite(m.vol) ? Math.max(0, m.vol as number) : null;
+    const amt = Number.isFinite(m.amount) ? Math.max(0, m.amount as number) : null;
+    const price = Number.isFinite(m.price) ? m.price : null;
+    const prevPrice = prev && Number.isFinite(prev.price) ? prev.price : null;
+    const diff = price !== null && prevPrice !== null ? price - prevPrice : null;
+    const arrow = diff === null ? '' : diff > 0 ? '↑' : diff < 0 ? '↓' : ' ';
     const row = el('div', {
       class: 'td-detail-row',
       onclick: () => setActive(i),
     }, [
       el('span', { class: 'num' }, [normT(m.t)]),
-      el('span', { class: `num ${pctClass(diff)}` }, [`${m.price.toFixed(2)}${arrow}`]),
-      el('span', { class: 'num' }, [fmtNum(vol, 0)]),
-      el('span', { class: 'num' }, [fmtNum(amt / 1e4, 1)]),
+      el('span', { class: `num ${pctClass(diff)}` }, [`${fmtOrDash(price, 2)}${arrow}`]),
+      el('span', { class: 'num' }, [vol === null ? '—' : fmtNum(vol, 0)]),
+      el('span', { class: 'num' }, [amt === null ? '—' : fmtNum(amt / 1e4, 1)]),
     ]);
     rows.push(row);
     rowsHost.append(row);
@@ -182,9 +210,10 @@ function renderMarket(d: DtQuoteDetail): HTMLElement {
       kv('量比', fmtOrDash(q.volume_ratio, 2)), kv('换手', q.turnover_pct == null ? '—' : `${q.turnover_pct.toFixed(2)}%`),
     ])),
     section('财务（报告期）', el('div', { class: 'col' }, [
-      kv('营收', yi(Number(f.revenue))), kv('营收同比', sgnPct(Number(f.yoy_revenue))),
-      kv('净利', yi(Number(f.net_profit))), kv('净利同比', sgnPct(Number(f.yoy_profit))),
-      kv('EPS', fmtOrDash(Number(f.eps), 2)), kv('ROE', sgnPct(Number(f.roe))),
+      // 直接传原始值：Number(null)===0 会把「上游没给」伪装成真实 0 元/0%
+      kv('营收', yi(f.revenue)), kv('营收同比', sgnPct(f.yoy_revenue)),
+      kv('净利', yi(f.net_profit)), kv('净利同比', sgnPct(f.yoy_profit)),
+      kv('EPS', fmtOrDash(f.eps, 2)), kv('ROE', sgnPct(f.roe)),
     ])),
     section('年度净利(亿)', el('div', { class: 'col' }, (d.profit_trend ?? []).map((p) =>
       kv(String(p.year), `${yi(p.net_profit)} / ${sgnPct(p.yoy)}`, pctClass(p.yoy ?? 0))))),
@@ -201,6 +230,12 @@ function renderMarket(d: DtQuoteDetail): HTMLElement {
       kv(h.date.slice(5), `${h.total.toLocaleString()} / ${sgnPct(h.change_pct)}`, pctClass(h.change_pct ?? 0))))),
     section('龙虎榜', el('div', { class: 'col' }, (d.lhb ?? []).slice(0, 2).map((h) =>
       kv(h.date.slice(5), `${yi(h.amount)} / ${sgnPct(h.change_pct)}`, pctClass(h.change_pct ?? 0))))),
+    section(`北向资金${d.north?.latest_date ? ` (${d.north.latest_date})` : ''}`, el('div', { class: 'col' }, [
+      kv('持股(万股)', fmtOrDash(d.north?.holdings, 2)),
+      kv('持股市值', yi(d.north?.hold_value)),
+      kv('持股占比', d.north?.ratio == null ? '—' : `${d.north.ratio.toFixed(2)}%`),
+      kv('变化率', sgnPct(d.north?.change_pct)),
+    ])),
     section('公司', el('div', { class: 'col' }, [
       kv('名称', c.org_name || '—'), kv('行业', c.industry || '—'), kv('市场', c.market || '—'),
     ])),
@@ -242,38 +277,60 @@ export async function renderTradeDesk(
   let subs = loadSubs();
   let activeMinute = -1;
   let disposed = false;
+  /** 当前子视图：minute=分时三栏 / kline=内嵌K线 */
+  let view: 'minute' | 'kline' = 'minute';
+  /** 内嵌 K线视图实例（切换到 kline 时惰性创建） */
+  let kline: KlineView | null = null;
+  /** 右键菜单卸载函数 */
+  let removeCtx: (() => void) | null = null;
+  /** 展示代码（deepthink 口径，如 sh600519；数据到位后同步） */
+  let code = String(secid);
 
   const leftTop = el('div', { class: 'td-chart' });
   const leftSubs = el('div', { class: 'col' });
+  const minuteView = el('div', { class: 'td-minute-view col' }, [leftTop, leftSubs]);
+  const klineHost = el('div', { class: 'td-kline-host' });
   const midHost = el('div', { class: 'col' });
   const rightHost = el('div', { class: 'td-right' });
   const status = el('span', { class: 'page__sub' }, ['加载中…']);
   const subConfigBtn = el('button', {
     class: 'btn btn--sm',
     title: '配置副图（最多 5 个）',
-    onclick: () => openSubConfig(),
+    // 按当前视图分发，避免 K线视图同时打开分钟与 K线两个配置弹窗
+    onclick: () => { if (view === 'kline') kline?.configSubs(); else openSubConfig(); },
   }, ['⚙ 副图']);
+  const refreshBtn = el('button', {
+    class: 'btn btn--sm',
+    title: '立即刷新行情',
+    onclick: () => { void load(true); },
+  }, ['↻ 刷新']);
 
   const root = el('div', { class: 'td-desk' }, [
-    el('div', { class: 'td-toolbar' }, [status, subConfigBtn]),
+    el('div', { class: 'td-toolbar' }, [
+      el('div', { class: 'row' }, [status]),
+      el('div', { class: 'row gap' }, [subConfigBtn, refreshBtn]),
+    ]),
     el('div', { class: 'td-cols' }, [
-      el('div', { class: 'td-left' }, [leftTop, leftSubs]),
+      el('div', { class: 'td-left' }, [minuteView, klineHost]),
       el('div', { class: 'td-mid' }, [midHost]),
       rightHost,
     ]),
   ]);
+  klineHost.style.display = 'none';
   host.append(root);
 
   /** 打开副图配置弹窗 */
   function openSubConfig(): void {
-    const selects: HTMLSelectElement[] = subs.map((id) => {
-      const sel = el('select', { class: 'select' }) as HTMLSelectElement;
+    // IMP-005：给每个下拉加 aria-label，避免测试只能靠 DOM 顺序 nth(N) 定位
+    // （原 subs 下拉渲染在 countSel 之前，nth() 语义极易错位）
+    const selects: HTMLSelectElement[] = subs.map((id, idx) => {
+      const sel = el('select', { class: 'select', 'aria-label': `副图 ${idx + 1} 类型` }) as HTMLSelectElement;
       for (const t of SUB_TYPES) {
         sel.append(el('option', { value: t.id, selected: t.id === id }, [t.name]));
       }
       return sel;
     });
-    const countSel = el('select', { class: 'select' }) as HTMLSelectElement;
+    const countSel = el('select', { class: 'select', 'aria-label': '副图数量' }) as HTMLSelectElement;
     for (let i = 1; i <= 5; i++) countSel.append(el('option', { value: String(i), selected: i === subs.length }, [`${i} 个副图`]));
     const apply = (): void => {
       subs = selects.slice(0, Number(countSel.value)).map((s) => s.value as SubId);
@@ -302,7 +359,8 @@ export async function renderTradeDesk(
       const name = SUB_TYPES.find((t) => t.id === id)?.name ?? id;
       return el('div', { class: 'td-sub' }, [
         el('div', { class: 'td-sub-h' }, [name]),
-        renderSubchart(id, safe),
+        // day5 副图需要近 5 日主力数据；不传会导致该副图永远「暂无数据」
+        renderSubchart(id, safe, safe.day_fund_5d),
       ]);
     }));
   }
@@ -311,6 +369,7 @@ export async function renderTradeDesk(
   function paint(): void {
     if (!data) return;
     const q = data.quote ?? {};
+    code = q.code || code;
     status.textContent = `${q.name || ''} · 数据源 ${q.source || '—'} · ${new Date().toLocaleTimeString('zh-CN')}`;
     leftTop.replaceChildren(renderMinuteChart(data.minute ?? [], q.pre_close || q.price || 0));
     paintSubs();
@@ -326,19 +385,47 @@ export async function renderTradeDesk(
     rightHost.replaceChildren(renderMarket(data));
   }
 
-  /** 加载数据 */
-  async function load(): Promise<void> {
+  /**
+   * 加载数据。
+   * 首次打开时偶发的上游卡顿会让聚合接口超时；自动重试一次，避免用户看到一闪而过的错误。
+   * 自动刷新不重试，防止上游持续异常时把请求量翻倍。
+   * @param retry 是否允许失败后重试一次
+   */
+  async function load(retry = false): Promise<void> {
     if (disposed) return;
     try {
       data = await api.getDtQuoteDetail(secid as never);
       paint();
     } catch (e) {
+      if (retry && !disposed) {
+        status.textContent = '行情加载较慢，正在重试…';
+        await new Promise((r) => window.setTimeout(r, 800));
+        if (!disposed) await load(false);
+        return;
+      }
       status.textContent = `加载失败：${(e as Error).message}`;
     }
   }
 
-  /** 键盘：↑↓ 选分钟；双击分时切 K线 */
+  /** 切换分时 / 内嵌 K线视图（K线实例惰性创建，切走时保留以复用） */
+  function switchView(next: 'minute' | 'kline'): void {
+    if (view === next) return;
+    view = next;
+    minuteView.style.display = next === 'minute' ? '' : 'none';
+    klineHost.style.display = next === 'kline' ? '' : 'none';
+    subConfigBtn.textContent = next === 'kline' ? '⚙ K线副图' : '⚙ 副图';
+    if (next === 'kline' && !kline) {
+      kline = createKlineView(secid, code, () => switchView('minute'));
+      klineHost.append(kline.node);
+    }
+  }
+
+  /** 双击分时图进入内嵌 K线（对齐深度分析） */
+  const onDblClickKline = (): void => switchView('kline');
+
+  /** 键盘：↑↓ 选分钟（仅分时视图） */
   const onKey = (e: KeyboardEvent): void => {
+    if (view !== 'minute') return;
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
     const tag = (e.target as HTMLElement)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -349,15 +436,31 @@ export async function renderTradeDesk(
     if (activeMinute < 0) activeMinute = 0;
   };
   document.addEventListener('keydown', onKey);
-  leftTop.addEventListener('dblclick', onSwitchKline);
+  leftTop.addEventListener('dblclick', onDblClickKline);
 
-  await load();
-  const timer = window.setInterval(() => { void load(); }, REFRESH_MS);
+  /** 右键菜单：5 项对齐深度分析 */
+  removeCtx = installContextMenu(root, [
+    {
+      id: 'cfgSub', label: '⚙ 副图配置',
+      onClick: () => { if (view === 'kline') kline?.configSubs(); else openSubConfig(); },
+    },
+    { id: 'cfgKlineSub', label: '📊 K线副图配置', klineOnly: true, onClick: () => kline?.configSubs() },
+    { id: 'fundFlow', label: '💧 资金流明细', onClick: () => { if (data) showFundFlow(data, code); } },
+    { id: 'exportCsv', label: '📥 导出 CSV', onClick: () => { if (data) exportDeskCsv(data, code); } },
+    { id: 'refresh', label: '🔄 立即刷新', onClick: () => { void load(true); } },
+  ]);
+
+  await load(true);
+  /** 自动刷新：仅分时视图轮询，K线视图暂停（与深度分析一致） */
+  const timer = window.setInterval(() => { if (view === 'minute') void load(); }, REFRESH_MS);
 
   return () => {
     disposed = true;
     window.clearInterval(timer);
     document.removeEventListener('keydown', onKey);
-    leftTop.removeEventListener('dblclick', onSwitchKline);
+    leftTop.removeEventListener('dblclick', onDblClickKline);
+    removeCtx?.();
+    kline?.destroy();
+    kline = null;
   };
 }

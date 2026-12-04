@@ -1,0 +1,360 @@
+{
+  "schemaVersion": "1.0",
+  "snapshotDate": "2026-12-04",
+  "note": "第二批 40 项 E2E（e2e/05-functional-matrix.spec.ts）的功能点追踪矩阵，语法同 test-cases.json。",
+  "cases": [
+    {
+      "id": "N01",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "home：声明的 2 个控件全部存在",
+      "covers": [
+        "home.B01-B02@0"
+      ]
+    },
+    {
+      "id": "N02",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "quotes：声明的 3 个控件全部存在",
+      "covers": [
+        "quotes.B01@0",
+        "quotes.B05-B06@0"
+      ]
+    },
+    {
+      "id": "N03",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "screener：声明的 3 个控件全部存在",
+      "covers": [
+        "screener.B02-B04@0"
+      ]
+    },
+    {
+      "id": "N04",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "alerts：声明的 1 个控件全部存在",
+      "covers": [
+        "alerts.B01@0"
+      ]
+    },
+    {
+      "id": "N05",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "heatmap：声明的 14 个控件全部存在",
+      "covers": [
+        "heatmap.B01-B13@0",
+        "heatmap.B15@0"
+      ]
+    },
+    {
+      "id": "N06",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "rrg：声明的 14 个控件全部存在",
+      "covers": [
+        "rrg.B02-B15@0"
+      ]
+    },
+    {
+      "id": "N07",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "rrgAnalytics：声明的 24 个控件全部存在",
+      "covers": [
+        "rrgAnalytics.B01-B22@0",
+        "rrgAnalytics.B24-B25@0"
+      ]
+    },
+    {
+      "id": "N08",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "capitalFlow：声明的 7 个控件全部存在",
+      "covers": [
+        "capitalFlow.B01-B07@0"
+      ]
+    },
+    {
+      "id": "N09",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "notes：声明的 3 个控件全部存在",
+      "covers": [
+        "notes.B01-B03@0"
+      ]
+    },
+    {
+      "id": "N10",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "news：声明的 1 个控件全部存在",
+      "covers": [
+        "news.B01@0"
+      ]
+    },
+    {
+      "id": "N11",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "research：声明的 5 个控件全部存在",
+      "covers": [
+        "research.B01-B05@0"
+      ]
+    },
+    {
+      "id": "N12",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "backtest：声明的 9 个控件全部存在",
+      "covers": [
+        "backtest.B01-B09@0"
+      ]
+    },
+    {
+      "id": "N13",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "drawing：声明的 11 个控件全部存在",
+      "covers": [
+        "drawing.B01-B11@0"
+      ]
+    },
+    {
+      "id": "N14",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "me：声明的 8 个控件全部存在",
+      "covers": [
+        "me.B03-B04@0",
+        "me.B06-B11@0"
+      ]
+    },
+    {
+      "id": "N15",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "home：canvas 实际绘制内容",
+      "covers": [
+        "home.C01@1"
+      ]
+    },
+    {
+      "id": "N16",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "heatmap：canvas 实际绘制内容",
+      "covers": [
+        "heatmap.C01@1"
+      ]
+    },
+    {
+      "id": "N17",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "layout：canvas 实际绘制内容",
+      "covers": [
+        "layout.C01@1"
+      ]
+    },
+    {
+      "id": "N18",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "rrg：canvas 实际绘制内容",
+      "covers": [
+        "rrg.C01@1"
+      ]
+    },
+    {
+      "id": "N19",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "rrgAnalytics：2D 视图 canvas 实际绘制内容",
+      "covers": [
+        "rrgAnalytics.C03@1"
+      ]
+    },
+    {
+      "id": "N20",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "capitalFlow：canvas 实际绘制内容",
+      "covers": [
+        "capitalFlow.C01@1"
+      ]
+    },
+    {
+      "id": "N21",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "style：canvas 实际绘制内容",
+      "covers": [
+        "style.C01@1"
+      ]
+    },
+    {
+      "id": "N22",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "drawing：canvas 实际绘制内容",
+      "covers": [
+        "drawing.C01@1"
+      ]
+    },
+    {
+      "id": "N23",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "行情列设置浮层内按钮全部存在",
+      "covers": [
+        "quotes.B02-B04@0",
+        "quotes.M01@1",
+        "quotes.I02@0"
+      ]
+    },
+    {
+      "id": "N24",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "热力图点击面积色块后出现打开详情",
+      "covers": [
+        "heatmap.C01@1",
+        "heatmap.A03@2",
+        "heatmap.B16@1"
+      ]
+    },
+    {
+      "id": "N25",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "热力图分段切换 is-on 同步",
+      "covers": [
+        "heatmap.A01@1",
+        "heatmap.B01-B13@1"
+      ]
+    },
+    {
+      "id": "N26",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "相对轮回放/暂停切换",
+      "covers": [
+        "rrg.B01@1",
+        "rrg.A04@1"
+      ]
+    },
+    {
+      "id": "N27",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "绘图工具 chip 切换 is-on",
+      "covers": [
+        "drawing.B04@1"
+      ]
+    },
+    {
+      "id": "N28",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "我的主题分段切换 data-theme",
+      "covers": [
+        "me.A08@1",
+        "me.A10@1"
+      ]
+    },
+    {
+      "id": "N29",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "投研四 Tab 内容区文本变化",
+      "covers": [
+        "research.B01-B04@1"
+      ]
+    },
+    {
+      "id": "N30",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "笔记新建→保存→列表出现→删除",
+      "covers": [
+        "notes.I01@1",
+        "notes.I03@1",
+        "notes.B01@2",
+        "notes.B03@2",
+        "notes.A02@2",
+        "notes.A01@2",
+        "notes.A03@2",
+        "notes.A04@2"
+      ]
+    },
+    {
+      "id": "N31",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "警报选标的+阈值→新增→删除",
+      "covers": [
+        "alerts.I01@1",
+        "alerts.I02@1",
+        "alerts.I03@1",
+        "alerts.B01@2",
+        "alerts.B03@2",
+        "alerts.A02@1"
+      ]
+    },
+    {
+      "id": "N32",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "筛选器添加条件→删除恢复",
+      "covers": [
+        "screener.B03@2",
+        "screener.B01@2",
+        "screener.I01@1"
+      ]
+    },
+    {
+      "id": "N33",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "行情列设置取消勾选后表头列数减少",
+      "covers": [
+        "quotes.I02@2",
+        "quotes.T01@2",
+        "quotes.A03@1"
+      ]
+    },
+    {
+      "id": "N34",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "资讯输入代码查询后正文变化",
+      "covers": [
+        "news.I01@1",
+        "news.B01@1",
+        "news.A01@1"
+      ]
+    },
+    {
+      "id": "N35",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "回测点击开始后空态消失且画布绘制",
+      "covers": [
+        "backtest.I03@1",
+        "backtest.B08@2",
+        "backtest.C01@2"
+      ]
+    },
+    {
+      "id": "N36",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "未登录时 Pro+ 锁页并跳会员方案",
+      "covers": [
+        "shell.B05@3",
+        "backtest.LOAD@3"
+      ]
+    },
+    {
+      "id": "N37",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "API 全部失败时页面不抛 JS 错误",
+      "covers": [
+        "shell.LOAD@3",
+        "quotes.LOAD@3"
+      ]
+    },
+    {
+      "id": "N38",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "资讯查询空代码不抛错",
+      "covers": [
+        "news.B01@3"
+      ]
+    },
+    {
+      "id": "N39",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "搜索 500 字符不抛错",
+      "covers": [
+        "quotes.I01@3"
+      ]
+    },
+    {
+      "id": "N40",
+      "file": "05-functional-matrix.spec.ts",
+      "title": "回测初始资金填 0 不抛错",
+      "covers": [
+        "backtest.I03@3"
+      ]
+    }
+  ]
+}

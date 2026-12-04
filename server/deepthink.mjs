@@ -12,8 +12,17 @@
 
 /** deepthink 服务地址（可用环境变量覆盖，便于换端口 / 远程部署） */
 const DT_BASE = process.env.DEEPTHINK_BASE || 'http://127.0.0.1:8899';
-/** 单次请求超时（毫秒） */
+/** 单次请求超时（毫秒）：轻量接口快速失败 */
 const DT_TIMEOUT_MS = 8_000;
+/**
+ * 聚合接口超时（毫秒）。
+ * `/api/quote` 在 Python 侧串行聚合格外/margin/lhb/5日资金流等十余个数据源，
+ * 东财偶发卡顿（实测 2.6s，最坏可超 8s）会让 8s 通用超时误杀整个交易台，
+ * 报「This operation was aborted」。这类接口单独放宽，避免偶发抖动变成页面不可用。
+ */
+const DT_AGGREGATE_TIMEOUT_MS = 20_000;
+/** 走聚合超时的接口路径（与 Python 侧 get_all 的重接口对应） */
+const DT_AGGREGATE_PATHS = new Set(['/api/quote', '/api/stock/full']);
 /** 连续失败多少次后熔断 */
 const DT_BREAKER_FAILS = 2;
 /** 熔断冷却时间（毫秒） */
@@ -25,8 +34,31 @@ const DT_KLINE_LIMIT_DEFAULT = 260;
 /** K 线最大根数（防止一次拉回全历史拖慢页面） */
 const DT_KLINE_LIMIT_MAX = 2000;
 
-/** 熔断器状态 */
-const breaker = { fails: 0, until: 0 };
+/**
+ * 熔断器状态（按接口路径隔离）。
+ * ------------------------------------------------------------------
+ * 之前是全局单熔断，踩过真实事故：
+ * 个股详情侧栏的 `/api/stock/full` 里某个字段（如 day_fund_5d）抓取失败 2 次，
+ * 就把整个 deepthink 代理熔断 30 秒 —— 连**此刻完全正常**的 `/api/quote`
+ * 都被挡住，原生分时交易台显示「深度分析服务暂时不可用」。
+ * 而深度分析 iframe 走 /dt/* 整站代理、不经过这里，所以同一时刻 iframe 能正常显示，
+ * 表现为「同一个股详情，一个能看一个不能看」。
+ *
+ * 按路径隔离后：一条字段抓取失败只熔断它自己，其余接口互不影响。
+ * 与 upstream.mjs 的「路径级熔断」口径保持一致。
+ */
+/** @type {Map<string, {fails:number, until:number}>} */
+const breakers = new Map();
+
+/** 取某路径的熔断状态（不存在则惰性创建） */
+function breakerFor(path) {
+  let b = breakers.get(path);
+  if (!b) {
+    b = { fails: 0, until: 0 };
+    breakers.set(path, b);
+  }
+  return b;
+}
 
 /**
  * 糖葫芦 secid → deepthink 代码。
@@ -62,16 +94,20 @@ export function fromDtCode(code) {
  * @returns {Promise<any>} 解析后的 JSON
  */
 async function call(path, params = {}) {
+  const breaker = breakerFor(path);
   if (breaker.until > Date.now()) {
     const left = Math.ceil((breaker.until - Date.now()) / 1000);
-    throw new Error(`深度分析服务暂时不可用（熔断中，约 ${left} 秒后自动重试）`);
+    throw new Error(`深度分析服务暂时不可用（${path} 熔断中，约 ${left} 秒后自动重试）`);
   }
   const url = new URL(path, DT_BASE);
   for (const [k, v] of Object.entries(params)) {
     if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
   }
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), DT_TIMEOUT_MS);
+  // 聚合接口串行拉十余个数据源，用更长超时；超时是偶发网络抖动，不应触发熔断
+  const timeoutMs = DT_AGGREGATE_PATHS.has(path) ? DT_AGGREGATE_TIMEOUT_MS : DT_TIMEOUT_MS;
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, timeoutMs);
   try {
     const res = await fetch(url.toString(), {
       signal: ctrl.signal,
@@ -83,8 +119,14 @@ async function call(path, params = {}) {
       throw new Error(String(body.error));
     }
     breaker.fails = 0;
+    breaker.until = 0;
     return body;
   } catch (e) {
+    if (timedOut) {
+      // 超时多为上游偶发卡顿，不是服务挂了：不计入熔断，让下一次请求立即重试
+      console.error('[deepthink] 请求超时: %s %sms', path, timeoutMs);
+      throw new Error(`深度分析服务响应超时（${path}，${timeoutMs / 1000}s），请重试`);
+    }
     breaker.fails += 1;
     if (breaker.fails >= DT_BREAKER_FAILS) {
       breaker.until = Date.now() + DT_BREAKER_COOLDOWN_MS;
@@ -152,7 +194,9 @@ export function getKline(secid, period = 'day', limit = DT_KLINE_LIMIT_DEFAULT) 
  * @param {string} date 交易日，可空
  */
 export function getMinute(secid, date = '') {
-  return call('/api/stock/minute', { code: toDtCode(secid), date });
+  // 修复：deepthink 暴露的是 /api/minute（带 date 走 get_minute_with_meta），
+  // 并无 /api/stock/minute（同义端点是 /api/stock/tick，返回 {items} 信封）。
+  return call('/api/minute', { code: toDtCode(secid), date });
 }
 
 /**

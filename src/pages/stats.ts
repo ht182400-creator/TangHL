@@ -5,10 +5,26 @@
 import { api } from '../core/api';
 import { el } from '../core/store';
 import { startPolling } from '../core/polling';
+import { DEFAULT_SORT, sortRows, type SortState } from '../core/tableSort';
+import { sortableThead, type SortColumn } from '../ui/sortableTable';
 import { fmtAmount, fmtOrDash, fmtPct, pctClass } from './table';
+
+/** 板块统计表列定义；「涨/跌」是派生列，按上涨家数排 */
+const BOARD_COLUMNS: SortColumn<string>[] = [
+  { key: 'name', label: '板块', dir: 'asc' },
+  { key: 'pct', label: '涨跌幅', dir: 'desc' },
+  { key: 'amount', label: '成交额', dir: 'desc' },
+  { key: 'upCount', label: '涨/跌', dir: 'desc' },
+  { key: 'leaderName', label: '领涨股', dir: 'asc' },
+];
+
+/** 板块表最多展示多少行 */
+const BOARD_LIMIT = 15;
 
 export async function render(host: HTMLElement): Promise<() => void> {
   const body = el('div');
+  /** 行业/概念板块表共用排序状态；放 render 作用域，轮询刷新后保留 */
+  let boardSort: SortState = { ...DEFAULT_SORT };
 
   async function load(): Promise<void> {
     body.replaceChildren(el('div', { class: 'empty' }, ['加载中…']));
@@ -50,24 +66,18 @@ export async function render(host: HTMLElement): Promise<() => void> {
           ]),
         ]);
 
-      const boardTable = (rows: typeof industry, title: string) =>
-        el('div', { class: 'card' }, [
-          el('div', { class: 'card__title' }, [title]),
-          el('div', { class: 'tbl-wrap' }, [
-            el('table', { class: 'tbl' }, [
-              el('thead', {}, [
-                el('tr', {}, [
-                  el('th', {}, ['板块']),
-                  el('th', {}, ['涨跌幅']),
-                  el('th', {}, ['成交额']),
-                  el('th', {}, ['涨/跌']),
-                  el('th', {}, ['领涨股']),
-                ]),
-              ]),
-              el(
-                'tbody',
-                {},
-                rows.slice(0, 15).map((b) =>
+      const boardTable = (rows: typeof industry, title: string) => {
+        const host = el('div');
+        const paint = () => {
+          host.replaceChildren(
+            el('div', { class: 'tbl-wrap' }, [
+              el('table', { class: 'tbl' }, [
+                sortableThead(BOARD_COLUMNS, boardSort, (next) => {
+                  boardSort = next;
+                  // 两张板块表共用状态：通过外部 paintAll 同步重绘（见下方赋值）
+                  paintAll();
+                }),
+                el('tbody', {}, sortRows(rows, boardSort).slice(0, BOARD_LIMIT).map((b) =>
                   el('tr', {}, [
                     el('td', {}, [b.name]),
                     el('td', { class: `num ${pctClass(b.pct)}` }, [fmtPct(b.pct)]),
@@ -75,11 +85,24 @@ export async function render(host: HTMLElement): Promise<() => void> {
                     el('td', { class: 'num' }, [`${b.upCount}/${b.downCount}`]),
                     el('td', {}, [`${b.leaderName} ${fmtPct(b.leaderPct)}`]),
                   ]),
-                ),
-              ),
+                )),
+              ]),
             ]),
-          ]),
-        ]);
+          );
+        };
+        return { card: el('div', { class: 'card' }, [
+          el('div', { class: 'card__title' }, [title]),
+          host,
+        ]), paint };
+      };
+      const industryTable = boardTable(industry, '行业板块');
+      const conceptTable = boardTable(concept, '概念板块');
+      // 两张表共用状态：点任一表头都通过这里同步重绘（回调闭包在点击时才求值）
+      let paintAll = () => undefined;
+      paintAll = () => {
+        industryTable.paint();
+        conceptTable.paint();
+      };
 
       body.replaceChildren(
         el('div', { class: 'grid grid--4', style: { marginBottom: '12px' } }, [
@@ -104,8 +127,9 @@ export async function render(host: HTMLElement): Promise<() => void> {
           bucket('涨幅前列', list.items.filter((q) => q.pct > 0).slice(0, 12), 'up'),
           bucket('跌幅前列', losers.items.filter((q) => q.pct < 0).slice(0, 12), 'down'),
         ]),
-        el('div', { class: 'grid grid--2' }, [boardTable(industry, '行业板块'), boardTable(concept, '概念板块')]),
+        el('div', { class: 'grid grid--2' }, [industryTable.card, conceptTable.card]),
       );
+      paintAll();
     } catch (e) {
       body.replaceChildren(el('div', { class: 'empty' }, [`加载失败：${(e as Error).message}`]));
     }

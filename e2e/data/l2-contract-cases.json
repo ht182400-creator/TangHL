@@ -1,0 +1,127 @@
+{
+  "schemaVersion": "1.0",
+  "note": "L2 契约/数值口径案例库。规则由 e2e/fixtures.ts 的 evaluateRules 解释执行；断言真实 API 的结构与数值口径，不断言易变的行情具体值。",
+  "cases": [
+    {
+      "id": "L2-C01",
+      "name": "健康检查：状态与服务时间戳",
+      "endpoint": "/api/health",
+      "rules": [
+        { "path": "ok", "op": "eq", "value": true },
+        { "path": "service", "op": "type", "value": "string" },
+        { "path": "time", "op": "gt", "value": 0 }
+      ]
+    },
+    {
+      "id": "L2-C02",
+      "name": "档位配置：档位齐全且额度非负",
+      "endpoint": "/api/tiers",
+      "rules": [
+        { "path": "", "op": "len_min", "value": 4 },
+        {
+          "path": "",
+          "op": "each",
+          "rules": [
+            { "path": "id", "op": "type", "value": "string" },
+            { "path": "name", "op": "type", "value": "string" },
+            { "path": "price.monthly", "op": "gte", "value": 0 },
+            { "path": "quota.klineBars", "op": "gte", "value": 0 },
+            { "path": "quota.alertsPerSymbol", "op": "gte", "value": 0 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "L2-C03",
+      "name": "行情列表：记录数、价格与涨跌幅口径",
+      "endpoint": "/api/list?board=hs&size=5",
+      "rules": [
+        { "path": "total", "op": "gt", "value": 0 },
+        { "path": "items", "op": "len_min", "value": 1 },
+        {
+          "path": "items",
+          "op": "each",
+          "rules": [
+            { "path": "code", "op": "type", "value": "string" },
+            { "path": "price", "op": "gt", "value": 0 },
+            { "path": "high", "op": "cross_gte", "other": "low" },
+            { "path": "high", "op": "cross_gte", "other": "price" },
+            { "path": "pct", "op": "between", "min": -100, "max": 100 },
+            { "path": "marketCap", "op": "gte", "value": 0 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "L2-C04",
+      "name": "K线：OHLC 几何关系与成交量非负",
+      "endpoint": "/api/kline?secid=0.000001&klt=101&fqt=1&lmt=5",
+      "rules": [
+        { "path": "bars", "op": "len_min", "value": 1 },
+        {
+          "path": "bars",
+          "op": "each",
+          "rules": [
+            { "path": "t", "op": "gt", "value": 0 },
+            { "path": "open", "op": "gt", "value": 0 },
+            { "path": "high", "op": "cross_gte", "other": "open" },
+            { "path": "high", "op": "cross_gte", "other": "close" },
+            { "path": "close", "op": "cross_gte", "other": "low" },
+            { "path": "volume", "op": "gte", "value": 0 },
+            { "path": "amount", "op": "gte", "value": 0 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "L2-C05",
+      "name": "板块列表：字段齐全与资金流数值合法",
+      "endpoint": "/api/boards",
+      "rules": [
+        { "path": "", "op": "len_min", "value": 1 },
+        {
+          "path": "",
+          "op": "each",
+          "rules": [
+            { "path": "secid", "op": "type", "value": "string" },
+            { "path": "code", "op": "type", "value": "string" },
+            { "path": "name", "op": "type", "value": "string" },
+            { "path": "pct", "op": "between", "min": -100, "max": 100 },
+            { "path": "mainNetInflow", "op": "nullable_number" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "L2-C06",
+      "name": "深度分析引擎状态：端口与就绪标志",
+      "endpoint": "/api/dt/engine",
+      "rules": [
+        { "path": "prefix", "op": "type", "value": "string" },
+        { "path": "port", "op": "gt", "value": 0 },
+        { "path": "ready", "op": "type", "value": "boolean" },
+        { "path": "managed", "op": "type", "value": "boolean" }
+      ]
+    },
+    {
+      "id": "L2-C07",
+      "name": "HTTP 语义：不存在接口返回 404 且带错误信息",
+      "endpoint": "/api/__not_exist__",
+      "expectStatus": 404,
+      "rules": [
+        { "path": "message", "op": "type", "value": "string" }
+      ]
+    },
+    {
+      "id": "L2-C08",
+      "name": "HTTP 语义：方法错误返回 405 且带 Allow 头",
+      "endpoint": "/api/health",
+      "method": "POST",
+      "expectStatus": 405,
+      "expectHeader": { "name": "allow", "op": "contains", "value": "GET" },
+      "rules": [
+        { "path": "message", "op": "type", "value": "string" }
+      ]
+    }
+  ]
+}

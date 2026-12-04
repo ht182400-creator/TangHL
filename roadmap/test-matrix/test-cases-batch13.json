@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "1.0",
+  "snapshotDate": "2026-12-04",
+  "note": "第十三批 15 项：IMP-004 第四批 A 组（e2e/17-imp004-batch4a.spec.ts），案例库 e2e/data/imp004-batch4a.json。",
+  "cases": [
+    { "id": "R01", "file": "17-imp004-batch4a.spec.ts", "title": "布局页行情列表 12 列", "covers": ["layout.T01@0"] },
+    { "id": "R02", "file": "17-imp004-batch4a.spec.ts", "title": "布局页标题选股弹窗", "covers": ["layout.M03@1", "layout.A04@1"] },
+    { "id": "R03", "file": "17-imp004-batch4a.spec.ts", "title": "布局页关闭窗格", "covers": ["layout.A05@1"] },
+    { "id": "R04", "file": "17-imp004-batch4a.spec.ts", "title": "布局页表行单击载入目标窗格", "covers": ["layout.A07@1"] },
+    { "id": "R05", "file": "17-imp004-batch4a.spec.ts", "title": "布局页自选侧栏切换", "covers": ["layout.A12@1"] },
+    { "id": "R06", "file": "17-imp004-batch4a.spec.ts", "title": "布局页四个下拉切换", "covers": ["layout.A13@1"] },
+    { "id": "R07", "file": "17-imp004-batch4a.spec.ts", "title": "筛选页添加条件额度校验", "covers": ["screener.A04@1"] },
+    { "id": "R08", "file": "17-imp004-batch4a.spec.ts", "title": "筛选页 Agent 生成条件", "covers": ["screener.A06@1"] },
+    { "id": "R09", "file": "17-imp004-batch4a.spec.ts", "title": "自选页表格 12 列", "covers": ["watchlist.T01@0"] },
+    { "id": "R10", "file": "17-imp004-batch4a.spec.ts", "title": "自选页添加标的 prompt", "covers": ["watchlist.A03@1"] },
+    { "id": "R11", "file": "17-imp004-batch4a.spec.ts", "title": "RRG 分析单帧时间输入", "covers": ["rrgAnalytics.I01@1", "rrgAnalytics.A04@1"] },
+    { "id": "R12", "file": "17-imp004-batch4a.spec.ts", "title": "RRG 分析统计表 11 列", "covers": ["rrgAnalytics.T01@0"] },
+    { "id": "R13", "file": "17-imp004-batch4a.spec.ts", "title": "RRG 分析分段切换", "covers": ["rrgAnalytics.A01@1"] },
+    { "id": "R14", "file": "17-imp004-batch4a.spec.ts", "title": "RRG 分析统计表行选中", "covers": ["rrgAnalytics.A05@1"] },
+    { "id": "R15", "file": "17-imp004-batch4a.spec.ts", "title": "投研板块行切全景", "covers": ["research.A03@1"] }
+  ]
+}

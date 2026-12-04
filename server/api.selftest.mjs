@@ -242,8 +242,14 @@ function check(name, cond, extra = '') {
     const r = await fetch(`${BASE}/api/list?board=all&sort=amount&size=500`);
     const j = await r.json();
     const n = Array.isArray(j.items) ? j.items.length : 0;
+    // IMP-005：上游限流/封禁时可能只返回个位数条目，这不是产品截断缺陷。
+    // 按「不依赖上游可用性」原则：n 明显异常（<100）记 SKIP；
+    // n 接近 500 但仍不足（>=100）才判为产品静默截断。
+    const UPSTREAM_HEALTHY_MIN = 100;
     if (!n) {
       details.push('· 跳过大页列表在线校验（列表为空 / 服务未运行）');
+    } else if (n < UPSTREAM_HEALTHY_MIN) {
+      details.push(`· 跳过大页列表在线校验（上游仅返回 ${n} 条，疑似限流/封禁）`);
     } else {
       check(
         '列表：请求 500 条就应返回 500 条（上游单页上限不再造成截断）',

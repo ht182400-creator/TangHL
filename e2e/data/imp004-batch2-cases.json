@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "1.0",
+  "snapshotDate": "2026-12-04",
+  "note": "IMP-004 第二批 12 项：指针模拟交互（e2e/15-imp004-batch2.spec.ts）。含 hover / 双击 / 拖拽 / resize；需 mock 的项在 cases 中声明 endpoint。定位器来自 code-explorer 源码实证。",
+  "cases": [
+    { "id": "P01", "title": "首页热力缩略块 hover 显示 tooltip 并移出隐藏", "page": "home", "action": "thumbHover", "covers": ["home.A01@1"] },
+    { "id": "P02", "title": "布局页竖分隔条 pointer 拖拽改变窗格宽度", "page": "layout", "action": "splitResize", "covers": ["layout.A14@1"] },
+    { "id": "P03", "title": "布局页表行双击进入个股详情", "page": "layout", "action": "layoutRowDbl", "covers": ["layout.A08@1"] },
+    { "id": "P04", "title": "布局页表行拖拽到另一窗格", "page": "layout", "action": "layoutRowDrag", "covers": ["layout.A09@1"] },
+    { "id": "P05", "title": "布局页左轨磁贴拖入窗格", "page": "layout", "action": "tileDrag", "covers": ["layout.A03@1"] },
+    { "id": "P06", "title": "RRG 分析 2D 轨迹视口变化重绘", "page": "rrgAnalytics", "action": "raResize", "covers": ["rrgAnalytics.A09@1"] },
+    { "id": "P07", "title": "资金流向四象限视口变化重绘", "page": "capitalFlow", "action": "cfResize", "covers": ["capitalFlow.A03@1"] },
+    { "id": "P08", "title": "个股 K线画布视口变化重绘", "page": "stock", "action": "stockResize", "covers": ["stock.A10@1"] },
+    { "id": "P09", "title": "节奏页涨停梯队行双击进入个股", "page": "rhythm", "action": "rhythmRowDbl", "covers": ["rhythm.A02@1"] },
+    { "id": "P10", "title": "投研行业全景成分股双击进入个股", "page": "research", "action": "researchRowDbl", "covers": ["research.A04@1"] },
+    { "id": "P11", "title": "公共表格行双击回调（布局页列表窗格）", "page": "layout", "action": "tableRowDbl", "covers": ["table.A02@1"] },
+    { "id": "P12", "title": "交易台内嵌 K线双击历史分时弹窗", "page": "desk", "action": "histMinute", "covers": ["tradeDeskKline.A04@1"] }
+  ]
+}

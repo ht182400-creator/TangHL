@@ -5,7 +5,19 @@
 import { api } from '../core/api';
 import { el } from '../core/store';
 import { startPolling } from '../core/polling';
+import { DEFAULT_SORT, sortRows, type SortState } from '../core/tableSort';
+import { sortableThead, type SortColumn } from '../ui/sortableTable';
 import { fmtAmount, fmtPct, pctClass } from './table';
+
+/** 资金监控板块表列定义；缺失的主力净流入排末尾，不冒充 0 */
+const BOARD_COLUMNS: SortColumn<string>[] = [
+  { key: 'name', label: '板块', dir: 'asc' },
+  { key: 'pct', label: '涨跌幅', dir: 'desc' },
+  { key: 'mainNetInflow', label: '主力净流入', dir: 'desc' },
+  { key: 'amount', label: '成交额', dir: 'desc' },
+  { key: 'upCount', label: '涨/跌家数', dir: 'desc' },
+  { key: 'leaderName', label: '领涨股', dir: 'asc' },
+];
 
 export async function render(host: HTMLElement): Promise<() => void> {
   const body = el('div');
@@ -26,25 +38,19 @@ export async function render(host: HTMLElement): Promise<() => void> {
       const top = sorted.slice(0, 20);
       const bottom = [...sorted].reverse().slice(0, 10);
 
-      const boardTable = (rows: typeof boards, title: string) =>
-        el('div', { class: 'card' }, [
-          el('div', { class: 'card__title' }, [title]),
-          el('div', { class: 'tbl-wrap' }, [
-            el('table', { class: 'tbl' }, [
-              el('thead', {}, [
-                el('tr', {}, [
-                  el('th', {}, ['板块']),
-                  el('th', {}, ['涨跌幅']),
-                  el('th', {}, ['主力净流入']),
-                  el('th', {}, ['成交额']),
-                  el('th', {}, ['涨/跌家数']),
-                  el('th', {}, ['领涨股']),
-                ]),
-              ]),
-              el(
-                'tbody',
-                {},
-                rows.map((b) =>
+      // 两张表数据不同（净流入前列 / 后列），各自独立维护排序状态
+      const boardTable = (rows: typeof boards, title: string) => {
+        let state: SortState = { ...DEFAULT_SORT };
+        const host = el('div');
+        const paint = () => {
+          host.replaceChildren(
+            el('div', { class: 'tbl-wrap' }, [
+              el('table', { class: 'tbl' }, [
+                sortableThead(BOARD_COLUMNS, state, (next) => {
+                  state = next;
+                  paint();
+                }),
+                el('tbody', {}, sortRows(rows, state).map((b) =>
                   el('tr', {}, [
                     el('td', {}, [b.name]),
                     el('td', { class: `num ${pctClass(b.pct)}` }, [fmtPct(b.pct)]),
@@ -57,11 +63,18 @@ export async function render(host: HTMLElement): Promise<() => void> {
                     el('td', { class: 'num' }, [`${b.upCount}/${b.downCount}`]),
                     el('td', {}, [`${b.leaderName} ${fmtPct(b.leaderPct)}`]),
                   ]),
-                ),
-              ),
+                )),
+              ]),
             ]),
-          ]),
+          );
+        };
+        const card = el('div', { class: 'card' }, [
+          el('div', { class: 'card__title' }, [title]),
+          host,
         ]);
+        paint();
+        return card;
+      };
 
       const children: HTMLElement[] = [];
       if (!hasFlow) {

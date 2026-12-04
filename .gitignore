@@ -17,3 +17,15 @@ logs/
 # 系统文件
 .DS_Store
 Thumbs.db
+
+# 覆盖率测试临时 bundle
+.cov/
+.cov-json/
+
+# 根目录调试截图（docs/screenshots 下的正式截图仍入库）
+/*.png
+
+e2e-report/
+test-results/
+.api.err
+.vite.err

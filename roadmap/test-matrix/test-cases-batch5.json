@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "1.0",
+  "snapshotDate": "2026-12-04",
+  "note": "第五批 13 项 E2E（e2e/07-remaining-controls.spec.ts）的功能点追踪矩阵。",
+  "cases": [
+    { "id": "R01", "file": "07-remaining-controls.spec.ts", "title": "布局页按钮/下拉/图表全集", "covers": ["layout.B01-B07@0", "layout.S01-S04@0", "layout.C01-C03@0"] },
+    { "id": "R02", "file": "07-remaining-controls.spec.ts", "title": "布局页排法缩略图与模板 chip", "covers": ["layout.A10@1", "layout.A11@1"] },
+    { "id": "R03", "file": "07-remaining-controls.spec.ts", "title": "相对轮动速度分段与周期按钮", "covers": ["rrg.B02-B04@0"] },
+    { "id": "R04", "file": "07-remaining-controls.spec.ts", "title": "轮动分析视图/排序/排名/速度分段", "covers": ["rrgAnalytics.B02-B05@0", "rrgAnalytics.B11-B21@0"] },
+    { "id": "R05", "file": "07-remaining-controls.spec.ts", "title": "轮动分析统计表行选中与时间矩阵跳帧", "covers": ["rrgAnalytics.C02@1", "rrgAnalytics.A06@1"] },
+    { "id": "R06", "file": "07-remaining-controls.spec.ts", "title": "资金监控/资金流向/节奏/龙虎榜/统计刷新与表格", "covers": ["capital.B01@0", "capital.T01-T02@0", "capitalFlow.B03@0", "capitalFlow.T01-T02@0", "rhythm.B01@0", "rhythm.T01@0", "dragon.B01@0", "dragon.T01@0", "stats.B01@0", "stats.T01-T04@0"] },
+    { "id": "R07", "file": "07-remaining-controls.spec.ts", "title": "投研检索输入/行业下拉/四张表格", "covers": ["research.I01@0", "research.S01@0", "research.T01-T04@0"] },
+    { "id": "R08", "file": "07-remaining-controls.spec.ts", "title": "资讯无链接卡片展开摘要", "covers": ["news.A02@1"] },
+    { "id": "R09", "file": "07-remaining-controls.spec.ts", "title": "笔记标签输入与新建按钮", "covers": ["notes.I02@1", "notes.B02@1"] },
+    { "id": "R10", "file": "07-remaining-controls.spec.ts", "title": "我的登录表单按钮与输入框", "covers": ["me.B01-B02@0", "me.I01-I02@0", "me.A01-A02@0"] },
+    { "id": "R11", "file": "07-remaining-controls.spec.ts", "title": "个股自选切换与脚本指标按钮", "covers": ["stock.B03@1", "stock.B05@1"] },
+    { "id": "R12", "file": "07-remaining-controls.spec.ts", "title": "个股侧栏财务面板十个子页", "covers": ["dtFinance.B01-B10@1", "dtFinance.T01-T07@0", "dtFinance.C01-C08@0", "dtFinance.A01@1"] },
+    { "id": "R13", "file": "07-remaining-controls.spec.ts", "title": "深度分析刷新按钮点击", "covers": ["deepthink.B01@1", "deepthink.A01@1"] }
+  ]
+}

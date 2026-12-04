@@ -1,0 +1,155 @@
+{
+  "schemaVersion": "1.0",
+  "snapshotDate": "2026-12-04",
+  "note": "IMP-004 第四批 B 组 18 项：backtest/stock/drawing/agent/dtExtra/dtMarket/tradeDeskTools。dtExtra.C01 基线声明 sparkline×3 但源码只有 2 处，按真实源码断言并登记观察项。",
+  "cases": [
+    {
+      "id": "S01",
+      "title": "回测逐笔交易 7 列",
+      "page": "backtest",
+      "action": "btTradesCols",
+      "covers": [
+        "backtest.T01@0"
+      ]
+    },
+    {
+      "id": "S02",
+      "title": "回测标的 chip 搜索",
+      "page": "backtest",
+      "action": "btSymbolChip",
+      "covers": [
+        "backtest.A02@1"
+      ]
+    },
+    {
+      "id": "S03",
+      "title": "回测 AI 生成策略",
+      "page": "backtest",
+      "action": "btAiGenerate",
+      "covers": [
+        "backtest.A04@1",
+        "backtest.I06@1"
+      ]
+    },
+    {
+      "id": "S04",
+      "title": "回测开始回测",
+      "page": "backtest",
+      "action": "btStart",
+      "covers": [
+        "backtest.A05@1"
+      ]
+    },
+    {
+      "id": "S05",
+      "title": "回测表头排序",
+      "page": "backtest",
+      "action": "btSort",
+      "covers": [
+        "backtest.A07@1"
+      ]
+    },
+    {
+      "id": "S06",
+      "title": "回测建议资金重跑",
+      "page": "backtest",
+      "action": "btRerun",
+      "covers": [
+        "backtest.A08@1"
+      ]
+    },
+    {
+      "id": "S07",
+      "title": "个股 F10/财务/龙虎榜迷你表",
+      "page": "stock",
+      "action": "stockMiniTables",
+      "covers": [
+        "stock.T01@0",
+        "stock.T02@0",
+        "stock.T03@0"
+      ]
+    },
+    {
+      "id": "S08",
+      "title": "个股 K线周期下拉切换",
+      "page": "stock",
+      "action": "stockSelects",
+      "covers": [
+        "stock.A02@1"
+      ]
+    },
+    {
+      "id": "S09",
+      "title": "个股脚本指标弹窗",
+      "page": "stock",
+      "action": "stockScript",
+      "covers": [
+        "stock.A03@1"
+      ]
+    },
+    {
+      "id": "S10",
+      "title": "个股加入/移出自选",
+      "page": "stock",
+      "action": "stockWatch",
+      "covers": [
+        "stock.A04@1"
+      ]
+    },
+    {
+      "id": "S11",
+      "title": "绘图页工具 chip 切换",
+      "page": "drawing",
+      "action": "drawingTool",
+      "covers": [
+        "drawing.A01@1"
+      ]
+    },
+    {
+      "id": "S12",
+      "title": "Agent 保存为脚本指标",
+      "page": "agent",
+      "action": "agentSaveScript",
+      "covers": [
+        "agent.B03@1"
+      ]
+    },
+    {
+      "id": "S13",
+      "title": "个股扩展 sparkline",
+      "page": "stock",
+      "action": "dtExtraSparkline",
+      "covers": [
+        "dtExtra.C01@0",
+        "dtExtra.C02@0"
+      ]
+    },
+    {
+      "id": "S14",
+      "title": "公告弹窗遮罩关闭",
+      "page": "stock",
+      "action": "dtExtraMaskClose",
+      "covers": [
+        "dtExtra.A02@1"
+      ]
+    },
+    {
+      "id": "S15",
+      "title": "近5日主力 SVG",
+      "page": "stock",
+      "action": "dtMarketSvg",
+      "covers": [
+        "dtMarket.C01@0"
+      ]
+    },
+    {
+      "id": "S16",
+      "title": "交易台资金流明细 6 列",
+      "page": "desk",
+      "action": "deskFundDetail",
+      "covers": [
+        "tradeDeskTools.T01@1"
+      ]
+    }
+  ]
+}

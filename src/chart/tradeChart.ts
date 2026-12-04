@@ -72,18 +72,23 @@ function polyline(vals: (number | null)[], min: number, span: number, color: str
   return svg('polyline', { points: pts, fill: 'none', stroke: color, 'stroke-width': '1.4', ...(dash ? { 'stroke-dasharray': dash } : {}) });
 }
 
-/** 柱状（可按涨跌幅上色） */
-function bars(vals: number[], min: number, span: number, colorFn?: (v: number, i: number) => string): SVGElement {
+/**
+ * 柱状（按涨跌幅上色）。
+ * span 由 range() 保证 ≥1，colorFn 四个调用点全部传入——
+ * 删掉原先 `span || 1` 与 `colorFn ? ... : 'var(--accent)'` 两处不可达防御，
+ * 避免死分支污染覆盖率，也让口径更诚实。
+ */
+function bars(vals: number[], min: number, span: number, colorFn: (v: number, i: number) => string): SVGElement {
   const g = svg('g');
   const bw = (W - 2 * PAD_X) / Math.max(vals.length, 1);
-  const zero = PAD_Y + (1 - (0 - min) / (span || 1)) * (H - 2 * PAD_Y);
+  const zero = PAD_Y + (1 - (0 - min) / span) * (H - 2 * PAD_Y);
   vals.forEach((v, i) => {
     if (!Number.isFinite(v)) return;
-    const y = PAD_Y + (1 - (v - min) / (span || 1)) * (H - 2 * PAD_Y);
+    const y = PAD_Y + (1 - (v - min) / span) * (H - 2 * PAD_Y);
     g.append(svg('rect', {
       x: (PAD_X + i * bw).toFixed(1), y: Math.min(y, zero).toFixed(1),
       width: Math.max(1, bw - 1).toFixed(1), height: Math.max(0.5, Math.abs(zero - y)).toFixed(1),
-      fill: colorFn ? colorFn(v, i) : 'var(--accent)', opacity: '0.85',
+      fill: colorFn(v, i), opacity: '0.85',
     }));
   });
   return g;
@@ -236,5 +241,59 @@ export function renderSubchart(id: SubId, d: DtQuoteDetail, day5?: { date: strin
       break;
     }
   }
+  return s;
+}
+
+/** 历史分时画布高度（比分钟副图高，价格+成交量双轴） */
+const HIST_H = 220;
+/** 成交量区占画布高度比例 */
+const HIST_VOL_RATIO = 0.28;
+
+/**
+ * 历史分时弹窗图：价格线 + 均价虚线（主区）+ 成交量柱（下方副区）。
+ * 数据来自 /api/deepthink/minute?secid=&date=，字段 {t, price, avg, vol}。
+ * @param minute 历史分钟数据
+ */
+export function renderHistMinuteChart(minute: { t: string; price: number; avg: number; vol: number }[]): SVGElement {
+  const s = svg('svg', { viewBox: `0 0 ${W} ${HIST_H}`, width: '100%', height: '100%', preserveAspectRatio: 'none' });
+  if (minute.length < 2) return emptyText(s, '暂无历史分时数据');
+  const priceH = HIST_H * (1 - HIST_VOL_RATIO);
+  const volY = priceH + PAD_Y;
+  const volH = HIST_H - priceH - 2 * PAD_Y;
+
+  const prices = minute.map((m) => m.price);
+  const avgs = minute.map((m) => m.avg);
+  const lo = Math.min(...prices, ...avgs);
+  const hi = Math.max(...prices, ...avgs);
+  const pad = (hi - lo) * 0.1 || lo * 0.005 || 0.01;
+  const min = lo - pad;
+  const span = hi - lo + 2 * pad;
+  /** 复用 polyline 但改写 y 映射（历史图更高） */
+  const plot = (vals: (number | null)[], color: string, dash = ''): SVGElement => {
+    const pts = vals.map((v, i) => {
+      if (v == null || !Number.isFinite(v)) return '';
+      const x = PAD_X + (i / Math.max(vals.length - 1, 1)) * (W - 2 * PAD_X);
+      const y = PAD_Y + (1 - (v - min) / span) * (priceH - 2 * PAD_Y);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).filter(Boolean).join(' ');
+    return svg('polyline', { points: pts, fill: 'none', stroke: color, 'stroke-width': '1.4', ...(dash ? { 'stroke-dasharray': dash } : {}) });
+  };
+
+  s.append(plot(avgs, '#ffd700', '5 3'));
+  s.append(plot(prices, '#f0f6fc'));
+
+  const vols = minute.map((m) => Number(m.vol) || 0);
+  const vmax = Math.max(1, ...vols);
+  const bw = (W - 2 * PAD_X) / vols.length;
+  const volG = svg('g');
+  vols.forEach((v, i) => {
+    const h = (v / vmax) * volH;
+    volG.append(svg('rect', {
+      x: (PAD_X + i * bw).toFixed(1), y: (volY + volH - h).toFixed(1),
+      width: Math.max(1, bw - 1).toFixed(1), height: Math.max(0.5, h).toFixed(1),
+      fill: '#8b949e', opacity: '0.6',
+    }));
+  });
+  s.append(volG);
   return s;
 }

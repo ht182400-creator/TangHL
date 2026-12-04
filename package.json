@@ -13,12 +13,25 @@
     "start": "node server/index.mjs --serve-dist",
     "typecheck": "tsc --noEmit",
     "selftest": "node tools/selftest.mjs",
-    "test": "node --test tools/*.test.mjs"
+    "test": "node --test tools/*.test.mjs",
+    "coverage": "node tools/check-coverage.mjs",
+    "test:matrix": "node tools/check-e2e-matrix.mjs",
+    "test:contract": "playwright test e2e/10-l2-contract.spec.ts --reporter=list",
+    "test:l2": "playwright test e2e/10-l2-contract.spec.ts e2e/11-l2-ui-values.spec.ts --reporter=list",
+    "test:smoke": "playwright test e2e/01-shell.spec.ts e2e/02-pages-free.spec.ts --reporter=list",
+    "test:regression": "playwright test e2e/03-stock-desk.spec.ts e2e/05-functional-matrix.spec.ts e2e/08-remaining-interactions.spec.ts e2e/12-l1l3-reinforce.spec.ts --reporter=list",
+    "test:all": "npm test && npm run coverage && npm run selftest && npm run typecheck && npm run test:matrix && npm run test:full",
+    "test:full": "playwright test",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:stable": "playwright test --grep-invert \"@quarantine\" --reporter=list",
+    "test:flaky:track": "node tools/flaky-tracker.mjs"
   },
   "devDependencies": {
-    "typescript": "^5.6.3",
-    "vite": "^5.4.10",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^22.9.0",
     "concurrently": "^9.1.0",
-    "@types/node": "^22.9.0"
+    "typescript": "^5.6.3",
+    "vite": "^5.4.10"
   }
 }

@@ -7,6 +7,7 @@ import { el, store, toast } from '../core/store';
 import { openStock } from '../core/nav';
 import { startPolling } from '../core/polling';
 import { subscribeQuotes } from '../core/quoteStream';
+import { DEFAULT_SORT, type SortState } from '../core/tableSort';
 import { renderQuoteTable } from './table';
 
 export async function render(host: HTMLElement): Promise<() => void> {
@@ -14,9 +15,29 @@ export async function render(host: HTMLElement): Promise<() => void> {
   /** SSE 推送订阅与轮询兜底（applyLive 统一管理，随分组切换重建） */
   let stopStream: (() => void) | null = null;
   let stopPoll: (() => void) | null = null;
+  /** 自选表排序状态；SSE 推送重绘时沿用，不会被重置 */
+  let tableSort: SortState = { ...DEFAULT_SORT };
 
   const groupBar = el('div', { class: 'row' });
   const tableHost = el('div');
+
+  /** 渲染自选表；点表头与 SSE 推送都走这里，排序状态统一 */
+  function paintTable(quotes: Parameters<typeof renderQuoteTable>[0]): void {
+    tableHost.replaceChildren(
+      renderQuoteTable(quotes, {
+        watchable: true,
+        // 点行 = 打开该股 K 线详情；取消自选请点行首的 ☆（行内按钮，不冒泡）
+        onRow: (q) => openStock(q.secid),
+        clientSort: {
+          state: tableSort,
+          onSort: (next) => {
+            tableSort = next;
+            paintTable(quotes);
+          },
+        },
+      }),
+    );
+  }
 
   function renderGroups(): void {
     groupBar.replaceChildren();
@@ -83,13 +104,7 @@ export async function render(host: HTMLElement): Promise<() => void> {
     tableHost.replaceChildren(el('div', { class: 'empty' }, ['加载中…']));
     try {
       const quotes = await api.getQuotes(secids);
-      tableHost.replaceChildren(
-        renderQuoteTable(quotes, {
-          watchable: true,
-          // 点行 = 打开该股 K 线详情；取消自选请点行首的 ☆（行内按钮，不冒泡）
-          onRow: (q) => openStock(q.secid),
-        }),
-      );
+      paintTable(quotes);
     } catch (e) {
       tableHost.replaceChildren(el('div', { class: 'empty' }, [`加载失败：${(e as Error).message}`]));
     }
@@ -110,14 +125,7 @@ export async function render(host: HTMLElement): Promise<() => void> {
     if (!secids.length) return; // 空分组无需订阅
     stopStream = subscribeQuotes(
       secids,
-      (quotes) => {
-        tableHost.replaceChildren(
-          renderQuoteTable(quotes, {
-            watchable: true,
-            onRow: (q) => openStock(q.secid),
-          }),
-        );
-      },
+      (quotes) => paintTable(quotes),
       () => {
         // SSE 不可用（端点失败/代理断流）→ 回退轮询兜底
         stopPoll = startPolling(() => void refresh(), 15_000, 'watchlist');

@@ -4,31 +4,14 @@
 
 import { api } from '../core/api';
 import { el, store, toast } from '../core/store';
+import { sortRows, sortValue, type SortState } from '../core/tableSort';
+import { sortableThead, type SortColumn } from '../ui/sortableTable';
 import type { QuoteColumnConfig } from '../core/store';
 import type { Quote } from '../core/types';
 
-export const fmtPct = (v: number): string => `${v >= 0 ? '+' : ''}${(Number(v) || 0).toFixed(2)}%`;
-export const fmtNum = (v: number, d = 2): string => (Number(v) || 0).toFixed(d);
-
-/**
- * 缺失值渲染：上游不可用时显示「—」。
- * 不能用 0 冒充——0 会被读成「今天没人上涨 / 涨停 0 家」这种真实结论。
- */
-export const fmtOrDash = (v: number | null | undefined, d = 2, suffix = ''): string =>
-  v === null || v === undefined || !Number.isFinite(v) ? '—' : `${Number(v).toFixed(d)}${suffix}`;
-
-export function fmtAmount(v: number | null | undefined): string {
-  // 缺失（指数无「成交额」概念、上游没给）显示「—」，不能用 0 冒充
-  if (v === null || v === undefined || !Number.isFinite(v)) return '—';
-  const n = Number(v);
-  const abs = Math.abs(n);
-  if (abs >= 1e12) return `${(n / 1e12).toFixed(2)}万亿`;
-  if (abs >= 1e8) return `${(n / 1e8).toFixed(2)}亿`;
-  if (abs >= 1e4) return `${(n / 1e4).toFixed(2)}万`;
-  return n.toFixed(0);
-}
-
-export const pctClass = (v: number): string => (v > 0 ? 'up' : v < 0 ? 'down' : 'flat');
+// 格式化口径集中在 core/format.ts；这里导入供本文件使用并重导出，保持既有 import 路径不变
+import { fmtPct, fmtNum, fmtOrDash, fmtAmount, pctClass } from '../core/format';
+export { fmtPct, fmtNum, fmtOrDash, fmtAmount, pctClass };
 
 export interface Column {
   key: string;
@@ -95,6 +78,32 @@ export interface QuoteTableOptions {
    * 两者不是同一指标，必须在表头上标出来，否则用户会把两套口径当成同一列比较。
    */
   degraded?: boolean;
+  /**
+   * 前端排序配置。不传则表头不可点（用于服务端排序/分页的行情列表）。
+   * `state` 为当前排序状态，`onSort` 由调用方更新状态并重绘表格。
+   */
+  clientSort?: { state: SortState; onSort: (next: SortState) => void };
+}
+
+/** 把行情列定义转成可排序表头列；派生列 amplitude 需自定义取值 */
+function quoteSortColumns(cols: Column[]): SortColumn<string>[] {
+  return cols.map((c) => ({
+    key: c.key,
+    label: c.label,
+    // 名称文本升序；涨跌幅等数值列降序
+    dir: c.key === 'name' || c.key === 'leaderName' ? 'asc' : 'desc',
+    sortable: c.sort !== false,
+  }));
+}
+
+/** 行情表排序取值：amplitude 是派生字段，其余直接取列值 */
+function quoteSortValue(q: Quote, key: string): string | number | null {
+  if (key === 'amplitude') {
+    const denom = Math.max(q.prevClose, 0.0001);
+    const v = ((q.high - q.low) / denom) * 100;
+    return Number.isFinite(v) ? v : null;
+  }
+  return sortValue(q, key);
 }
 
 /**
@@ -117,24 +126,22 @@ export function renderQuoteTable(rows: Quote[], opts: QuoteTableOptions = {}): H
   const degraded = opts.degraded ?? rows.some((r) => r.degraded === true);
   const labelOf = (c: Column): string =>
     (degraded ? degradedCaliberLabel(c.key, rows) : undefined) ?? c.label;
-  const thead = el('thead', {}, [
-    el(
-      'tr',      {},
-      cols.map((c) =>
-        el('th', { style: c.width ? { width: c.width } : undefined }, [
-          opts.watchable ? '' : '',
-          labelOf(c),
-        ]),
-      ),
-    ),
-  ]);
+  // 前端排序：只有传了 sort 配置才启用（行情列表走服务端排序，不能只排当前页）
+  const ordered = opts.clientSort ? sortRows(rows, opts.clientSort.state, quoteSortValue) : rows;
+  const thead = opts.clientSort
+    ? sortableThead(quoteSortColumns(cols), opts.clientSort.state, opts.clientSort.onSort)
+    : el('thead', {}, [
+        el('tr', {}, cols.map((c) =>
+          el('th', { style: c.width ? { width: c.width } : undefined }, [labelOf(c)]),
+        )),
+      ]);
 
   const tbody = el('tbody');
   if (!rows.length) {
     tbody.append(el('tr', {}, [el('td', { colspan: String(cols.length) }, [el('div', { class: 'empty' }, [opts.emptyText ?? '暂无数据'])])]));
   }
 
-  for (const q of rows) {
+  for (const q of ordered) {
     const tr = el('tr', {
       onclick: () => opts.onRow?.(q),
       ondblclick: () => opts.onRowDbl?.(q),

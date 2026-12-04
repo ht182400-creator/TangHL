@@ -40,6 +40,7 @@ import { buildChartSpec } from '../chart/plan';
 import { INDICATORS } from '../indicators/registry';
 import { multiSelect } from '../ui/multiselect';
 import { openScriptPanel } from '../ui/scriptPanel';
+import { DEFAULT_SORT, type SortState } from '../core/tableSort';
 import { fmtOrDash, renderQuoteTable } from './table';
 // P2-5 拆分：窗格语义 / 树操作纯函数在 layout/panes.ts，弹窗选择器在 layout/pickers.ts
 import {
@@ -662,15 +663,48 @@ export async function render(host: HTMLElement): Promise<() => void> {
       const quotes = await api.getQuotes(secids.slice(0, 40));
       // 记下名称，选股弹窗的「我的自选」才能显示中文名而不是代码
       for (const q of quotes) paneNamesCache[q.secid] = q.name;
-      const table = renderQuoteTable(quotes, {
-        watchable: false,
-        onRow: (q) => apply(q),
-        onRowDbl: (q) => {
-          // 双击 = 载入到目标窗格 + 打开该股的 K 线详情（官网行为）
-          apply(q);
-          openStock(q.secid);
-        },
-      });
+      const tableHost = el('div');
+      let sortState: SortState = { ...DEFAULT_SORT };
+      // 单击延迟执行：单击会 apply() → renderWorkspace() 重建 DOM，
+      // 若立即执行，双击的第二下会落在被替换的行上，ondblclick 永远收不到。
+      // 用短延迟让双击先被识别，识别到后取消待执行的单击。
+      const DOUBLE_CLICK_GUARD_MS = 220;
+      let clickTimer: ReturnType<typeof setTimeout> | undefined;
+      const cancelPendingClick = (): void => {
+        if (clickTimer !== undefined) {
+          clearTimeout(clickTimer);
+          clickTimer = undefined;
+        }
+      };
+      const paintTable = () => {
+        tableHost.replaceChildren(
+          renderQuoteTable(quotes, {
+            watchable: false,
+            onRow: (q) => {
+              cancelPendingClick();
+              clickTimer = setTimeout(() => {
+                clickTimer = undefined;
+                apply(q);
+              }, DOUBLE_CLICK_GUARD_MS);
+            },
+            onRowDbl: (q) => {
+              // 双击 = 载入到目标窗格 + 打开该股的 K 线详情（官网行为）
+              cancelPendingClick();
+              apply(q);
+              openStock(q.secid);
+            },
+            clientSort: {
+              state: sortState,
+              onSort: (next) => {
+                sortState = next;
+                paintTable();
+              },
+            },
+          }),
+        );
+      };
+      paintTable();
+      const table = tableHost;
 
       // 顶部提示条：告诉用户「点哪里、送哪里」
       const bar = el('div', { class: 'pane__tip' }, [

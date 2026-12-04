@@ -1,0 +1,177 @@
+{
+  "schemaVersion": "1.0",
+  "snapshotDate": "2026-12-04",
+  "note": "第六批 16 项 E2E（e2e/08-remaining-interactions.spec.ts）的功能点追踪矩阵。",
+  "cases": [
+    {
+      "id": "T01",
+      "file": "08-remaining-interactions.spec.ts",
+      "title": "布局页添加面板/脚本指标弹窗 Escape 关闭",
+      "covers": [
+        "layout.M01@1",
+        "layout.M04@1",
+        "layout.B02@1",
+        "layout.B03@1"
+      ]
+    },
+    {
+      "id": "T02",
+      "file": "08-remaining-interactions.spec.ts",
+      "title": "布局页分隔条拖拽与 resize",
+      "covers": [
+        "layout.A06@1",
+        "layout.A15@1"
+      ]
+    },
+    {
+      "id": "T03",
+      "file": "08-remaining-interactions.spec.ts",
+      "title": "行情搜索提示/表行点击/自选切换",
+      "covers": [
+        "quotes.A02@1",
+        "quotes.A06@1",
+        "quotes.A07@1",
+        "table.A01@1",
+        "table.A03@1"
+      ]
+    },
+    {
+      "id": "T04",
+      "file": "08-remaining-interactions.spec.ts",
+      "title": "筛选器阈值输入与条件删除",
+      "covers": [
+        "screener.A02@1",
+        "screener.A03@1",
+        "screener.S02@0"
+      ]
+    },
+    {
+      "id": "T05",
+      "file": "08-remaining-interactions.spec.ts",
+      "title": "自分组 chip 与新建分组",
+      "covers": [
+        "watchlist.A01@1",
+        "watchlist.A02@1"
+      ]
+    },
+    {
+      "id": "T06",
+      "file": "08-remaining-interactions.spec.ts",
+      "title": "警报标的搜索与停用启用",
+      "covers": [
+        "alerts.A01@1",
+        "alerts.B02@1",
+        "alerts.A05@1"
+      ]
+    },
+    {
+      "id": "T07",
+      "file": "08-remaining-interactions.spec.ts",
+      "title": "热力图色块悬浮与榜单视图",
+      "covers": [
+        "heatmap.A02@1",
+        "heatmap.C02@0",
+        "heatmap.A05@1"
+      ]
+    },
+    {
+      "id": "T08",
+      "file": "08-remaining-interactions.spec.ts",
+      "title": "相对轮动单帧时间与进度滑杆",
+      "covers": [
+        "rrg.I01@1",
+        "rrg.I02@1",
+        "rrg.A05@1",
+        "rrg.A06@1"
+      ]
+    },
+    {
+      "id": "T09",
+      "file": "08-remaining-interactions.spec.ts",
+      "title": "轮动分析进度滑杆与重置视角",
+      "covers": [
+        "rrgAnalytics.I02@1",
+        "rrgAnalytics.A03@1",
+        "rrgAnalytics.A08@1",
+        "rrgAnalytics.A11@1"
+      ]
+    },
+    {
+      "id": "T10",
+      "file": "08-remaining-interactions.spec.ts",
+      "title": "投研检索提交与行业切换",
+      "covers": [
+        "research.A01@1",
+        "research.A02@1",
+        "research.A05@1"
+      ]
+    },
+    {
+      "id": "T11",
+      "file": "08-remaining-interactions.spec.ts",
+      "title": "回测预设/T+1/周期切换",
+      "covers": [
+        "backtest.A01@1",
+        "backtest.A03@1",
+        "backtest.A06@1",
+        "backtest.S01@1",
+        "backtest.B10@1"
+      ]
+    },
+    {
+      "id": "T12",
+      "file": "08-remaining-interactions.spec.ts",
+      "title": "个股 Tab/刷新/日K弹窗关闭",
+      "covers": [
+        "stock.A01@1",
+        "stock.B01@1",
+        "stock.B04@1",
+        "stock.M01@1",
+        "stock.B06@1",
+        "stock.C02@0",
+        "stock.I01@1",
+        "stock.C03@0"
+      ]
+    },
+    {
+      "id": "T13",
+      "file": "08-remaining-interactions.spec.ts",
+      "title": "交易台上下键与 K线副图配置",
+      "covers": [
+        "tradeDesk.A02@1",
+        "tradeDesk.M01@1",
+        "tradeDeskKline.M01@1"
+      ]
+    },
+    {
+      "id": "T14",
+      "file": "08-remaining-interactions.spec.ts",
+      "title": "交易台历史分时弹窗与 Esc 关闭",
+      "covers": [
+        "tradeDeskTools.M02@1",
+        "tradeDeskTools.C01@0",
+        "tradeDeskTools.A03@1",
+        "tradeDeskTools.B01@1"
+      ]
+    },
+    {
+      "id": "T15",
+      "file": "08-remaining-interactions.spec.ts",
+      "title": "Agent 快捷问题 chip 发送",
+      "covers": [
+        "agent.A01@1",
+        "agent.B04@1"
+      ]
+    },
+    {
+      "id": "T16",
+      "file": "08-remaining-interactions.spec.ts",
+      "title": "绘图标的搜索与清空",
+      "covers": [
+        "drawing.I01@1",
+        "drawing.A02@1",
+        "drawing.A04@1"
+      ]
+    }
+  ]
+}

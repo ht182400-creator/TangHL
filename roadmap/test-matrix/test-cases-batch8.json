@@ -1,0 +1,26 @@
+{
+  "schemaVersion": "1.0",
+  "snapshotDate": "2026-12-04",
+  "note": "第八批 19 项：L2 契约层 8 项（10-l2-contract.spec.ts）、L2 UI 数值层 5 项（11-l2-ui-values.spec.ts）、L1/L3 补强 6 项（12-l1l3-reinforce.spec.ts）。契约层映射到其验证的功能点。",
+  "cases": [
+    { "id": "V01", "file": "10-l2-contract.spec.ts", "title": "L2-C01 健康检查契约", "covers": ["shell.LOAD@2"] },
+    { "id": "V02", "file": "10-l2-contract.spec.ts", "title": "L2-C02 档位配置契约", "covers": ["me.A05@2"] },
+    { "id": "V03", "file": "10-l2-contract.spec.ts", "title": "L2-C03 行情列表数值口径", "covers": ["quotes.T01@2"] },
+    { "id": "V04", "file": "10-l2-contract.spec.ts", "title": "L2-C04 K线 OHLC 几何口径", "covers": ["stock.C01@2"] },
+    { "id": "V05", "file": "10-l2-contract.spec.ts", "title": "L2-C05 板块资金流可空数字口径", "covers": ["capital.T01@2", "capitalFlow.T01@2"] },
+    { "id": "V06", "file": "10-l2-contract.spec.ts", "title": "L2-C06 深度分析引擎状态契约", "covers": ["deepthink.LOAD@2"] },
+    { "id": "V07", "file": "10-l2-contract.spec.ts", "title": "L2-C07 未知接口 404 语义", "covers": ["shell.LOAD@3"] },
+    { "id": "V08", "file": "10-l2-contract.spec.ts", "title": "L2-C08 方法错误 405 语义", "covers": ["shell.LOAD@3"] },
+    { "id": "V09", "file": "11-l2-ui-values.spec.ts", "title": "L2-U01 最新价与受控数据一致", "covers": ["quotes.T01@2", "table.A04@2"] },
+    { "id": "V10", "file": "11-l2-ui-values.spec.ts", "title": "L2-U02 正涨跌幅格式化一致", "covers": ["table.A04@2"] },
+    { "id": "V11", "file": "11-l2-ui-values.spec.ts", "title": "L2-U03 负涨跌幅格式化一致", "covers": ["table.A04@2"] },
+    { "id": "V12", "file": "11-l2-ui-values.spec.ts", "title": "L2-U04 缺失值显示破折号", "covers": ["quotes.T01@2"] },
+    { "id": "V13", "file": "11-l2-ui-values.spec.ts", "title": "L2-U05 金额单位换算", "covers": ["table.A04@2"] },
+    { "id": "V14", "file": "12-l1l3-reinforce.spec.ts", "title": "快速切页无陈旧内容", "covers": ["shell.A07@3"] },
+    { "id": "V15", "file": "12-l1l3-reinforce.spec.ts", "title": "未登录访问全部 Pro+ 被拦截", "covers": ["shell.B05@3"] },
+    { "id": "V16", "file": "12-l1l3-reinforce.spec.ts", "title": "Ultra 可访问全部 Pro+ 页面", "covers": ["shell.A05@3"] },
+    { "id": "V17", "file": "12-l1l3-reinforce.spec.ts", "title": "行情接口 500 页面不崩溃", "covers": ["quotes.LOAD@3"] },
+    { "id": "V18", "file": "12-l1l3-reinforce.spec.ts", "title": "断网后恢复重新加载", "covers": ["quotes.LOAD@3"] },
+    { "id": "V19", "file": "12-l1l3-reinforce.spec.ts", "title": "连续开关弹窗不泄漏监听", "covers": ["layout.M01@3"] }
+  ]
+}

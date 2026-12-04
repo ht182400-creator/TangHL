@@ -1316,12 +1316,12 @@ K 线目前有四级，**行情清单 / 快照还没有同级备胎**（新浪�
 
 | 项 | 状态 | 建议 |
 | --- | --- | --- |
-| `.gitignore` | 缺失 | 需忽略 `node_modules/`、`dist/`、`.selftest/`、`server/.cache/` |
+| `.gitignore` | 已具备 | 已忽略 `node_modules/`、`dist/`、`.selftest/`、`server/.cache/` |
 | `LICENSE` | 缺失 | 复刻他人产品的算法实现，需明确授权边界 |
-| git 仓库 | 未初始化 | 建议初始化，便于追溯改动与回滚 |
+| git 仓库 | 已初始化 | 已可追溯改动与回滚 |
 | `.editorconfig` | 缺失 | 建议统一 LF/缩进/尾随空格（注意：**`.bat` 必须 CRLF**） |
-| 测试框架 | 无 | 当前用自研纯函数自检（252→270→299→**516** 项），没有单测 runner |
-| CI | 无 | 自检可直接作为 CI 门禁（`npm run selftest` 退出码即结果） |
+| 测试框架 | 已接入 | `npm test` 123 项（Node 单测）+ Playwright E2E 257 项全量；覆盖率 100% 门禁 |
+| CI | 无 | 门禁命令已就绪：`npm run test:all`（单测→覆盖率→自检→类型→矩阵→全量） |
 | 类型检查 | 已接 `npm run build` | `tsc --noEmit` 会在构建前强制执行 |
 
 ---

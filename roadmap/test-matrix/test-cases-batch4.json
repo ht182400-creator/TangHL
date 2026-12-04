@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "1.0",
+  "snapshotDate": "2026-12-04",
+  "note": "第四批：tools/chart-api.test.mjs 直接调用图表层导出函数与事件，覆盖 chart.F01-F40 / EV01-EV08。F03-F07 为 chart.ts 内部绘制步骤，经 createChart 带 overlays/subPanes 的整链路执行覆盖。",
+  "cases": [
+    { "id": "C01", "file": "tools/chart-api.test.mjs", "title": "themeOf / withAlpha", "covers": ["chart.F17@1", "chart.F18@1"] },
+    { "id": "C02", "file": "tools/chart-api.test.mjs", "title": "clamp / isValidBar / priceRange / makeGeom / makeGeomFrom", "covers": ["chart.F12@1", "chart.F13@1", "chart.F14@1", "chart.F15@1", "chart.F16@1"] },
+    { "id": "C03", "file": "tools/chart-api.test.mjs", "title": "bodyWidth / drawCandles / drawAreaChart / drawVolume", "covers": ["chart.F08@1", "chart.F09@1", "chart.F10@1", "chart.F11@1"] },
+    { "id": "C04", "file": "tools/chart-api.test.mjs", "title": "drawing 十项工具函数", "covers": ["chart.F23@1", "chart.F24@1", "chart.F25@1", "chart.F26@1", "chart.F27@1", "chart.F28@1", "chart.F29@1", "chart.F30@1", "chart.F31@1", "chart.F32@1"] },
+    { "id": "C05", "file": "tools/chart-api.test.mjs", "title": "intraday 四项函数", "covers": ["chart.F33@1", "chart.F34@1", "chart.F35@1", "chart.F36@1"] },
+    { "id": "C06", "file": "tools/chart-api.test.mjs", "title": "tradeChart 三个 SVG 渲染函数", "covers": ["chart.F37@1", "chart.F38@1", "chart.F39@1"] },
+    { "id": "C07", "file": "tools/chart-api.test.mjs", "title": "planSeries / drawChanOverlay / buildChartSpec", "covers": ["chart.F20@1", "chart.F21@1", "chart.F22@1"] },
+    { "id": "C08", "file": "tools/chart-api.test.mjs", "title": "computeLayout 与 createChart 全链路（含内部绘制步骤）", "covers": ["chart.F01@1", "chart.F02@1", "chart.F03@0", "chart.F04@0", "chart.F05@0", "chart.F06@0", "chart.F07@0"] },
+    { "id": "C09", "file": "tools/chart-api.test.mjs", "title": "createStage 与八类指针事件派发", "covers": ["chart.F19@1", "chart.EV01@1", "chart.EV02@1", "chart.EV03@1", "chart.EV04@1", "chart.EV05@1", "chart.EV06@1", "chart.EV07@1", "chart.EV08@1"] },
+    { "id": "C10", "file": "tools/chart-api.test.mjs", "title": "runChartSelfTest", "covers": ["chart.F40@1"] }
+  ]
+}

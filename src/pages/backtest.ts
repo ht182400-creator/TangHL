@@ -7,10 +7,23 @@
 
 import { api } from '../core/api';
 import { el, store, toast } from '../core/store';
+import { sortRows, type SortState } from '../core/tableSort';
+import { sortableThead, type SortColumn } from '../ui/sortableTable';
 import { fmtAmount, fmtNum } from './table';
 import { displayCode } from '../core/secid';
 import { themeOf } from '../chart/theme';
 import type { BacktestResult, Klt, Security } from '../core/types';
+
+/** 逐笔交易表列定义；日期升序、数值列降序 */
+const TRADE_COLUMNS: SortColumn<string>[] = [
+  { key: 'date', label: '日期', dir: 'asc' },
+  { key: 'side', label: '方向', dir: 'asc' },
+  { key: 'price', label: '价格', dir: 'desc' },
+  { key: 'shares', label: '数量', dir: 'desc' },
+  { key: 'amount', label: '金额', dir: 'desc' },
+  { key: 'fee', label: '手续费', dir: 'desc' },
+  { key: 'reason', label: '原因', dir: 'asc' },
+];
 
 const KLT_OPTIONS: { v: Klt; n: string }[] = [
   { v: 101, n: '日线' },
@@ -229,6 +242,8 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
   ]);
   const equityBox = el('div', { class: 'canvasbox' }, [equityCanvas, equityEmpty]);
   const tradeHost = el('div');
+  /** 逐笔交易表排序状态；默认按日期升序（时间顺序），重跑回测后保留 */
+  let tradeSort: SortState = { key: 'date', dir: 'asc' };
 
   const resultArea = el('div', { class: 'col' }, [
     el('div', { class: 'card' }, [
@@ -378,39 +393,35 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
       tradeHost.replaceChildren(el('div', { class: 'empty' }, emptyReason(result)));
       return;
     }
-    const rows = result.trades.map((t) => {
-      const d = new Date(t.date);
-      const dateText = Number.isFinite(d.getTime())
-        ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-        : String(t.date);
-      return el('tr', {}, [
-        el('td', { class: 'num' }, [dateText]),
-        el('td', { class: `num ${t.side === 'buy' ? 'up' : 'down'}` }, [t.side === 'buy' ? '买入' : '卖出']),
-        el('td', { class: 'num' }, [fmtNum(t.price)]),
-        el('td', { class: 'num' }, [String(t.shares)]),
-        el('td', { class: 'num' }, [fmtAmount(t.amount)]),
-        el('td', { class: 'num' }, [fmtAmount(t.fee)]),
-        el('td', {}, [t.reason]),
-      ]);
-    });
-    tradeHost.replaceChildren(
-      el('div', { class: 'tbl-wrap' }, [
-        el('table', { class: 'tbl' }, [
-          el('thead', {}, [
-            el('tr', {}, [
-              el('th', {}, ['日期']),
-              el('th', {}, ['方向']),
-              el('th', {}, ['价格']),
-              el('th', {}, ['数量']),
-              el('th', {}, ['金额']),
-              el('th', {}, ['手续费']),
-              el('th', {}, ['原因']),
-            ]),
+    const paintTrades = () => {
+      const rows = sortRows(result.trades, tradeSort).map((t) => {
+        const d = new Date(t.date);
+        const dateText = Number.isFinite(d.getTime())
+          ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+          : String(t.date);
+        return el('tr', {}, [
+          el('td', { class: 'num' }, [dateText]),
+          el('td', { class: `num ${t.side === 'buy' ? 'up' : 'down'}` }, [t.side === 'buy' ? '买入' : '卖出']),
+          el('td', { class: 'num' }, [fmtNum(t.price)]),
+          el('td', { class: 'num' }, [String(t.shares)]),
+          el('td', { class: 'num' }, [fmtAmount(t.amount)]),
+          el('td', { class: 'num' }, [fmtAmount(t.fee)]),
+          el('td', {}, [t.reason]),
+        ]);
+      });
+      tradeHost.replaceChildren(
+        el('div', { class: 'tbl-wrap' }, [
+          el('table', { class: 'tbl' }, [
+            sortableThead(TRADE_COLUMNS, tradeSort, (next) => {
+              tradeSort = next;
+              paintTrades();
+            }),
+            el('tbody', {}, rows),
           ]),
-          el('tbody', {}, rows),
         ]),
-      ]),
-    );
+      );
+    };
+    paintTrades();
   }
 
   /** 净值曲线 + 回撤填充 */

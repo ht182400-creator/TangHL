@@ -9,6 +9,7 @@ import { api } from '../core/api';
 import { el, store, toast } from '../core/store';
 import { openStock } from '../core/nav';
 import { matchQuote, type ScreenerFieldKey } from '../core/screenerRule';
+import { DEFAULT_SORT, type SortState } from '../core/tableSort';
 import { renderQuoteTable, fmtAmount } from './table';
 import type { AgentMessage, Quote } from '../core/types';
 
@@ -138,6 +139,8 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
   }
 
   const tableHost = el('div');
+  /** 筛选结果表排序状态；条件变化时保留 */
+  let tableSort: SortState = { ...DEFAULT_SORT };
 
   function apply(): void {
     if (!quotes.length) {
@@ -147,16 +150,27 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
     }
     const rows = conditions.length ? quotes.filter((q) => conditions.every((c) => match(q, c))) : quotes;
     resultLabel.textContent = `命中 ${rows.length} 只（样本 ${quotes.length} 只）`;
-    tableHost.replaceChildren(
-      renderQuoteTable(rows.slice(0, 300), {
-        watchable: true,
-        emptyText: '没有符合条件的标的',
-        onRow: (q) => {
-          // 点行 = 打开该股 K 线详情（官网行为）；之前只弹一句 toast，等于没有下一步
-          openStock(q.secid);
-        },
-      }),
-    );
+    const shown = rows.slice(0, 300);
+    const paint = () => {
+      tableHost.replaceChildren(
+        renderQuoteTable(shown, {
+          watchable: true,
+          emptyText: '没有符合条件的标的',
+          onRow: (q) => {
+            // 点行 = 打开该股 K 线详情（官网行为）；之前只弹一句 toast，等于没有下一步
+            openStock(q.secid);
+          },
+          clientSort: {
+            state: tableSort,
+            onSort: (next) => {
+              tableSort = next;
+              paint();
+            },
+          },
+        }),
+      );
+    };
+    paint();
   }
 
   /* ------------------------------ 数据加载 ------------------------------ */

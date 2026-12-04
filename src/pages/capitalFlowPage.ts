@@ -111,8 +111,9 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
 
   /* ------------------------------ 视图容器 ------------------------------ */
 
-  const quadCanvas = el('canvas', { class: 'cf-canvas' }) as HTMLCanvasElement;
-  const treeCanvas = el('canvas', { class: 'cf-canvas' }) as HTMLCanvasElement;
+  // IMP-005：给两个互斥视图的画布加稳定标识，测试无需依赖 .first() 的 DOM 顺序
+  const quadCanvas = el('canvas', { class: 'cf-canvas', 'data-testid': 'capitalflow-quadrant-canvas' }) as HTMLCanvasElement;
+  const treeCanvas = el('canvas', { class: 'cf-canvas', 'data-testid': 'capitalflow-treemap-canvas' }) as HTMLCanvasElement;
   const tip = el('div', {
     class: 'card cf-tip',
     style: { position: 'absolute', pointerEvents: 'none', display: 'none', zIndex: '20' },

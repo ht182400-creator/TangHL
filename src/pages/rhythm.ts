@@ -6,10 +6,23 @@ import { api } from '../core/api';
 import { el } from '../core/store';
 import { openStock } from '../core/nav';
 import { startPolling } from '../core/polling';
+import { sortRows, type SortState } from '../core/tableSort';
+import { sortableThead, type SortColumn } from '../ui/sortableTable';
 import { fmtAmount, fmtOrDash, fmtPct, pctClass } from './table';
+
+/** 涨停梯队列定义；连板是运行时派生字段 _consecutive */
+const LADDER_COLUMNS: SortColumn<string>[] = [
+  { key: 'name', label: '名称', dir: 'asc' },
+  { key: '_consecutive', label: '连板', dir: 'desc' },
+  { key: 'pct', label: '涨跌幅', dir: 'desc' },
+  { key: 'amount', label: '封单资金', dir: 'desc' },
+  { key: 'industry', label: '所属行业', dir: 'asc' },
+];
 
 export async function render(host: HTMLElement): Promise<() => void> {
   const body = el('div');
+  /** 涨停梯队默认不排序（保持接口给出的连板梯队顺序），点表头后才排 */
+  let ladderSort: SortState = { key: '', dir: 'desc' };
 
   async function load(): Promise<void> {
     body.replaceChildren(el('div', { class: 'empty' }, ['加载中…']));
@@ -23,6 +36,35 @@ export async function render(host: HTMLElement): Promise<() => void> {
       /** 上游不可用时显示「—」，不用 0 冒充 */
       const n = (v: number | null | undefined, suffix = ''): string =>
         v === null || v === undefined || !Number.isFinite(v) ? '—' : `${Number(v).toFixed(1)}${suffix}`;
+
+      const ladderHost = el('div');
+      /** 绘制涨停梯队；点表头只重绘，不请求接口 */
+      const paintLadder = () => {
+        ladderHost.replaceChildren(
+          el('div', { class: 'tbl-wrap' }, [
+            el('table', { class: 'tbl' }, [
+              sortableThead(LADDER_COLUMNS, ladderSort, (next) => {
+                ladderSort = next;
+                paintLadder();
+              }),
+              el('tbody', {}, sortRows(r.limitUpLeaders, ladderSort).map((q) =>
+                el('tr', {
+                  // 个股行双击打开详情（K线 + 分时），与行情表交互一致
+                  ondblclick: () => openStock(q.secid),
+                  title: '双击查看个股 K 线与分时',
+                  style: { cursor: 'pointer' },
+                }, [
+                  el('td', {}, [q.name]),
+                  el('td', { class: 'num up' }, [String((q as unknown as { _consecutive?: number })._consecutive ?? 1)]),
+                  el('td', { class: `num ${pctClass(q.pct)}` }, [fmtPct(q.pct)]),
+                  el('td', { class: 'num' }, [fmtAmount(q.amount)]),
+                  el('td', {}, [q.industry ?? '—']),
+                ]),
+              )),
+            ]),
+          ]),
+        );
+      };
 
       body.replaceChildren(
         el('div', { class: 'grid grid--4', style: { marginBottom: '12px' } }, [
@@ -38,37 +80,7 @@ export async function render(host: HTMLElement): Promise<() => void> {
         el('div', { class: 'grid grid--2' }, [
           el('div', { class: 'card' }, [
             el('div', { class: 'card__title' }, ['涨停梯队']),
-            el('div', { class: 'tbl-wrap' }, [
-              el('table', { class: 'tbl' }, [
-                el('thead', {}, [
-                  el('tr', {}, [
-                    el('th', {}, ['名称']),
-                    el('th', {}, ['连板']),
-                    el('th', {}, ['涨跌幅']),
-                    el('th', {}, ['封单资金']),
-                    el('th', {}, ['所属行业']),
-                  ]),
-                ]),
-                el(
-                  'tbody',
-                  {},
-                  r.limitUpLeaders.map((q) =>
-                    el('tr', {
-                      // 个股行双击打开详情（K线 + 分时），与行情表交互一致
-                      ondblclick: () => openStock(q.secid),
-                      title: '双击查看个股 K 线与分时',
-                      style: { cursor: 'pointer' },
-                    }, [
-                      el('td', {}, [q.name]),
-                      el('td', { class: 'num up' }, [String((q as unknown as { _consecutive?: number })._consecutive ?? 1)]),
-                      el('td', { class: `num ${pctClass(q.pct)}` }, [fmtPct(q.pct)]),
-                      el('td', { class: 'num' }, [fmtAmount(q.amount)]),
-                      el('td', {}, [q.industry ?? '—']),
-                    ]),
-                  ),
-                ),
-              ]),
-            ]),
+            ladderHost,
           ]),
           el('div', { class: 'card' }, [
             el('div', { class: 'card__title' }, ['热门行业']),
@@ -88,6 +100,7 @@ export async function render(host: HTMLElement): Promise<() => void> {
           ]),
         ]),
       );
+      paintLadder();
     } catch (e) {
       body.replaceChildren(el('div', { class: 'empty' }, [`加载失败：${(e as Error).message}`]));
     }

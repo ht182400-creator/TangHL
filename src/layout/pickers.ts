@@ -18,9 +18,18 @@ import { PANE_ENTRIES } from './panes';
 function openModal(build: (modal: HTMLElement) => HTMLElement): HTMLElement {
   const modal = el('div', { class: 'modal' });
   modal.append(build(modal));
+  /** Escape 与遮罩点击均可关闭；弹窗被其它入口移除时自动解绑监听 */
+  const onKey = (e: KeyboardEvent): void => {
+    if (!modal.isConnected) {
+      document.removeEventListener('keydown', onKey);
+      return;
+    }
+    if (e.key === 'Escape') modal.remove();
+  };
   modal.addEventListener('click', (e) => {
     if (e.target === modal) modal.remove();
   });
+  document.addEventListener('keydown', onKey);
   document.body.append(modal);
   return modal;
 }

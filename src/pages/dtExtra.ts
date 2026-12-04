@@ -10,6 +10,8 @@
  */
 
 import { el } from '../core/store';
+import { DEFAULT_SORT, sortRows, type SortState } from '../core/tableSort';
+import { sortableThead, type SortColumn } from '../ui/sortableTable';
 import { fmtAmount, fmtNum, fmtOrDash, pctClass } from './table';
 import type { DtShareholders, DtLhbRow, DtNorth, DtAnnouncement } from '../core/api';
 import { api } from '../core/api';
@@ -66,16 +68,38 @@ function kv(label: string, value: string, cls = ''): HTMLElement {
   ]);
 }
 
-/** 小表格（沿用 f10 的 tbl--mini 口径） */
-function table(headers: string[], rows: (string | number | null | undefined)[][]): HTMLElement {
-  return el('div', { class: 'tbl-wrap' }, [
-    el('table', { class: 'tbl tbl--mini' }, [
-      el('thead', {}, [el('tr', {}, headers.map((h) => el('th', {}, [h])))]),
-      el('tbody', {}, rows.map((r) => el('tr', {}, r.map((c) =>
-        el('td', {}, [c === null || c === undefined || c === '' ? '—' : String(c)]),
-      )))),
-    ]),
-  ]);
+/**
+ * 小表格（沿用 f10 的 tbl--mini 口径）。
+ * 传 sort 时启用表头排序；本表的行值本身就是原始值（非格式化串），可直接排序。
+ */
+function table(
+  headers: string[],
+  rows: (string | number | null | undefined)[][],
+  sort?: { columns: SortColumn<string>[]; values: (string | number | null | undefined)[][] },
+): HTMLElement {
+  const host = el('div');
+  const paint = (state: SortState = { ...DEFAULT_SORT }) => {
+    const order = sort
+      ? sortRows(sort.values.map((_, i) => i), state, (i, key) => {
+          const v = sort.values[i][Number(key)];
+          return v === null || v === undefined || v === '' ? null : v;
+        })
+      : rows.map((_, i) => i);
+    host.replaceChildren(
+      el('div', { class: 'tbl-wrap' }, [
+        el('table', { class: 'tbl tbl--mini' }, [
+          sort
+            ? sortableThead(sort.columns, state, (next) => paint(next))
+            : el('thead', {}, [el('tr', {}, headers.map((h) => el('th', {}, [h])))]),
+          el('tbody', {}, order.map((i) => el('tr', {}, rows[i].map((c) =>
+            el('td', {}, [c === null || c === undefined || c === '' ? '—' : String(c)]),
+          )))),
+        ]),
+      ]),
+    );
+  };
+  paint();
+  return host;
 }
 
 /** 卡片外壳 */
@@ -124,13 +148,24 @@ export function buildLhbCard(data: { rows?: DtLhbRow[]; count?: number; error?: 
       data?.error || error ? `龙虎榜暂不可用：${data?.error || error}` : '近期无上榜记录',
     ]));
   }
+  const headers = ['日期', '成交额', '上榜原因', '涨跌'];
   const tableRows = rows.map((r) => [
     r.date,
     fmtAmount(r.amount),
     r.explain || '—',
     r.change_pct == null ? '—' : `${fmtNum(r.change_pct)}%`,
   ]);
-  return cardShell('龙虎榜', `${rows.length} 次`, table(['日期', '成交额', '上榜原因', '涨跌'], tableRows));
+  // 排序用原始值：涨跌列展示的是格式化串，按「+1.23%」文本排会得到错误顺序
+  const sortValues = rows.map((r) => [r.date, r.amount, r.explain || '', r.change_pct]);
+  return cardShell('龙虎榜', `${rows.length} 次`, table(headers, tableRows, {
+    columns: [
+      { key: '0', label: headers[0], dir: 'desc' },
+      { key: '1', label: headers[1], dir: 'desc' },
+      { key: '2', label: headers[2], dir: 'asc' },
+      { key: '3', label: headers[3], dir: 'desc' },
+    ],
+    values: sortValues,
+  }));
 }
 
 /**

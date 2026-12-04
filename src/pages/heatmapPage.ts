@@ -182,6 +182,8 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
   /* ------------------------------ 图例与统计 ------------------------------ */
 
   const legendCanvas = el('canvas', {
+    // IMP-005：图例色带画布加稳定标识，与 treemap 底图区分
+    'data-testid': 'heatmap-legend-canvas',
     style: { width: '100%', height: '8px', display: 'block' },
   }) as HTMLCanvasElement;
 

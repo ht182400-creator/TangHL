@@ -1,0 +1,133 @@
+{
+  "schemaVersion": "1.0",
+  "snapshotDate": "2026-12-04",
+  "note": "第七批 15 项 E2E（e2e/09-final-gaps.spec.ts）的功能点追踪矩阵；轮询使用 Playwright 虚拟时钟快进验证。",
+  "cases": [
+    {
+      "id": "U01",
+      "file": "09-final-gaps.spec.ts",
+      "title": "资金监控 60s 轮询已注册",
+      "covers": [
+        "capital.A02@1"
+      ]
+    },
+    {
+      "id": "U02",
+      "file": "09-final-gaps.spec.ts",
+      "title": "龙虎榜 120s 轮询已注册",
+      "covers": [
+        "dragon.A02@1"
+      ]
+    },
+    {
+      "id": "U03",
+      "file": "09-final-gaps.spec.ts",
+      "title": "统计页 90s 轮询已注册",
+      "covers": [
+        "stats.A02@1"
+      ]
+    },
+    {
+      "id": "U04",
+      "file": "09-final-gaps.spec.ts",
+      "title": "节奏页 60s 轮询已注册",
+      "covers": [
+        "rhythm.A03@1"
+      ]
+    },
+    {
+      "id": "U05",
+      "file": "09-final-gaps.spec.ts",
+      "title": "警报页 30s 轮询已注册",
+      "covers": [
+        "alerts.A06@1"
+      ]
+    },
+    {
+      "id": "U06",
+      "file": "09-final-gaps.spec.ts",
+      "title": "资金流向 60s 轮询与分段切换",
+      "covers": [
+        "capitalFlow.A01@1",
+        "capitalFlow.A04@1"
+      ]
+    },
+    {
+      "id": "U07",
+      "file": "09-final-gaps.spec.ts",
+      "title": "行情列设置浮层点外部关闭",
+      "covers": [
+        "quotes.A04@1",
+        "quotes.A05@1"
+      ]
+    },
+    {
+      "id": "U08",
+      "file": "09-final-gaps.spec.ts",
+      "title": "行情表翻页按钮",
+      "covers": [
+        "table.B01@1",
+        "table.B02@1"
+      ]
+    },
+    {
+      "id": "U09",
+      "file": "09-final-gaps.spec.ts",
+      "title": "布局窗格选中与双击换组件",
+      "covers": [
+        "layout.A01@1",
+        "layout.A02@1",
+        "layout.M02@1"
+      ]
+    },
+    {
+      "id": "U10",
+      "file": "09-final-gaps.spec.ts",
+      "title": "内嵌 K线方向键平移与右键配置",
+      "covers": [
+        "tradeDeskKline.A01@1",
+        "tradeDeskKline.A02@1",
+        "tradeDeskKline.A03@1",
+        "tradeDeskKline.A05@1",
+        "tradeDeskKline.S01@0"
+      ]
+    },
+    {
+      "id": "U11",
+      "file": "09-final-gaps.spec.ts",
+      "title": "我的 K线样式下拉与立即同步",
+      "covers": [
+        "me.S01@1",
+        "me.A03@1",
+        "me.A11@1"
+      ]
+    },
+    {
+      "id": "U12",
+      "file": "09-final-gaps.spec.ts",
+      "title": "绘图文字工具 prompt 输入",
+      "covers": [
+        "drawing.A06@1",
+        "drawing.A07@1"
+      ]
+    },
+    {
+      "id": "U13",
+      "file": "09-final-gaps.spec.ts",
+      "title": "个股 K线十字线与双击详情关闭",
+      "covers": [
+        "stock.A05@1",
+        "stock.A06@1",
+        "stock.A07@1"
+      ]
+    },
+    {
+      "id": "U14",
+      "file": "09-final-gaps.spec.ts",
+      "title": "资讯卡片点击展开摘要",
+      "covers": [
+        "news.A02@1"
+      ]
+    }
+  ]
+}

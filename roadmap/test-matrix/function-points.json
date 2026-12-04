@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "1.0",
+  "snapshotDate": "2026-12-04",
+  "method": "ISTQB 基于规格说明的测试 / ISO IEC 29119 测试设计规格。功能点来自 code-explorer very-thorough 静态审计 (src/pages + src/shell + src/chart)；每个可独立交互的控件计 1 项，循环生成的同质控件按声明模板计 1 项（如 39 种排法、chartFunctions）。IMP-003 已将 items 逐项展开，消除无标签占位 ID。",
+  "dimensions": {
+    "LOAD": "页面加载生命周期",
+    "B": "按钮",
+    "I": "输入框",
+    "S": "下拉框",
+    "C": "图表渲染点",
+    "T": "表格",
+    "M": "弹窗/浮层",
+    "A": "交互事件绑定"
+  },
+  "levels": {
+    "L0": "存在性：元素存在 / 页面可加载 / 无 JS 错误",
+    "L1": "行为性：交互后 DOM 状态发生可观察变化",
+    "L2": "结果性：业务结果或数据值被断言",
+    "L3": "健壮性：异常 / 边界 / 权限 / 并发"
+  },
+  "owners": [
+    { "id": "deepthink", "type": "page", "tier": "stockDetail", "counts": { "B": 2, "C": 1, "A": 2, "LOAD": 1 }, "items": { "B": ["刷新", "独立窗口"], "C": ["iframe.dt-frame"], "A": ["刷新 iframe", "window.open"] } },
+    { "id": "home", "type": "page", "tier": "free", "counts": { "B": 2, "C": 1, "A": 4, "LOAD": 1 }, "items": { "B": ["完整热力图", "刷新"], "C": ["热力缩略 canvas"], "A": ["热力块 hover", "色块点击 openStock", "快捷入口 goPage", "60s 轮询"] } },
+    { "id": "layout", "type": "page", "tier": "free", "counts": { "B": 7, "S": 4, "C": 3, "T": 1, "M": 4, "A": 15, "LOAD": 1 }, "items": { "B": ["保存模板", "添加面板", "脚本指标", "回播/暂停", "默认", "列表K线", "自选"], "S": ["K线周期", "K线样式", "回播速度", "热力图目标"], "C": ["K线 createChart", "热力 createHeatRank", "RRG drawMiniRrg"], "T": ["行情列表 12 列"], "M": ["添加面板", "换组件", "选标的", "脚本指标"], "A": ["窗格选中", "双击换组件", "拖拽组件/标的", "标题选股", "关窗格", "分隔条调比例", "表行载入", "表行双击 openStock", "表行拖拽", "39 种排法", "模板应用/删除", "侧栏切换", "4 个下拉 change", "resize", "表头排序（列表窗格 clientSort.onSort）"] } },
+    { "id": "quotes", "type": "page", "tier": "free", "counts": { "B": 6, "I": 2, "S": 1, "T": 1, "M": 1, "A": 7, "LOAD": 1 }, "items": { "B": ["列设置", "恢复默认", "上移", "下移", "上一页", "下一页"], "I": ["搜索代码或名称", "列显示勾选"], "S": ["排序字段"], "T": ["行情表 12 列"], "M": ["列设置浮层"], "A": ["10 个板块 chip", "搜索", "排序", "列设置/上移/下移/恢复默认", "点外部关面板", "表行 openStock", "☆ toggleWatch"] } },
+    { "id": "screener", "type": "page", "tier": "screener", "counts": { "B": 4, "I": 1, "S": 2, "T": 1, "A": 7, "LOAD": 1 }, "items": { "B": ["删除", "用 Agent 生成条件", "添加条件", "刷新行情"], "I": ["条件阈值"], "S": ["筛选字段", "比较方式"], "T": ["筛选结果 12 列"], "A": ["字段/比较符 change", "阈值 input", "删除条件", "添加条件额度校验", "刷新行情", "Agent 生成", "表行 openStock / ☆"] } },
+    { "id": "watchlist", "type": "page", "tier": "free", "counts": { "T": 1, "A": 5, "LOAD": 1 }, "items": { "T": ["自选表 12 列"], "A": ["分组 chip", "新建分组 prompt", "添加标的 prompt", "表行 openStock / ☆", "SSE 重绘 + 15s 轮询兜底"] } },
+    { "id": "alerts", "type": "page", "tier": "free", "counts": { "B": 3, "I": 3, "S": 2, "A": 6, "LOAD": 1 }, "items": { "B": ["添加警报", "停用/启用", "删除"], "I": ["标的搜索", "阈值", "备注"], "S": ["监控字段", "比较方式"], "A": ["标的搜索", "选标的", "添加警报额度校验", "标的名 openStock", "停用/启用 / 删除", "30s 轮询 evaluate"] } },
+    { "id": "heatmap", "type": "page", "tier": "free", "counts": { "B": 16, "C": 3, "A": 5, "LOAD": 1 }, "items": { "B": ["榜单", "面积", "行业", "概念", "全部", "成交额", "成交量", "合计", "均值", "平方根", "对数", "等权", "涨跌", "成交额（涨跌条口径）", "刷新", "打开详情"], "C": ["Treemap 双层 canvas", "榜单 createHeatRank", "图例色带 canvas"], "A": ["分段按钮 redraw", "色块 hover tooltip", "色块点击详情", "打开详情 openStock", "resize"] } },
+    { "id": "rrg", "type": "page", "tier": "rrg", "counts": { "B": 15, "I": 2, "S": 1, "C": 1, "A": 6, "LOAD": 1 }, "items": { "B": ["回放/暂停", "综合", "均匀", "涨幅", "振幅", "成交额", "0.5x", "1x", "2x", "4x", "日", "周", "30分", "5分", "刷新"], "I": ["单帧时间（毫秒，placeholder 自动）", "回放进度"], "S": ["尾迹天数（5 天 / 10 天 / 20 天 / 60 天 / 全部）"], "C": ["四象限散点 canvas"], "A": ["分段 rebuildModel", "尾迹 change", "回放/暂停", "进度滑杆", "单帧时间", "resize"] } },
+    { "id": "rrgAnalytics", "type": "page", "tier": "rrg", "counts": { "B": 25, "I": 2, "C": 4, "T": 1, "A": 12, "LOAD": 1 }, "items": { "B": ["统计表", "时间矩阵", "2D 轨迹", "3D 轨迹", "强度", "RS", "跨象限", "近期变化", "路径", "综合", "均匀", "涨幅", "振幅", "成交额", "日", "周", "30分", "5分", "0.5x", "1x", "2x", "4x", "回放/暂停", "重置视角", "刷新"], "I": ["单帧时间(ms)", "回放进度"], "C": ["统计表", "时间矩阵 canvas", "2D canvas", "3D canvas"], "T": ["统计表 11 列：行业 / 象限 / RS / 动量 / 强度 / 均强 / 路径 / 跨象限 / 领先-改善-滞后-衰退 / 近5帧ΔRS / 权重"], "A": ["分段切换", "回放", "进度", "单帧时间", "统计表行选中", "矩阵 hover", "矩阵 click 跳帧", "3D 旋转", "3D 缩放", "3D 选中（非独立控件：由统计表行选中 A05 / 矩阵跳帧 A06 驱动，无独立 click 命中检测）", "重置视角", "resize"] } },
+    { "id": "capital", "type": "page", "tier": "capital", "counts": { "B": 1, "T": 2, "A": 2, "LOAD": 1 }, "items": { "B": ["刷新"], "T": ["净流入前列 6 列", "净流出前列 6 列"], "A": ["表头排序", "60s 轮询"] } },
+    { "id": "capitalFlow", "type": "page", "tier": "capital", "counts": { "B": 7, "C": 2, "T": 2, "A": 4, "LOAD": 1 }, "items": { "B": ["四象限", "资金热力", "背离榜", "明细表", "行业", "概念", "刷新"], "C": ["四象限散点 canvas", "资金热力 Treemap canvas"], "T": ["背离榜 7 列", "明细表 7 列"], "A": ["分段切换", "气泡 hover/click", "resize 重绘", "60s 轮询"] } },
+    { "id": "rhythm", "type": "page", "tier": "free", "counts": { "B": 1, "T": 1, "A": 3, "LOAD": 1 }, "items": { "B": ["刷新"], "T": ["涨停梯队 5 列"], "A": ["表头排序", "表行双击 openStock", "60s 轮询"] } },
+    { "id": "dragon", "type": "page", "tier": "free", "counts": { "B": 1, "T": 1, "A": 2, "LOAD": 1 }, "items": { "B": ["刷新"], "T": ["龙虎榜 8 列"], "A": ["表头排序", "120s 轮询"] } },
+    { "id": "notes", "type": "page", "tier": "free", "counts": { "B": 3, "I": 3, "A": 4, "LOAD": 1 }, "items": { "B": ["保存", "新建", "删除"], "I": ["标题", "标签", "正文 textarea"], "A": ["笔记 card 载入", "保存", "新建", "删除 + pushCloud"] } },
+    { "id": "news", "type": "page", "tier": "free", "counts": { "B": 1, "I": 1, "A": 2, "LOAD": 1 }, "items": { "B": ["查询"], "I": ["股票代码"], "A": ["查询 load(secid)", "资讯 card 展开/开原文"] } },
+    { "id": "research", "type": "page", "tier": "free", "counts": { "B": 5, "I": 1, "S": 1, "T": 4, "A": 6, "LOAD": 1 }, "items": { "B": ["行业图谱", "行业全景", "板块龙头", "智能检索", "检索"], "I": ["检索关键词"], "S": ["选择行业"], "T": ["行业板块图谱表", "概念板块图谱表", "成分股表", "板块龙头表"], "A": ["4 个 tab 切换（计1）", "检索", "板块行切全景", "成分股双击 openStock", "行业 change", "表头排序"] } },
+    { "id": "style", "type": "page", "tier": "style", "counts": { "B": 1, "C": 1, "A": 3, "LOAD": 1 }, "items": { "B": ["刷新"], "C": ["风格强弱曲线 canvas"], "A": ["mousemove 十字线", "mouseleave 清除", "ResizeObserver 重绘"] } },
+    { "id": "backtest", "type": "page", "tier": "backtest", "counts": { "B": 10, "I": 6, "S": 1, "C": 1, "T": 1, "A": 8, "LOAD": 1 }, "items": { "B": ["均线金叉", "MACD", "KDJ", "RSI", "突破", "布林", "AI 生成", "开始回测", "刷新结果", "T+1 开 / T+1 关"], "I": ["标的搜索", "初始资金", "手续费率", "滑点", "策略 textarea", "自然语言策略"], "S": ["K线周期"], "C": ["净值曲线 canvas"], "T": ["逐笔交易 7 列"], "A": ["标的搜索防抖", "标的 chip", "预设载入", "AI 生成", "开始回测", "T+1 切换", "表头排序", "建议资金重跑 / 刷新结果"] } },
+    { "id": "stats", "type": "page", "tier": "free", "counts": { "B": 1, "T": 4, "A": 2, "LOAD": 1 }, "items": { "B": ["刷新"], "T": ["涨幅榜", "跌幅榜", "行业表", "概念表"], "A": ["两表联动排序", "90s 轮询"] } },
+    { "id": "me", "type": "page", "tier": "free", "counts": { "B": 11, "I": 2, "S": 1, "A": 12, "LOAD": 1 }, "items": { "B": ["获取验证码", "登录", "立即同步", "退出登录", "订阅/已订阅", "恢复购买", "按月", "按季 9 折", "按年 8 折", "深色", "浅色"], "I": ["手机号", "验证码"], "S": ["K线样式"], "A": ["获取验证码", "登录", "立即同步", "退出登录", "恢复购买", "一键登录（测试账号 chip）", "档位切换（tier chip）", "周期（segCycle）", "订阅 / 已订阅", "主题（themeSeg）", "K 线样式 change", "指标开关（indicator chip）"] } },
+    { "id": "stock", "type": "page", "tier": "stockDetail", "counts": { "B": 6, "I": 1, "S": 3, "C": 3, "T": 3, "M": 2, "A": 10, "LOAD": 1 }, "items": { "B": ["K线详情", "分时交易台", "脚本指标", "刷新", "☆自选", "关闭"], "I": ["标的搜索"], "S": ["K线周期", "复权方式", "K线样式"], "C": ["K线 canvas", "日K详情分时 canvas", "分时交易台"], "T": ["F10 迷你表", "财务指标迷你表", "龙虎榜迷你表"], "M": ["日K详情弹窗", "公告弹窗"], "A": ["Tab 切换", "下拉 change", "脚本指标", "自选", "crosshair", "双击 K线", "弹窗关闭", "公告点击", "picker 选标的", "resize"] } },
+    { "id": "drawing", "type": "page", "tier": "drawing", "counts": { "B": 11, "I": 1, "C": 2, "A": 7, "LOAD": 1 }, "items": { "B": ["撤销", "清空", "浏览", "铅笔", "直线", "箭头", "矩形", "椭圆", "文字", "擦除", "抓取"], "I": ["标的搜索"], "C": ["K线 canvas", "绘制 overlay canvas"], "A": ["工具 chip", "标的搜索", "picker 选标的", "撤销", "清空", "绘制 pointer 事件", "文字 prompt"] } },
+
+    { "id": "agent", "type": "module", "counts": { "B": 4, "I": 1, "A": 4 }, "items": { "B": ["发送", "关闭", "保存为脚本指标", "5 个快捷问题"], "I": ["问题 textarea"], "A": ["快捷 chip 发送", "发送", "Ctrl/Cmd+Enter", "关闭"] } },
+    { "id": "table", "type": "module", "counts": { "B": 2, "T": 1, "A": 4 }, "items": { "B": ["上一页", "下一页"], "T": ["行情表 12 列"], "A": ["行 onRow", "行 onRowDbl", "☆ toggleWatch", "表头排序"] } },
+    { "id": "f10", "type": "module", "counts": { "B": 9, "C": 1, "T": 6, "A": 1 }, "items": { "B": ["概览", "业务构成", "股东与治理", "资本运作", "财务体检", "同行对比", "五力评分", "历史趋势", "公告事件"], "C": ["历史趋势营收/净利柱图 canvas"], "T": ["业务构成表", "股东表", "财务体检表", "同行对比表", "概览键值网格", "公告事件列表"], "A": ["子页切换"] } },
+    { "id": "dtFinance", "type": "module", "counts": { "B": 10, "C": 8, "T": 7, "A": 1 }, "items": { "B": ["财务指标", "财务诊断", "成长趋势", "估值分析", "杜邦分析", "单季度", "变动说明", "现金流", "资产负债", "本地量价"], "C": ["诊断五维雷达 radar", "成长趋势营收净利柱图", "成长趋势利润率线图", "杜邦 ROE 线图", "单季度柱图", "资产负债柱图", "现金流柱图", "本地量价柱线图"], "T": ["财务指标透视表", "成长趋势表", "杜邦分析表", "单季度表", "变动说明表", "资产负债表", "现金流表"], "A": ["子页切换"] } },
+    { "id": "dtExtra", "type": "module", "counts": { "B": 1, "C": 2, "T": 1, "M": 1, "A": 3 }, "items": { "B": ["关闭"], "C": ["股东户数 sparkline SVG", "北向资金 sparkline SVG"], "T": ["龙虎榜 4 列"], "M": ["公告正文弹窗"], "A": ["公告点击", "关闭按钮/遮罩 click", "Esc keydown"] } },
+    { "id": "dtMarket", "type": "module", "counts": { "C": 1 }, "items": { "C": ["近5日主力 SVG"] } },
+    { "id": "tradeDesk", "type": "module", "counts": { "B": 4, "S": 4, "C": 3, "M": 1, "A": 6 }, "items": { "B": ["⚙副图", "↻刷新", "取消", "应用"], "S": ["副图数量下拉 countSel", "副图类型下拉① VOLFS", "副图类型下拉② 主力追踪", "副图类型下拉③ 资金博弈"], "C": ["分时主图 SVG", "副图 SVG×N（默认3）", "内嵌 K线"], "M": ["分钟副图配置弹窗"], "A": ["副图按钮 click", "刷新按钮 click", "↑↓ 选分钟 keydown", "双击分时图", "右键菜单 5 项", "30s 轮询"] } },
+    { "id": "tradeDeskKline", "type": "module", "counts": { "B": 10, "S": 2, "C": 1, "M": 1, "A": 6 }, "items": { "B": ["日K", "周K", "月K", "60分", "30分", "15分", "5分", "返回分时", "取消", "应用"], "S": ["副图数量下拉 countSel", "副图类型下拉（MACD/KDJ/BOLL/RSI）"], "C": ["td-kline-chart（createChart）"], "M": ["K线副图配置弹窗"], "A": ["周期按钮 click", "Enter 历史分时", "←/→ 平移", "chart click 选 bar", "chart dblclick 打开历史分时", "右键 K线副图配置"] } },
+    { "id": "tradeDeskTools", "type": "module", "counts": { "B": 1, "C": 1, "T": 1, "M": 3, "A": 3 }, "items": { "B": ["弹窗关闭 ✕"], "C": ["历史分时 SVG"], "T": ["资金流明细 6 列"], "M": ["资金流明细", "历史分时", "CSV 提示"], "A": ["右键菜单", "Esc 关弹窗", "遮罩/✕ 关闭"] } },
+
+    { "id": "shell", "type": "shell", "counts": { "LOAD": 1, "B": 5, "I": 1, "A": 7 }, "items": { "B": ["Agent 对话", "切换主题", "档位徽标", "关闭页签", "查看会员方案（锁页）"], "I": ["搜索框 + 搜索结果行"], "A": ["/ 聚焦搜索", "Escape 关搜索", "Escape 关 Agent", "点外部关浮层", "Ctrl+Enter 发送", "左轨拖拽调宽", "页签切换"] } }
+  ],
+  "railTiles": ["home", "quotes", "watchlist", "alerts", "heatmap", "rhythm", "dragon", "notes", "news", "research", "stats", "me", "layout", "screener", "rrg", "rrgAnalytics", "capital", "capitalFlow", "deepthink", "style", "backtest", "drawing"],
+  "chartFunctions": [
+    "createChart", "computeLayout", "drawSeries", "drawLegend", "drawCrosshair", "drawTag", "chartEvents",
+    "drawCandles", "drawAreaChart", "drawVolume", "bodyWidth",
+    "makeGeom", "makeGeomFrom", "priceRange", "isValidBar", "clamp",
+    "themeOf", "withAlpha", "createStage",
+    "buildChartSpec", "planSeries", "drawChanOverlay",
+    "createDrawingLayer", "drawDrawing", "buildDrawing", "hitTestDrawing", "applyGrab", "drawingBounds", "distToSeg", "serializeDrawings", "parseDrawings", "newDrawingId",
+    "drawIntraday", "attachIntradayHover", "intradayAvg", "intradayBounds",
+    "renderMinuteChart", "renderSubchart", "renderHistMinuteChart", "runChartSelfTest"
+  ],
+  "chartEventTypes": ["pointerdown", "pointermove", "pointerup", "pointerleave", "wheel", "click", "dblclick", "contextmenu"]
+}

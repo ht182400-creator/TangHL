@@ -1,0 +1,10 @@
+{
+  "total": 5,
+  "items": [
+    { "secid": "0.000001", "code": "000001", "name": "涨停边界", "price": 12.0, "change": 2.0, "pct": 20, "open": 10, "high": 12, "low": 10, "prevClose": 10, "volume": 100, "amount": 1200, "turnover": 1, "volumeRatio": 1, "pe": 10, "pb": 1, "marketCap": 1e9, "amplitude": 20, "degraded": false },
+    { "secid": "0.000002", "code": "000002", "name": "跌停边界", "price": 8.0, "change": -2.0, "pct": -20, "open": 10, "high": 10, "low": 8, "prevClose": 10, "volume": 100, "amount": 800, "turnover": 1, "volumeRatio": 1, "pe": 10, "pb": 1, "marketCap": 1e9, "amplitude": 20, "degraded": false },
+    { "secid": "0.000003", "code": "000003", "name": "零涨幅", "price": 10.0, "change": 0, "pct": 0, "open": 10, "high": 10.5, "low": 9.5, "prevClose": 10, "volume": 100, "amount": 1000, "turnover": 1, "volumeRatio": 1, "pe": 10, "pb": 1, "marketCap": 1e9, "amplitude": 10, "degraded": false },
+    { "secid": "0.000004", "code": "000004", "name": "零价格", "price": 0, "change": 0, "pct": 0, "open": 0, "high": 0, "low": 0, "prevClose": 0, "volume": 0, "amount": 0, "turnover": 0, "volumeRatio": 0, "pe": 0, "pb": 0, "marketCap": 0, "amplitude": 0, "degraded": false },
+    { "secid": "0.000005", "code": "000005", "name": "缺失值", "price": null, "change": null, "pct": null, "open": null, "high": null, "low": null, "prevClose": null, "volume": null, "amount": null, "turnover": null, "volumeRatio": null, "pe": null, "pb": null, "marketCap": null, "amplitude": null, "degraded": false }
+  ]
+}

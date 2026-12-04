@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "1.0",
+  "note": "L2 UI 数值案例库。用受控 fixture 消除行情波动，断言用户可见数字与数据源一致；与 l2-contract-cases.json 配对使用。",
+  "cases": [
+    {
+      "id": "L2-U01",
+      "name": "行情列表：最新价与受控数据一致",
+      "page": "quotes",
+      "code": "000001",
+      "expectedText": "12.34"
+    },
+    {
+      "id": "L2-U02",
+      "name": "行情列表：涨跌幅按带符号百分比一致",
+      "page": "quotes",
+      "code": "000001",
+      "expectedText": "+4.75%"
+    },
+    {
+      "id": "L2-U03",
+      "name": "行情列表：负涨跌幅带负号",
+      "page": "quotes",
+      "code": "600519",
+      "expectedText": "-0.73%"
+    },
+    {
+      "id": "L2-U04",
+      "name": "行情列表：缺失量比显示破折号而不是 0",
+      "page": "quotes",
+      "code": "600519",
+      "expectedText": "—"
+    },
+    {
+      "id": "L2-U05",
+      "name": "行情列表：千亿市值金额单位换算正确",
+      "page": "quotes",
+      "code": "600519",
+      "expectedText": "2.12万亿"
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+{
+  "schemaVersion": "1.0",
+  "snapshotDate": "2026-12-04",
+  "note": "第九批 12 项：RISK-08~11 四类风险场景（e2e/13-risk-scenarios.spec.ts），方案见 roadmap/RISK_SCENARIO_PLAYBOOK.md。",
+  "cases": [
+    {
+      "id": "K01",
+      "file": "13-risk-scenarios.spec.ts",
+      "title": "R08-A SSE 推送新价格同步",
+      "covers": [
+        "watchlist.A05@3",
+        "tradeDesk.A05@3"
+      ]
+    },
+    {
+      "id": "K02",
+      "file": "13-risk-scenarios.spec.ts",
+      "title": "R08-B SSE 与轮询数据竞争",
+      "covers": [
+        "watchlist.A05@3",
+        "tradeDesk.A05@3"
+      ]
+    },
+    {
+      "id": "K03",
+      "file": "13-risk-scenarios.spec.ts",
+      "title": "R08-C SSE 失败回退轮询",
+      "covers": [
+        "watchlist.A05@3",
+        "shell.LOAD@3"
+      ]
+    },
+    {
+      "id": "K04",
+      "file": "13-risk-scenarios.spec.ts",
+      "title": "R09-A 多标签主题状态一致",
+      "covers": [
+        "shell.B02@3",
+        "me.A08@3",
+        "me.A10@3"
+      ]
+    },
+    {
+      "id": "K05",
+      "file": "13-risk-scenarios.spec.ts",
+      "title": "R09-B 多标签档位权限一致",
+      "covers": [
+        "shell.A05@3",
+        "shell.B05@3"
+      ]
+    },
+    {
+      "id": "K06",
+      "file": "13-risk-scenarios.spec.ts",
+      "title": "R10-A 慢网双击添加警报",
+      "covers": [
+        "alerts.A03@3"
+      ]
+    },
+    {
+      "id": "K07",
+      "file": "13-risk-scenarios.spec.ts",
+      "title": "R10-B 慢网双击保存笔记",
+      "covers": [
+        "notes.A02@3"
+      ]
+    },
+    {
+      "id": "K08",
+      "file": "13-risk-scenarios.spec.ts",
+      "title": "R11-A 涨停 +20% 边界",
+      "covers": [
+        "quotes.T01@3",
+        "table.T01@3"
+      ]
+    },
+    {
+      "id": "K09",
+      "file": "13-risk-scenarios.spec.ts",
+      "title": "R11-B 跌停 -20% 边界",
+      "covers": [
+        "quotes.T01@3",
+        "table.T01@3"
+      ]
+    },
+    {
+      "id": "K10",
+      "file": "13-risk-scenarios.spec.ts",
+      "title": "R11-C 零涨幅边界",
+      "covers": [
+        "quotes.T01@3",
+        "table.T01@3"
+      ]
+    },
+    {
+      "id": "K11",
+      "file": "13-risk-scenarios.spec.ts",
+      "title": "R11-D 价格零值合法",
+      "covers": [
+        "quotes.T01@3"
+      ]
+    },
+    {
+      "id": "K12",
+      "file": "13-risk-scenarios.spec.ts",
+      "title": "R11-E 缺失值显示破折号",
+      "covers": [
+        "quotes.T01@3",
+        "table.T01@3"
+      ]
+    }
+  ]
+}

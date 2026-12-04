@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "1.0",
+  "snapshotDate": "2026-12-04",
+  "note": "IMP-004 第四批 A 组 17 项：layout/screener/watchlist/rrgAnalytics/research。定位器来自源码实证。",
+  "cases": [
+    { "id": "R01", "title": "布局页行情列表 12 列", "page": "layout", "action": "layoutTableCols", "covers": ["layout.T01@0"] },
+    { "id": "R02", "title": "布局页标题选股弹窗", "page": "layout", "action": "layoutSymbolPicker", "covers": ["layout.M03@1", "layout.A04@1"] },
+    { "id": "R03", "title": "布局页关闭窗格", "page": "layout", "action": "layoutClosePane", "covers": ["layout.A05@1"] },
+    { "id": "R04", "title": "布局页表行单击载入目标窗格", "page": "layout", "action": "layoutRowLoad", "covers": ["layout.A07@1"] },
+    { "id": "R05", "title": "布局页自选侧栏切换", "page": "layout", "action": "layoutSideToggle", "covers": ["layout.A12@1"] },
+    { "id": "R06", "title": "布局页四个下拉切换", "page": "layout", "action": "layoutSelects", "covers": ["layout.A13@1"] },
+    { "id": "R07", "title": "筛选页添加条件额度校验", "page": "screener", "action": "screenerQuota", "covers": ["screener.A04@1"] },
+    { "id": "R08", "title": "筛选页 Agent 生成条件", "page": "screener", "action": "screenerAgent", "covers": ["screener.A06@1"] },
+    { "id": "R09", "title": "自选页表格 12 列", "page": "watchlist", "action": "watchlistCols", "covers": ["watchlist.T01@0"] },
+    { "id": "R10", "title": "自选页添加标的 prompt", "page": "watchlist", "action": "watchlistAdd", "covers": ["watchlist.A03@1"] },
+    { "id": "R11", "title": "RRG 分析单帧时间输入", "page": "rrgAnalytics", "action": "raFrameMs", "covers": ["rrgAnalytics.I01@1", "rrgAnalytics.A04@1"] },
+    { "id": "R12", "title": "RRG 分析统计表 11 列", "page": "rrgAnalytics", "action": "raStatsCols", "covers": ["rrgAnalytics.T01@0"] },
+    { "id": "R13", "title": "RRG 分析分段切换", "page": "rrgAnalytics", "action": "raSegSwitch", "covers": ["rrgAnalytics.A01@1"] },
+    { "id": "R14", "title": "RRG 分析统计表行选中", "page": "rrgAnalytics", "action": "raRowSelect", "covers": ["rrgAnalytics.A05@1"] },
+    { "id": "R15", "title": "投研板块行切全景", "page": "research", "action": "researchPanorama", "covers": ["research.A03@1"] }
+  ]
+}

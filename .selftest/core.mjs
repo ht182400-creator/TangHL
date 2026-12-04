@@ -2639,7 +2639,88 @@ var init_polling = __esm({
   }
 });
 
-// src/pages/table.ts
+// src/core/tableSort.ts
+function nextSort(current, clicked, defaultDir = "desc") {
+  if (current.key === clicked) {
+    return { key: clicked, dir: current.dir === "asc" ? "desc" : "asc" };
+  }
+  return { key: clicked, dir: defaultDir };
+}
+function sortIndicator(current, key) {
+  if (current.key !== key) return "";
+  return current.dir === "asc" ? " \u2191" : " \u2193";
+}
+function sortValue(row, key) {
+  if (row === null || row === void 0) return null;
+  const v = row[key];
+  if (typeof v === "string") return v;
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  return null;
+}
+function sortRows(rows, state, valueOf = sortValue) {
+  if (!state.key) return [...rows];
+  const factor = state.dir === "asc" ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    const av = valueOf(a, state.key);
+    const bv = valueOf(b, state.key);
+    if (av === null && bv === null) return 0;
+    if (av === null) return 1;
+    if (bv === null) return -1;
+    if (typeof av === "string" && typeof bv === "string") {
+      return av.localeCompare(bv, "zh-CN") * factor;
+    }
+    return (av - bv) * factor;
+  });
+}
+function sortMembers(rows, state) {
+  return sortRows(rows, state);
+}
+var DEFAULT_SORT;
+var init_tableSort = __esm({
+  "src/core/tableSort.ts"() {
+    "use strict";
+    DEFAULT_SORT = { key: "pct", dir: "desc" };
+  }
+});
+
+// src/ui/sortableTable.ts
+function sortableThead(columns, state, onSort) {
+  const tr = el("tr");
+  for (const c of columns) {
+    if (c.sortable === false) {
+      tr.append(el("th", {}, [c.label]));
+      continue;
+    }
+    const active = state.key === c.key;
+    const dir = c.dir ?? "desc";
+    tr.append(
+      el("th", {
+        class: active ? "is-sorted" : "",
+        "aria-sort": active ? state.dir === "asc" ? "ascending" : "descending" : "none",
+        title: `\u70B9\u51FB\u6309\u300C${c.label}\u300D\u6392\u5E8F${active ? `\uFF08\u5F53\u524D${state.dir === "asc" ? "\u5347\u5E8F" : "\u964D\u5E8F"}\uFF0C\u518D\u70B9\u5207\u6362\uFF09` : ""}`,
+        role: "button",
+        tabindex: "0",
+        onclick: () => onSort(nextSort(state, c.key, dir)),
+        onkeydown: (ev) => {
+          if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            onSort(nextSort(state, c.key, dir));
+          }
+        }
+      }, [c.label + sortIndicator(state, c.key)])
+    );
+  }
+  return el("thead", {}, [tr]);
+}
+var init_sortableTable = __esm({
+  "src/ui/sortableTable.ts"() {
+    "use strict";
+    init_store();
+    init_tableSort();
+  }
+});
+
+// src/core/format.ts
 function fmtAmount(v) {
   if (v === null || v === void 0 || !Number.isFinite(v)) return "\u2014";
   const n = Number(v);
@@ -2649,6 +2730,18 @@ function fmtAmount(v) {
   if (abs >= 1e4) return `${(n / 1e4).toFixed(2)}\u4E07`;
   return n.toFixed(0);
 }
+var fmtPct, fmtNum, fmtOrDash, pctClass;
+var init_format = __esm({
+  "src/core/format.ts"() {
+    "use strict";
+    fmtPct = (v) => v === null || v === void 0 || !Number.isFinite(v) ? "\u2014" : `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`;
+    fmtNum = (v, d = 2) => v === null || v === void 0 || !Number.isFinite(v) ? "\u2014" : v.toFixed(d);
+    fmtOrDash = (v, d = 2, suffix = "") => v === null || v === void 0 || !Number.isFinite(v) ? "\u2014" : `${Number(v).toFixed(d)}${suffix}`;
+    pctClass = (v) => v == null || !Number.isFinite(v) ? "flat" : v > 0 ? "up" : v < 0 ? "down" : "flat";
+  }
+});
+
+// src/pages/table.ts
 function columnsFromConfig(cfg) {
   if (!cfg) return QUOTE_COLUMNS;
   const visible = new Set(cfg.visible);
@@ -2667,27 +2760,38 @@ function columnsFromConfig(cfg) {
   }
   return out;
 }
+function quoteSortColumns(cols) {
+  return cols.map((c) => ({
+    key: c.key,
+    label: c.label,
+    // 名称文本升序；涨跌幅等数值列降序
+    dir: c.key === "name" || c.key === "leaderName" ? "asc" : "desc",
+    sortable: c.sort !== false
+  }));
+}
+function quoteSortValue(q, key) {
+  if (key === "amplitude") {
+    const denom = Math.max(q.prevClose, 1e-4);
+    const v = (q.high - q.low) / denom * 100;
+    return Number.isFinite(v) ? v : null;
+  }
+  return sortValue(q, key);
+}
 function renderQuoteTable(rows, opts = {}) {
   const cols = opts.columns ?? QUOTE_COLUMNS;
   const degraded = opts.degraded ?? rows.some((r) => r.degraded === true);
   const labelOf = (c) => (degraded ? degradedCaliberLabel(c.key, rows) : void 0) ?? c.label;
-  const thead = el("thead", {}, [
-    el(
-      "tr",
-      {},
-      cols.map(
-        (c) => el("th", { style: c.width ? { width: c.width } : void 0 }, [
-          opts.watchable ? "" : "",
-          labelOf(c)
-        ])
-      )
-    )
+  const ordered = opts.clientSort ? sortRows(rows, opts.clientSort.state, quoteSortValue) : rows;
+  const thead = opts.clientSort ? sortableThead(quoteSortColumns(cols), opts.clientSort.state, opts.clientSort.onSort) : el("thead", {}, [
+    el("tr", {}, cols.map(
+      (c) => el("th", { style: c.width ? { width: c.width } : void 0 }, [labelOf(c)])
+    ))
   ]);
   const tbody = el("tbody");
   if (!rows.length) {
     tbody.append(el("tr", {}, [el("td", { colspan: String(cols.length) }, [el("div", { class: "empty" }, [opts.emptyText ?? "\u6682\u65E0\u6570\u636E"])])]));
   }
-  for (const q of rows) {
+  for (const q of ordered) {
     const tr = el("tr", {
       onclick: () => opts.onRow?.(q),
       ondblclick: () => opts.onRowDbl?.(q),
@@ -2794,16 +2898,15 @@ async function loadQuoteTable(host, board, opts = {}) {
   void load();
   return () => wrap.remove();
 }
-var fmtPct, fmtNum, fmtOrDash, pctClass, QUOTE_COLUMNS, degradedCaliberLabel;
+var QUOTE_COLUMNS, degradedCaliberLabel;
 var init_table = __esm({
   "src/pages/table.ts"() {
     "use strict";
     init_api();
     init_store();
-    fmtPct = (v) => `${v >= 0 ? "+" : ""}${(Number(v) || 0).toFixed(2)}%`;
-    fmtNum = (v, d = 2) => (Number(v) || 0).toFixed(d);
-    fmtOrDash = (v, d = 2, suffix = "") => v === null || v === void 0 || !Number.isFinite(v) ? "\u2014" : `${Number(v).toFixed(d)}${suffix}`;
-    pctClass = (v) => v > 0 ? "up" : v < 0 ? "down" : "flat";
+    init_tableSort();
+    init_sortableTable();
+    init_format();
     QUOTE_COLUMNS = [
       { key: "name", label: "\u540D\u79F0/\u4EE3\u7801", sort: true },
       { key: "price", label: "\u6700\u65B0\u4EF7", sort: true, render: (q) => fmtNum(q.price) },
@@ -6398,7 +6501,7 @@ var init_multiselect = __esm({
 
 // src/ui/scriptPanel.ts
 function openScriptPanel(onChange) {
-  const modal = el("div", { class: "modal" });
+  const modal2 = el("div", { class: "modal" });
   const listHost = el("div", { class: "script-list" });
   const nameInput = el("input", {
     class: "input script-name",
@@ -6550,14 +6653,14 @@ function openScriptPanel(onChange) {
       ])
     ]),
     el("div", { style: { marginTop: "12px", textAlign: "right" } }, [
-      el("button", { class: "btn btn--sm", onclick: () => modal.remove() }, ["\u5173\u95ED"])
+      el("button", { class: "btn btn--sm", onclick: () => modal2.remove() }, ["\u5173\u95ED"])
     ])
   ]);
-  modal.append(panel);
-  modal.addEventListener("click", (e) => {
-    if (e.target === modal) modal.remove();
+  modal2.append(panel);
+  modal2.addEventListener("click", (e) => {
+    if (e.target === modal2) modal2.remove();
   });
-  document.body.append(modal);
+  document.body.append(modal2);
   renderList();
   validate();
 }
@@ -6697,18 +6800,29 @@ async function renderSimplePaneBody(body, key) {
     case "dragon":
       await renderSimple(body, "\u9F99\u864E\u699C", async () => {
         const rows = await api.getDragonTiger();
-        return el("div", { class: "tbl-wrap" }, [
-          el("table", { class: "tbl" }, [
-            el("thead", {}, [el("tr", {}, [el("th", {}, ["\u540D\u79F0"]), el("th", {}, ["\u51C0\u4E70\u5165"]), el("th", {}, ["\u6DA8\u8DCC\u5E45"])])]),
-            el("tbody", {}, rows.slice(0, 40).map(
-              (r) => el("tr", {}, [
-                el("td", {}, [r.name]),
-                el("td", { class: `num ${r.netAmount >= 0 ? "up" : "down"}` }, [(r.netAmount / 1e8).toFixed(2) + "\u4EBF"]),
-                el("td", { class: `num ${r.pct >= 0 ? "up" : "down"}` }, [`${r.pct.toFixed(2)}%`])
+        let state = { ...DEFAULT_SORT };
+        const host = el("div");
+        const paint = () => {
+          host.replaceChildren(
+            el("div", { class: "tbl-wrap" }, [
+              el("table", { class: "tbl" }, [
+                sortableThead(PANE_DRAGON_COLUMNS, state, (next) => {
+                  state = next;
+                  paint();
+                }),
+                el("tbody", {}, sortRows(rows, state).slice(0, 40).map(
+                  (r) => el("tr", {}, [
+                    el("td", {}, [r.name]),
+                    el("td", { class: `num ${r.netAmount >= 0 ? "up" : "down"}` }, [(r.netAmount / 1e8).toFixed(2) + "\u4EBF"]),
+                    el("td", { class: `num ${r.pct >= 0 ? "up" : "down"}` }, [`${r.pct.toFixed(2)}%`])
+                  ])
+                ))
               ])
-            ))
-          ])
-        ]);
+            ])
+          );
+        };
+        paint();
+        return host;
       });
       return true;
     case "news":
@@ -6736,20 +6850,31 @@ async function renderSimplePaneBody(body, key) {
     case "capital":
       await renderSimple(body, "\u8D44\u91D1\u76D1\u63A7", async () => {
         const boards = await api.getBoards("industry");
-        return el("div", { class: "tbl-wrap" }, [
-          el("table", { class: "tbl" }, [
-            el("thead", {}, [el("tr", {}, [el("th", {}, ["\u677F\u5757"]), el("th", {}, ["\u4E3B\u529B\u51C0\u6D41\u5165"]), el("th", {}, ["\u6DA8\u8DCC\u5E45"])])]),
-            el("tbody", {}, [...boards].sort((a, b) => (b.mainNetInflow ?? 0) - (a.mainNetInflow ?? 0)).slice(0, 20).map(
-              (b) => el("tr", {}, [
-                el("td", {}, [b.name]),
-                el("td", { class: `num ${(b.mainNetInflow ?? 0) >= 0 ? "up" : "down"}` }, [
-                  b.mainNetInflow === null || b.mainNetInflow === void 0 ? "\u2014" : (b.mainNetInflow / 1e8).toFixed(2) + "\u4EBF"
-                ]),
-                el("td", { class: `num ${b.pct >= 0 ? "up" : "down"}` }, [`${b.pct.toFixed(2)}%`])
+        let state = { ...DEFAULT_SORT };
+        const host = el("div");
+        const paint = () => {
+          host.replaceChildren(
+            el("div", { class: "tbl-wrap" }, [
+              el("table", { class: "tbl" }, [
+                sortableThead(PANE_CAPITAL_COLUMNS, state, (next) => {
+                  state = next;
+                  paint();
+                }),
+                el("tbody", {}, sortRows(boards, state).slice(0, 20).map(
+                  (b) => el("tr", {}, [
+                    el("td", {}, [b.name]),
+                    el("td", { class: `num ${(b.mainNetInflow ?? 0) >= 0 ? "up" : "down"}` }, [
+                      b.mainNetInflow === null || b.mainNetInflow === void 0 ? "\u2014" : (b.mainNetInflow / 1e8).toFixed(2) + "\u4EBF"
+                    ]),
+                    el("td", { class: `num ${b.pct >= 0 ? "up" : "down"}` }, [`${b.pct.toFixed(2)}%`])
+                  ])
+                ))
               ])
-            ))
-          ])
-        ]);
+            ])
+          );
+        };
+        paint();
+        return host;
       });
       return true;
     case "rhythm":
@@ -6778,16 +6903,28 @@ async function renderSimplePaneBody(body, key) {
       return false;
   }
 }
-var PANE_ENTRIES, DEFAULT_COMPONENTS, KLT_OPTIONS;
+var PANE_DRAGON_COLUMNS, PANE_CAPITAL_COLUMNS, PANE_ENTRIES, DEFAULT_COMPONENTS, KLT_OPTIONS;
 var init_panes = __esm({
   "src/layout/panes.ts"() {
     "use strict";
     init_secid();
     init_store();
     init_api();
+    init_tableSort();
+    init_sortableTable();
     init_table();
     init_tree();
     init_defaultSymbols();
+    PANE_DRAGON_COLUMNS = [
+      { key: "name", label: "\u540D\u79F0", dir: "asc" },
+      { key: "netAmount", label: "\u51C0\u4E70\u5165", dir: "desc" },
+      { key: "pct", label: "\u6DA8\u8DCC\u5E45", dir: "desc" }
+    ];
+    PANE_CAPITAL_COLUMNS = [
+      { key: "name", label: "\u677F\u5757", dir: "asc" },
+      { key: "mainNetInflow", label: "\u4E3B\u529B\u51C0\u6D41\u5165", dir: "desc" },
+      { key: "pct", label: "\u6DA8\u8DCC\u5E45", dir: "desc" }
+    ];
     PANE_ENTRIES = [
       { key: "kline", name: "K\u7EBF" },
       { key: "listChart", name: "\u5217\u8868K\u7EBF" },
@@ -6816,29 +6953,37 @@ var init_panes = __esm({
 
 // src/layout/pickers.ts
 function openModal(build) {
-  const modal = el("div", { class: "modal" });
-  modal.append(build(modal));
-  modal.addEventListener("click", (e) => {
-    if (e.target === modal) modal.remove();
+  const modal2 = el("div", { class: "modal" });
+  modal2.append(build(modal2));
+  const onKey = (e) => {
+    if (!modal2.isConnected) {
+      document.removeEventListener("keydown", onKey);
+      return;
+    }
+    if (e.key === "Escape") modal2.remove();
+  };
+  modal2.addEventListener("click", (e) => {
+    if (e.target === modal2) modal2.remove();
   });
-  document.body.append(modal);
-  return modal;
+  document.addEventListener("keydown", onKey);
+  document.body.append(modal2);
+  return modal2;
 }
 function openComponentPicker(node, onPick) {
   openModal(
-    (modal) => el("div", { class: "modal__panel" }, [
+    (modal2) => el("div", { class: "modal__panel" }, [
       el("h3", { class: "modal__title" }, ["\u9009\u62E9\u7EC4\u4EF6"]),
       el("div", { class: "row" }, PANE_ENTRIES.map(
         (p) => el("button", {
           class: "btn btn--sm",
           onclick: () => {
             onPick(p.key);
-            modal.remove();
+            modal2.remove();
           }
         }, [p.name])
       )),
       el("div", { style: { marginTop: "12px", textAlign: "right" } }, [
-        el("button", { class: "btn btn--sm", onclick: () => modal.remove() }, ["\u5173\u95ED"])
+        el("button", { class: "btn btn--sm", onclick: () => modal2.remove() }, ["\u5173\u95ED"])
       ])
     ])
   );
@@ -6853,7 +6998,7 @@ function openAddPanePicker(opts) {
     return;
   }
   openModal(
-    (modal) => el("div", { class: "modal__panel" }, [
+    (modal2) => el("div", { class: "modal__panel" }, [
       el("h3", { class: "modal__title" }, ["\u6DFB\u52A0\u9762\u677F"]),
       el("div", { class: "page__sub" }, [
         targetId ? "\u65B0\u7A97\u683C\u4F1A\u843D\u5728\u9009\u4E2D\u7A97\u683C\u65C1\u8FB9\uFF08\u8BE5\u7A97\u683C\u88AB\u5288\u6210\u4E24\u534A\uFF09" : "\u5F53\u524D\u6CA1\u6709\u53EF\u62C6\u5206\u7684\u7A97\u683C"
@@ -6867,12 +7012,12 @@ function openAddPanePicker(opts) {
               return;
             }
             onAdd(p.key, p.name);
-            modal.remove();
+            modal2.remove();
           }
         }, [p.name])
       )),
       el("div", { style: { marginTop: "12px", textAlign: "right" } }, [
-        el("button", { class: "btn btn--sm", onclick: () => modal.remove() }, ["\u5173\u95ED"])
+        el("button", { class: "btn btn--sm", onclick: () => modal2.remove() }, ["\u5173\u95ED"])
       ])
     ])
   );
@@ -6891,7 +7036,7 @@ function openSymbolPicker(opts) {
     class: "picker__row",
     onclick: () => {
       onPick(secid, name);
-      modal.remove();
+      modal2.remove();
       toast(`\u5DF2\u8F7D\u5165\u300C${name}\u300D`, "ok");
     }
   }, [
@@ -6929,13 +7074,13 @@ function openSymbolPicker(opts) {
       })();
     }, 220);
   };
-  const modal = openModal(
+  const modal2 = openModal(
     () => el("div", { class: "modal__panel" }, [
       el("h3", { class: "modal__title" }, ["\u9009\u62E9\u6807\u7684"]),
       input,
       result,
       el("div", { style: { marginTop: "12px", textAlign: "right" } }, [
-        el("button", { class: "btn btn--sm", onclick: () => modal.remove() }, ["\u5173\u95ED"])
+        el("button", { class: "btn btn--sm", onclick: () => modal2.remove() }, ["\u5173\u95ED"])
       ])
     ])
   );
@@ -7775,14 +7920,44 @@ async function render3(host) {
     try {
       const quotes = await api.getQuotes(secids.slice(0, 40));
       for (const q of quotes) paneNamesCache[q.secid] = q.name;
-      const table4 = renderQuoteTable(quotes, {
-        watchable: false,
-        onRow: (q) => apply(q),
-        onRowDbl: (q) => {
-          apply(q);
-          openStock(q.secid);
+      const tableHost = el("div");
+      let sortState = { ...DEFAULT_SORT };
+      const DOUBLE_CLICK_GUARD_MS = 220;
+      let clickTimer;
+      const cancelPendingClick = () => {
+        if (clickTimer !== void 0) {
+          clearTimeout(clickTimer);
+          clickTimer = void 0;
         }
-      });
+      };
+      const paintTable = () => {
+        tableHost.replaceChildren(
+          renderQuoteTable(quotes, {
+            watchable: false,
+            onRow: (q) => {
+              cancelPendingClick();
+              clickTimer = setTimeout(() => {
+                clickTimer = void 0;
+                apply(q);
+              }, DOUBLE_CLICK_GUARD_MS);
+            },
+            onRowDbl: (q) => {
+              cancelPendingClick();
+              apply(q);
+              openStock(q.secid);
+            },
+            clientSort: {
+              state: sortState,
+              onSort: (next) => {
+                sortState = next;
+                paintTable();
+              }
+            }
+          })
+        );
+      };
+      paintTable();
+      const table4 = tableHost;
       const bar = el("div", { class: "pane__tip" }, [
         el("span", { class: "page__sub" }, ["\u70B9\u51FB\u4E2A\u80A1\u8F7D\u5165\u5230"]),
         targetSel,
@@ -8099,6 +8274,7 @@ var init_layoutPage = __esm({
     init_registry();
     init_multiselect();
     init_scriptPanel();
+    init_tableSort();
     init_table();
     init_panes();
     init_pickers();
@@ -8450,6 +8626,7 @@ async function render5(host, _params) {
     return matchQuote(q, c);
   }
   const tableHost = el("div");
+  let tableSort = { ...DEFAULT_SORT };
   function apply() {
     if (!quotes.length) {
       tableHost.replaceChildren(el("div", { class: "empty" }, ["\u6682\u65E0\u884C\u60C5\u6570\u636E"]));
@@ -8458,15 +8635,26 @@ async function render5(host, _params) {
     }
     const rows = conditions.length ? quotes.filter((q) => conditions.every((c) => match(q, c))) : quotes;
     resultLabel.textContent = `\u547D\u4E2D ${rows.length} \u53EA\uFF08\u6837\u672C ${quotes.length} \u53EA\uFF09`;
-    tableHost.replaceChildren(
-      renderQuoteTable(rows.slice(0, 300), {
-        watchable: true,
-        emptyText: "\u6CA1\u6709\u7B26\u5408\u6761\u4EF6\u7684\u6807\u7684",
-        onRow: (q) => {
-          openStock(q.secid);
-        }
-      })
-    );
+    const shown = rows.slice(0, 300);
+    const paint = () => {
+      tableHost.replaceChildren(
+        renderQuoteTable(shown, {
+          watchable: true,
+          emptyText: "\u6CA1\u6709\u7B26\u5408\u6761\u4EF6\u7684\u6807\u7684",
+          onRow: (q) => {
+            openStock(q.secid);
+          },
+          clientSort: {
+            state: tableSort,
+            onSort: (next) => {
+              tableSort = next;
+              paint();
+            }
+          }
+        })
+      );
+    };
+    paint();
   }
   async function fetchMarket() {
     const out = [];
@@ -8608,6 +8796,7 @@ var init_screener = __esm({
     init_store();
     init_nav();
     init_screenerRule();
+    init_tableSort();
     init_table();
     FIELDS = [
       { id: "price", name: "\u6700\u65B0\u4EF7", unit: "\u5143" },
@@ -8723,8 +8912,25 @@ async function render6(host) {
   let activeGroup = store.get().watchGroups[0]?.id ?? "default";
   let stopStream = null;
   let stopPoll = null;
+  let tableSort = { ...DEFAULT_SORT };
   const groupBar = el("div", { class: "row" });
   const tableHost = el("div");
+  function paintTable(quotes) {
+    tableHost.replaceChildren(
+      renderQuoteTable(quotes, {
+        watchable: true,
+        // 点行 = 打开该股 K 线详情；取消自选请点行首的 ☆（行内按钮，不冒泡）
+        onRow: (q) => openStock(q.secid),
+        clientSort: {
+          state: tableSort,
+          onSort: (next) => {
+            tableSort = next;
+            paintTable(quotes);
+          }
+        }
+      })
+    );
+  }
   function renderGroups() {
     groupBar.replaceChildren();
     for (const g of store.get().watchGroups) {
@@ -8789,13 +8995,7 @@ async function render6(host) {
     tableHost.replaceChildren(el("div", { class: "empty" }, ["\u52A0\u8F7D\u4E2D\u2026"]));
     try {
       const quotes = await api.getQuotes(secids);
-      tableHost.replaceChildren(
-        renderQuoteTable(quotes, {
-          watchable: true,
-          // 点行 = 打开该股 K 线详情；取消自选请点行首的 ☆（行内按钮，不冒泡）
-          onRow: (q) => openStock(q.secid)
-        })
-      );
+      paintTable(quotes);
     } catch (e) {
       tableHost.replaceChildren(el("div", { class: "empty" }, [`\u52A0\u8F7D\u5931\u8D25\uFF1A${e.message}`]));
     }
@@ -8810,14 +9010,7 @@ async function render6(host) {
     if (!secids.length) return;
     stopStream = subscribeQuotes(
       secids,
-      (quotes) => {
-        tableHost.replaceChildren(
-          renderQuoteTable(quotes, {
-            watchable: true,
-            onRow: (q) => openStock(q.secid)
-          })
-        );
-      },
+      (quotes) => paintTable(quotes),
       () => {
         stopPoll = startPolling(() => void refresh(), 15e3, "watchlist");
       }
@@ -8848,6 +9041,7 @@ var init_watchlist = __esm({
     init_nav();
     init_polling();
     init_quoteStream();
+    init_tableSort();
     init_table();
   }
 });
@@ -9244,6 +9438,8 @@ function createHeatRenderer(host, opts = {}) {
   const compact = opts.compact ?? false;
   const base = document.createElement("canvas");
   const fx = document.createElement("canvas");
+  base.dataset.testid = "heatmap-treemap-base";
+  fx.dataset.testid = "heatmap-treemap-fx";
   for (const c of [base, fx]) {
     c.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block";
   }
@@ -9581,6 +9777,8 @@ async function render8(host, _params) {
   });
   const rankHandle = createHeatRank(rankHost, { limit: RANK_LIMIT });
   const legendCanvas = el("canvas", {
+    // IMP-005：图例色带画布加稳定标识，与 treemap 底图区分
+    "data-testid": "heatmap-legend-canvas",
     style: { width: "100%", height: "8px", display: "block" }
   });
   const statLine = el("div", { class: "row" });
@@ -10783,9 +10981,9 @@ async function render10(host, _params) {
   }
   frameMsInput.addEventListener("change", applyFrameMsInput);
   const statsHost = el("div", { class: "ra-stats" });
-  const matrixCanvas = el("canvas", { class: "ra-canvas" });
-  const scene2dCanvas = el("canvas", { class: "ra-canvas" });
-  const scene3dCanvas = el("canvas", { class: "ra-canvas" });
+  const matrixCanvas = el("canvas", { class: "ra-canvas", "data-testid": "rrg-matrix-canvas" });
+  const scene2dCanvas = el("canvas", { class: "ra-canvas", "data-testid": "rrg-scene2d-canvas" });
+  const scene3dCanvas = el("canvas", { class: "ra-canvas", "data-testid": "rrg-scene3d-canvas" });
   const tooltip = el("div", {
     class: "card ra-tip",
     style: { position: "absolute", pointerEvents: "none", display: "none", zIndex: "20" }
@@ -11303,39 +11501,40 @@ async function render11(host) {
       const sorted = hasFlow ? [...boards].sort((a, b) => (b.mainNetInflow ?? 0) - (a.mainNetInflow ?? 0)) : [...boards].sort((a, b) => b.amount - a.amount);
       const top = sorted.slice(0, 20);
       const bottom = [...sorted].reverse().slice(0, 10);
-      const boardTable = (rows, title) => el("div", { class: "card" }, [
-        el("div", { class: "card__title" }, [title]),
-        el("div", { class: "tbl-wrap" }, [
-          el("table", { class: "tbl" }, [
-            el("thead", {}, [
-              el("tr", {}, [
-                el("th", {}, ["\u677F\u5757"]),
-                el("th", {}, ["\u6DA8\u8DCC\u5E45"]),
-                el("th", {}, ["\u4E3B\u529B\u51C0\u6D41\u5165"]),
-                el("th", {}, ["\u6210\u4EA4\u989D"]),
-                el("th", {}, ["\u6DA8/\u8DCC\u5BB6\u6570"]),
-                el("th", {}, ["\u9886\u6DA8\u80A1"])
+      const boardTable = (rows, title) => {
+        let state = { ...DEFAULT_SORT };
+        const host2 = el("div");
+        const paint = () => {
+          host2.replaceChildren(
+            el("div", { class: "tbl-wrap" }, [
+              el("table", { class: "tbl" }, [
+                sortableThead(BOARD_COLUMNS, state, (next) => {
+                  state = next;
+                  paint();
+                }),
+                el("tbody", {}, sortRows(rows, state).map(
+                  (b) => el("tr", {}, [
+                    el("td", {}, [b.name]),
+                    el("td", { class: `num ${pctClass(b.pct)}` }, [fmtPct(b.pct)]),
+                    el("td", { class: `num ${(b.mainNetInflow ?? 0) >= 0 ? "up" : "down"}` }, [
+                      b.mainNetInflow === null || b.mainNetInflow === void 0 ? "\u2014" : fmtAmount(b.mainNetInflow)
+                    ]),
+                    el("td", { class: "num" }, [fmtAmount(b.amount)]),
+                    el("td", { class: "num" }, [`${b.upCount}/${b.downCount}`]),
+                    el("td", {}, [`${b.leaderName} ${fmtPct(b.leaderPct)}`])
+                  ])
+                ))
               ])
-            ]),
-            el(
-              "tbody",
-              {},
-              rows.map(
-                (b) => el("tr", {}, [
-                  el("td", {}, [b.name]),
-                  el("td", { class: `num ${pctClass(b.pct)}` }, [fmtPct(b.pct)]),
-                  el("td", { class: `num ${(b.mainNetInflow ?? 0) >= 0 ? "up" : "down"}` }, [
-                    b.mainNetInflow === null || b.mainNetInflow === void 0 ? "\u2014" : fmtAmount(b.mainNetInflow)
-                  ]),
-                  el("td", { class: "num" }, [fmtAmount(b.amount)]),
-                  el("td", { class: "num" }, [`${b.upCount}/${b.downCount}`]),
-                  el("td", {}, [`${b.leaderName} ${fmtPct(b.leaderPct)}`])
-                ])
-              )
-            )
-          ])
-        ])
-      ]);
+            ])
+          );
+        };
+        const card2 = el("div", { class: "card" }, [
+          el("div", { class: "card__title" }, [title]),
+          host2
+        ]);
+        paint();
+        return card2;
+      };
       const children = [];
       if (!hasFlow) {
         children.push(
@@ -11374,13 +11573,24 @@ async function render11(host) {
   await load();
   return startPolling(() => void load(), 6e4, "capital");
 }
+var BOARD_COLUMNS;
 var init_capital = __esm({
   "src/pages/capital.ts"() {
     "use strict";
     init_api();
     init_store();
     init_polling();
+    init_tableSort();
+    init_sortableTable();
     init_table();
+    BOARD_COLUMNS = [
+      { key: "name", label: "\u677F\u5757", dir: "asc" },
+      { key: "pct", label: "\u6DA8\u8DCC\u5E45", dir: "desc" },
+      { key: "mainNetInflow", label: "\u4E3B\u529B\u51C0\u6D41\u5165", dir: "desc" },
+      { key: "amount", label: "\u6210\u4EA4\u989D", dir: "desc" },
+      { key: "upCount", label: "\u6DA8/\u8DCC\u5BB6\u6570", dir: "desc" },
+      { key: "leaderName", label: "\u9886\u6DA8\u80A1", dir: "asc" }
+    ];
   }
 });
 
@@ -11518,8 +11728,8 @@ async function render12(host, _params) {
       void load();
     });
   }
-  const quadCanvas = el("canvas", { class: "cf-canvas" });
-  const treeCanvas = el("canvas", { class: "cf-canvas" });
+  const quadCanvas = el("canvas", { class: "cf-canvas", "data-testid": "capitalflow-quadrant-canvas" });
+  const treeCanvas = el("canvas", { class: "cf-canvas", "data-testid": "capitalflow-treemap-canvas" });
   const tip = el("div", {
     class: "card cf-tip",
     style: { position: "absolute", pointerEvents: "none", display: "none", zIndex: "20" }
@@ -11904,6 +12114,7 @@ __export(rhythm_exports, {
 });
 async function render13(host) {
   const body = el("div");
+  let ladderSort = { key: "", dir: "desc" };
   async function load() {
     body.replaceChildren(el("div", { class: "empty" }, ["\u52A0\u8F7D\u4E2D\u2026"]));
     try {
@@ -11913,6 +12124,33 @@ async function render13(host) {
         el("div", { class: `stat__v num ${cls}` }, [v])
       ]);
       const n = (v, suffix = "") => v === null || v === void 0 || !Number.isFinite(v) ? "\u2014" : `${Number(v).toFixed(1)}${suffix}`;
+      const ladderHost = el("div");
+      const paintLadder = () => {
+        ladderHost.replaceChildren(
+          el("div", { class: "tbl-wrap" }, [
+            el("table", { class: "tbl" }, [
+              sortableThead(LADDER_COLUMNS, ladderSort, (next) => {
+                ladderSort = next;
+                paintLadder();
+              }),
+              el("tbody", {}, sortRows(r.limitUpLeaders, ladderSort).map(
+                (q) => el("tr", {
+                  // 个股行双击打开详情（K线 + 分时），与行情表交互一致
+                  ondblclick: () => openStock(q.secid),
+                  title: "\u53CC\u51FB\u67E5\u770B\u4E2A\u80A1 K \u7EBF\u4E0E\u5206\u65F6",
+                  style: { cursor: "pointer" }
+                }, [
+                  el("td", {}, [q.name]),
+                  el("td", { class: "num up" }, [String(q._consecutive ?? 1)]),
+                  el("td", { class: `num ${pctClass(q.pct)}` }, [fmtPct(q.pct)]),
+                  el("td", { class: "num" }, [fmtAmount(q.amount)]),
+                  el("td", {}, [q.industry ?? "\u2014"])
+                ])
+              ))
+            ])
+          ])
+        );
+      };
       body.replaceChildren(
         el("div", { class: "grid grid--4", style: { marginBottom: "12px" } }, [
           stat("\u6DA8\u505C\u5BB6\u6570", fmtOrDash(r.limitUp, 0), "up"),
@@ -11927,37 +12165,7 @@ async function render13(host) {
         el("div", { class: "grid grid--2" }, [
           el("div", { class: "card" }, [
             el("div", { class: "card__title" }, ["\u6DA8\u505C\u68AF\u961F"]),
-            el("div", { class: "tbl-wrap" }, [
-              el("table", { class: "tbl" }, [
-                el("thead", {}, [
-                  el("tr", {}, [
-                    el("th", {}, ["\u540D\u79F0"]),
-                    el("th", {}, ["\u8FDE\u677F"]),
-                    el("th", {}, ["\u6DA8\u8DCC\u5E45"]),
-                    el("th", {}, ["\u5C01\u5355\u8D44\u91D1"]),
-                    el("th", {}, ["\u6240\u5C5E\u884C\u4E1A"])
-                  ])
-                ]),
-                el(
-                  "tbody",
-                  {},
-                  r.limitUpLeaders.map(
-                    (q) => el("tr", {
-                      // 个股行双击打开详情（K线 + 分时），与行情表交互一致
-                      ondblclick: () => openStock(q.secid),
-                      title: "\u53CC\u51FB\u67E5\u770B\u4E2A\u80A1 K \u7EBF\u4E0E\u5206\u65F6",
-                      style: { cursor: "pointer" }
-                    }, [
-                      el("td", {}, [q.name]),
-                      el("td", { class: "num up" }, [String(q._consecutive ?? 1)]),
-                      el("td", { class: `num ${pctClass(q.pct)}` }, [fmtPct(q.pct)]),
-                      el("td", { class: "num" }, [fmtAmount(q.amount)]),
-                      el("td", {}, [q.industry ?? "\u2014"])
-                    ])
-                  )
-                )
-              ])
-            ])
+            ladderHost
           ]),
           el("div", { class: "card" }, [
             el("div", { class: "card__title" }, ["\u70ED\u95E8\u884C\u4E1A"]),
@@ -11977,6 +12185,7 @@ async function render13(host) {
           ])
         ])
       );
+      paintLadder();
     } catch (e) {
       body.replaceChildren(el("div", { class: "empty" }, [`\u52A0\u8F7D\u5931\u8D25\uFF1A${e.message}`]));
     }
@@ -11994,6 +12203,7 @@ async function render13(host) {
   await load();
   return startPolling(() => void load(), 6e4, "rhythm");
 }
+var LADDER_COLUMNS;
 var init_rhythm = __esm({
   "src/pages/rhythm.ts"() {
     "use strict";
@@ -12001,7 +12211,16 @@ var init_rhythm = __esm({
     init_store();
     init_nav();
     init_polling();
+    init_tableSort();
+    init_sortableTable();
     init_table();
+    LADDER_COLUMNS = [
+      { key: "name", label: "\u540D\u79F0", dir: "asc" },
+      { key: "_consecutive", label: "\u8FDE\u677F", dir: "desc" },
+      { key: "pct", label: "\u6DA8\u8DCC\u5E45", dir: "desc" },
+      { key: "amount", label: "\u5C01\u5355\u8D44\u91D1", dir: "desc" },
+      { key: "industry", label: "\u6240\u5C5E\u884C\u4E1A", dir: "asc" }
+    ];
   }
 });
 
@@ -12012,43 +12231,46 @@ __export(dragon_exports, {
 });
 async function render14(host) {
   const body = el("div");
+  let dragonSort = { ...DEFAULT_SORT };
   async function load() {
     body.replaceChildren(el("div", { class: "empty" }, ["\u52A0\u8F7D\u4E2D\u2026"]));
     try {
       const rows = await api.getDragonTiger();
-      const thead = el("thead", {}, [
-        el("tr", {}, [
-          el("th", {}, ["\u540D\u79F0/\u4EE3\u7801"]),
-          el("th", {}, ["\u4E0A\u699C\u539F\u56E0"]),
-          el("th", {}, ["\u4E70\u5165\u989D"]),
-          el("th", {}, ["\u5356\u51FA\u989D"]),
-          el("th", {}, ["\u51C0\u4E70\u5165"]),
-          el("th", {}, ["\u4E70\u5165\u5360\u6BD4"]),
-          el("th", {}, ["\u6362\u624B\u7387"]),
-          el("th", {}, ["\u6DA8\u8DCC\u5E45"])
-        ])
-      ]);
-      const tbody = el("tbody");
-      for (const r of rows) {
-        tbody.append(
-          el("tr", {}, [
-            el("td", {}, [
-              el("div", { class: "tbl__name" }, [
-                el("span", {}, [r.name]),
-                el("span", { class: "tbl__code" }, [r.code])
-              ])
-            ]),
-            el("td", { style: { textAlign: "left", whiteSpace: "normal", maxWidth: "260px" } }, [r.reason || "\u2014"]),
-            el("td", { class: "num" }, [fmtAmount(r.buyAmount)]),
-            el("td", { class: "num" }, [fmtAmount(r.sellAmount)]),
-            el("td", { class: `num ${r.netAmount >= 0 ? "up" : "down"}` }, [fmtAmount(r.netAmount)]),
-            el("td", { class: "num" }, [`${r.buyRatio.toFixed(2)}%`]),
-            el("td", { class: "num" }, [`${r.turnover.toFixed(2)}%`]),
-            el("td", { class: `num ${pctClass(r.pct)}` }, [fmtPct(r.pct)])
+      const host2 = el("div");
+      const paint = () => {
+        const tbody = el("tbody");
+        for (const r of sortRows(rows, dragonSort)) {
+          tbody.append(
+            el("tr", {}, [
+              el("td", {}, [
+                el("div", { class: "tbl__name" }, [
+                  el("span", {}, [r.name]),
+                  el("span", { class: "tbl__code" }, [r.code])
+                ])
+              ]),
+              el("td", { style: { textAlign: "left", whiteSpace: "normal", maxWidth: "260px" } }, [r.reason || "\u2014"]),
+              el("td", { class: "num" }, [fmtAmount(r.buyAmount)]),
+              el("td", { class: "num" }, [fmtAmount(r.sellAmount)]),
+              el("td", { class: `num ${r.netAmount >= 0 ? "up" : "down"}` }, [fmtAmount(r.netAmount)]),
+              // 上游可能缺买入占比/换手率：显示「—」而非 crash（原 toFixed 无兜底）
+              el("td", { class: "num" }, [fmtOrDash(r.buyRatio, 2, "%")]),
+              el("td", { class: "num" }, [fmtOrDash(r.turnover, 2, "%")]),
+              el("td", { class: `num ${pctClass(r.pct)}` }, [fmtPct(r.pct)])
+            ])
+          );
+        }
+        host2.replaceChildren(el("div", { class: "tbl-wrap" }, [
+          el("table", { class: "tbl" }, [
+            sortableThead(DRAGON_COLUMNS, dragonSort, (next) => {
+              dragonSort = next;
+              paint();
+            }),
+            tbody
           ])
-        );
-      }
-      body.replaceChildren(el("div", { class: "tbl-wrap" }, [el("table", { class: "tbl" }, [thead, tbody])]));
+        ]));
+      };
+      paint();
+      body.replaceChildren(host2);
     } catch (e) {
       body.replaceChildren(el("div", { class: "empty" }, [`\u52A0\u8F7D\u5931\u8D25\uFF1A${e.message}`]));
     }
@@ -12066,13 +12288,26 @@ async function render14(host) {
   await load();
   return startPolling(() => void load(), 12e4, "dragon");
 }
+var DRAGON_COLUMNS;
 var init_dragon = __esm({
   "src/pages/dragon.ts"() {
     "use strict";
     init_api();
     init_store();
     init_polling();
+    init_tableSort();
+    init_sortableTable();
     init_table();
+    DRAGON_COLUMNS = [
+      { key: "name", label: "\u540D\u79F0/\u4EE3\u7801", dir: "asc" },
+      { key: "reason", label: "\u4E0A\u699C\u539F\u56E0", dir: "asc" },
+      { key: "buyAmount", label: "\u4E70\u5165\u989D", dir: "desc" },
+      { key: "sellAmount", label: "\u5356\u51FA\u989D", dir: "desc" },
+      { key: "netAmount", label: "\u51C0\u4E70\u5165", dir: "desc" },
+      { key: "buyRatio", label: "\u4E70\u5165\u5360\u6BD4", dir: "desc" },
+      { key: "turnover", label: "\u6362\u624B\u7387", dir: "desc" },
+      { key: "pct", label: "\u6DA8\u8DCC\u5E45", dir: "desc" }
+    ];
   }
 });
 
@@ -12284,6 +12519,9 @@ async function render17(host, params = {}) {
   const wantTab = params.tab;
   let tab = wantTab === "graph" || wantTab === "panorama" || wantTab === "leader" || wantTab === "search" ? wantTab : "graph";
   let industry = typeof params.industry === "string" ? params.industry : "";
+  let memberSort = { ...DEFAULT_SORT };
+  let graphSort = { ...DEFAULT_SORT };
+  let leaderSort = { ...DEFAULT_SORT };
   const body = el("div");
   const input = el("input", { class: "input", placeholder: "\u68C0\u7D22\u884C\u4E1A\u3001\u4EA7\u54C1\u3001\u6982\u5FF5\u76F8\u5173\u7814\u62A5\u4E0E\u8D44\u8BAF", style: { width: "320px" } });
   const tabs = el("div", { class: "seg" });
@@ -12307,9 +12545,13 @@ async function render17(host, params = {}) {
     );
   }
   async function refresh() {
+    host.classList.remove("page--graph");
+    body.className = "";
     body.replaceChildren(el("div", { class: "empty" }, ["\u52A0\u8F7D\u4E2D\u2026"]));
     try {
       if (tab === "graph") {
+        host.classList.add("page--graph");
+        body.className = "research__body--graph";
         const graph = await api.getIndustryGraph();
         const byLevel = /* @__PURE__ */ new Map();
         for (const n of graph.nodes) {
@@ -12317,50 +12559,87 @@ async function render17(host, params = {}) {
           list.push(n);
           byLevel.set(n.level === 1 ? "\u884C\u4E1A\u677F\u5757" : "\u6982\u5FF5\u677F\u5757", list);
         }
-        const cols = (title, nodes) => el("div", { class: "card" }, [
-          el("div", { class: "card__title" }, [title, el("span", { class: "sp" }, [`${nodes.length}`])]),
-          el("div", { class: "tbl-wrap", style: { maxHeight: "460px" } }, [
-            el("table", { class: "tbl" }, [
-              el("thead", {}, [
-                el("tr", {}, [
-                  el("th", {}, ["\u540D\u79F0"]),
-                  el("th", {}, ["\u6DA8\u8DCC\u5E45"]),
-                  el("th", {}, ["\u6210\u4EA4\u989D"]),
-                  el("th", {}, ["\u6210\u5206\u6570"]),
-                  el("th", {}, ["\u9886\u6DA8\u80A1"])
+        const groups = [
+          { title: "\u884C\u4E1A\u677F\u5757", nodes: byLevel.get("\u884C\u4E1A\u677F\u5757") ?? [] },
+          { title: "\u6982\u5FF5\u677F\u5757", nodes: byLevel.get("\u6982\u5FF5\u677F\u5757") ?? [] }
+        ];
+        const hosts = groups.map(() => el("div", { class: "research__table-host" }));
+        const cells = groups.map((g, i) => el("div", { class: "card" }, [
+          el("div", { class: "card__title" }, [g.title, el("span", { class: "sp" }, [`${g.nodes.length}`])]),
+          hosts[i]
+        ]));
+        const paintAll = () => {
+          groups.forEach((g, i) => {
+            const rows = sortRows(g.nodes, graphSort).slice(0, GRAPH_LIMIT);
+            hosts[i].replaceChildren(
+              el("div", { class: "tbl-wrap" }, [
+                el("table", { class: "tbl" }, [
+                  sortableThead(GRAPH_COLUMNS, graphSort, (next) => {
+                    graphSort = next;
+                    paintAll();
+                  }),
+                  el("tbody", {}, rows.map(
+                    (n) => el("tr", {
+                      // 点击板块 → 切到「行业全景」并选中该板块，查看详细成分股
+                      onclick: () => {
+                        industry = n.name;
+                        tab = "panorama";
+                        tabs.querySelectorAll("button").forEach((b) => b.classList.remove("is-on"));
+                        tabs.querySelector("button:nth-child(2)")?.classList.add("is-on");
+                        void refresh();
+                      },
+                      title: "\u70B9\u51FB\u67E5\u770B\u6210\u5206\u80A1",
+                      style: { cursor: "pointer" }
+                    }, [
+                      el("td", {}, [n.name]),
+                      el("td", { class: `num ${pctClass(n.pct)}` }, [fmtPct(n.pct)]),
+                      el("td", { class: "num" }, [fmtAmount(n.amount)]),
+                      el("td", { class: "num" }, [String(n.count)]),
+                      el("td", {}, [`${n.leader} ${fmtPct(n.leaderPct)}`])
+                    ])
+                  ))
                 ])
-              ]),
-              el(
-                "tbody",
-                {},
-                nodes.slice(0, 80).map(
-                  (n) => el("tr", {
-                    // 点击板块 → 切到「行业全景」并选中该板块，查看详细成分股
-                    onclick: () => {
-                      industry = n.name;
-                      tab = "panorama";
-                      tabs.querySelectorAll("button").forEach((b) => b.classList.remove("is-on"));
-                      tabs.querySelector("button:nth-child(2)")?.classList.add("is-on");
-                      void refresh();
-                    },
-                    title: "\u70B9\u51FB\u67E5\u770B\u6210\u5206\u80A1",
-                    style: { cursor: "pointer" }
-                  }, [
-                    el("td", {}, [n.name]),
-                    el("td", { class: `num ${pctClass(n.pct)}` }, [fmtPct(n.pct)]),
-                    el("td", { class: "num" }, [fmtAmount(n.amount)]),
-                    el("td", { class: "num" }, [String(n.count)]),
-                    el("td", {}, [`${n.leader} ${fmtPct(n.leaderPct)}`])
-                  ])
-                )
-              )
-            ])
-          ])
-        ]);
-        body.replaceChildren(el("div", { class: "grid grid--2" }, [cols("\u884C\u4E1A\u677F\u5757", byLevel.get("\u884C\u4E1A\u677F\u5757") ?? []), cols("\u6982\u5FF5\u677F\u5757", byLevel.get("\u6982\u5FF5\u677F\u5757") ?? [])]));
+              ])
+            );
+          });
+        };
+        body.replaceChildren(el("div", { class: "grid grid--2" }, cells));
+        paintAll();
         return;
       }
       if (tab === "panorama") {
+        let paintMemberTable2 = function() {
+          try {
+            const rows = sortMembers(p.members, memberSort).slice(0, MEMBER_LIMIT);
+            const thead = sortableThead(MEMBER_COLUMNS, memberSort, (next) => {
+              memberSort = next;
+              paintMemberTable2();
+            });
+            const tbody = el("tbody", {}, rows.map(
+              (m) => el("tr", {
+                // 成分股双击打开个股详情（K线 + 分时），并带上树形返回路径：
+                // 「投研」回行业图谱、「行业名」回行业全景并恢复本次选中行业
+                ondblclick: () => openStock(m.secid, [
+                  { label: "\u6295\u7814", pageId: "research", params: { tab: "graph" } },
+                  { label: industry || "\u884C\u4E1A\u5168\u666F", pageId: "research", params: { tab: "panorama", industry } },
+                  { label: m.name }
+                ]),
+                title: "\u53CC\u51FB\u67E5\u770B\u4E2A\u80A1\u8BE6\u60C5\uFF08\u53EF\u6CBF\u9876\u90E8\u8DEF\u5F84\u8FD4\u56DE\u672C\u884C\u4E1A\uFF09",
+                style: { cursor: "pointer" }
+              }, [
+                el("td", {}, [`${m.name} `, el("span", { class: "tbl__code" }, [m.code])]),
+                el("td", { class: "num" }, [m.price.toFixed(2)]),
+                el("td", { class: `num ${pctClass(m.pct)}` }, [fmtPct(m.pct)]),
+                el("td", { class: "num" }, [fmtAmount(m.amount)])
+              ])
+            ));
+            tableHost.replaceChildren(el("div", { class: "tbl-wrap" }, [el("table", { class: "tbl" }, [thead, tbody])]));
+          } catch (e) {
+            tableHost.replaceChildren(el("div", { class: "empty" }, ["\u8868\u683C\u6392\u5E8F\u5931\u8D25\uFF0C\u8BF7\u5237\u65B0\u9875\u9762\u91CD\u8BD5"]));
+            console.error("[research] \u6210\u5206\u80A1\u8868\u6392\u5E8F\u5F02\u5E38", e);
+          }
+        };
+        var paintMemberTable = paintMemberTable2;
         const boards = await api.getBoards("industry");
         const sel = el("select", { class: "select", "aria-label": "\u9009\u62E9\u884C\u4E1A" }, boards.map((b) => el("option", { value: b.name }, [b.name])));
         sel.addEventListener("change", () => {
@@ -12370,6 +12649,7 @@ async function render17(host, params = {}) {
         if (!industry) industry = boards[0]?.name ?? "";
         sel.value = industry;
         const p = await api.getIndustryPanorama(industry);
+        const tableHost = el("div");
         body.replaceChildren(
           el("div", { class: "row", style: { marginBottom: "10px" } }, [el("span", { class: "page__sub" }, ["\u9009\u62E9\u884C\u4E1A"]), sel]),
           el("div", { class: "card", style: { marginBottom: "12px" } }, [el("div", { class: "page__sub" }, [p.summary])]),
@@ -12377,57 +12657,24 @@ async function render17(host, params = {}) {
             el("div", { class: "card__title" }, ["\u4EA7\u4E1A\u94FE\u5206\u5E03"]),
             el("div", { class: "row" }, p.chain.map((c) => el("span", { class: "tag" }, [`${c.stage} \xB7 ${c.name} ${fmtPct(c.pct)}`])))
           ]),
-          el("div", { class: "tbl-wrap" }, [
-            el("table", { class: "tbl" }, [
-              el("thead", {}, [
-                el("tr", {}, [el("th", {}, ["\u540D\u79F0"]), el("th", {}, ["\u6700\u65B0\u4EF7"]), el("th", {}, ["\u6DA8\u8DCC\u5E45"]), el("th", {}, ["\u6210\u4EA4\u989D"])])
-              ]),
-              el(
-                "tbody",
-                {},
-                p.members.slice(0, 60).map(
-                  (m) => el("tr", {
-                    // 成分股双击打开个股详情（K线 + 分时），并带上树形返回路径：
-                    // 「投研」回行业图谱、「行业名」回行业全景并恢复本次选中行业
-                    ondblclick: () => openStock(m.secid, [
-                      { label: "\u6295\u7814", pageId: "research", params: { tab: "graph" } },
-                      { label: industry || "\u884C\u4E1A\u5168\u666F", pageId: "research", params: { tab: "panorama", industry } },
-                      { label: m.name }
-                    ]),
-                    title: "\u53CC\u51FB\u67E5\u770B\u4E2A\u80A1\u8BE6\u60C5\uFF08\u53EF\u6CBF\u9876\u90E8\u8DEF\u5F84\u8FD4\u56DE\u672C\u884C\u4E1A\uFF09",
-                    style: { cursor: "pointer" }
-                  }, [
-                    el("td", {}, [`${m.name} `, el("span", { class: "tbl__code" }, [m.code])]),
-                    el("td", { class: "num" }, [m.price.toFixed(2)]),
-                    el("td", { class: `num ${pctClass(m.pct)}` }, [fmtPct(m.pct)]),
-                    el("td", { class: "num" }, [fmtAmount(m.amount)])
-                  ])
-                )
-              )
-            ])
-          ])
+          tableHost
         );
+        paintMemberTable2();
         return;
       }
       if (tab === "leader") {
         const boards = await api.getBoards("industry");
-        const top = [...boards].sort((a, b) => b.pct - a.pct).slice(0, 20);
-        body.replaceChildren(
-          el("div", { class: "tbl-wrap" }, [
-            el("table", { class: "tbl" }, [
-              el("thead", {}, [
-                el("tr", {}, [
-                  el("th", {}, ["\u884C\u4E1A"]),
-                  el("th", {}, ["\u6DA8\u8DCC\u5E45"]),
-                  el("th", {}, ["\u9886\u6DA8\u80A1"]),
-                  el("th", {}, ["\u9886\u6DA8\u5E45"]),
-                  el("th", {}, ["\u4E3B\u529B\u51C0\u6D41\u5165"])
-                ])
-              ]),
-              el(
-                "tbody",
-                {},
-                top.map(
+        const top = [...boards].sort((a, b) => b.pct - a.pct).slice(0, LEADER_LIMIT);
+        const host2 = el("div");
+        const paint = () => {
+          host2.replaceChildren(
+            el("div", { class: "tbl-wrap" }, [
+              el("table", { class: "tbl" }, [
+                sortableThead(LEADER_COLUMNS, leaderSort, (next) => {
+                  leaderSort = next;
+                  paint();
+                }),
+                el("tbody", {}, sortRows(top, leaderSort).map(
                   (b) => el("tr", {}, [
                     el("td", {}, [b.name]),
                     el("td", { class: `num ${pctClass(b.pct)}` }, [fmtPct(b.pct)]),
@@ -12437,11 +12684,13 @@ async function render17(host, params = {}) {
                       b.mainNetInflow === null || b.mainNetInflow === void 0 ? "\u2014" : fmtAmount(b.mainNetInflow)
                     ])
                   ])
-                )
-              )
+                ))
+              ])
             ])
-          ])
-        );
+          );
+        };
+        body.replaceChildren(host2);
+        paint();
         return;
       }
       const q = input.value.trim();
@@ -12482,15 +12731,41 @@ async function render17(host, params = {}) {
     body
   );
   await refresh();
-  return () => void 0;
+  return () => host.classList.remove("page--graph");
 }
+var MEMBER_LIMIT, MEMBER_COLUMNS, GRAPH_COLUMNS, LEADER_COLUMNS, GRAPH_LIMIT, LEADER_LIMIT;
 var init_research = __esm({
   "src/pages/research.ts"() {
     "use strict";
     init_api();
     init_store();
     init_nav();
+    init_tableSort();
+    init_sortableTable();
     init_table();
+    MEMBER_LIMIT = 60;
+    MEMBER_COLUMNS = [
+      { key: "name", label: "\u540D\u79F0", dir: "asc" },
+      { key: "price", label: "\u6700\u65B0\u4EF7", dir: "desc" },
+      { key: "pct", label: "\u6DA8\u8DCC\u5E45", dir: "desc" },
+      { key: "amount", label: "\u6210\u4EA4\u989D", dir: "desc" }
+    ];
+    GRAPH_COLUMNS = [
+      { key: "name", label: "\u540D\u79F0", dir: "asc" },
+      { key: "pct", label: "\u6DA8\u8DCC\u5E45", dir: "desc" },
+      { key: "amount", label: "\u6210\u4EA4\u989D", dir: "desc" },
+      { key: "count", label: "\u6210\u5206\u6570", dir: "desc" },
+      { key: "leader", label: "\u9886\u6DA8\u80A1", dir: "asc" }
+    ];
+    LEADER_COLUMNS = [
+      { key: "name", label: "\u884C\u4E1A", dir: "asc" },
+      { key: "pct", label: "\u6DA8\u8DCC\u5E45", dir: "desc" },
+      { key: "leaderName", label: "\u9886\u6DA8\u80A1", dir: "asc" },
+      { key: "leaderPct", label: "\u9886\u6DA8\u5E45", dir: "desc" },
+      { key: "mainNetInflow", label: "\u4E3B\u529B\u51C0\u6D41\u5165", dir: "desc" }
+    ];
+    GRAPH_LIMIT = 2e3;
+    LEADER_LIMIT = 20;
   }
 });
 
@@ -13058,6 +13333,7 @@ async function render19(host, _params) {
   ]);
   const equityBox = el("div", { class: "canvasbox" }, [equityCanvas, equityEmpty]);
   const tradeHost = el("div");
+  let tradeSort = { key: "date", dir: "asc" };
   const resultArea = el("div", { class: "col" }, [
     el("div", { class: "card" }, [
       el("div", { class: "card__title" }, ["\u56DE\u6D4B\u7ED3\u679C"]),
@@ -13185,37 +13461,33 @@ async function render19(host, _params) {
       tradeHost.replaceChildren(el("div", { class: "empty" }, emptyReason(result)));
       return;
     }
-    const rows = result.trades.map((t) => {
-      const d = new Date(t.date);
-      const dateText = Number.isFinite(d.getTime()) ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : String(t.date);
-      return el("tr", {}, [
-        el("td", { class: "num" }, [dateText]),
-        el("td", { class: `num ${t.side === "buy" ? "up" : "down"}` }, [t.side === "buy" ? "\u4E70\u5165" : "\u5356\u51FA"]),
-        el("td", { class: "num" }, [fmtNum(t.price)]),
-        el("td", { class: "num" }, [String(t.shares)]),
-        el("td", { class: "num" }, [fmtAmount(t.amount)]),
-        el("td", { class: "num" }, [fmtAmount(t.fee)]),
-        el("td", {}, [t.reason])
-      ]);
-    });
-    tradeHost.replaceChildren(
-      el("div", { class: "tbl-wrap" }, [
-        el("table", { class: "tbl" }, [
-          el("thead", {}, [
-            el("tr", {}, [
-              el("th", {}, ["\u65E5\u671F"]),
-              el("th", {}, ["\u65B9\u5411"]),
-              el("th", {}, ["\u4EF7\u683C"]),
-              el("th", {}, ["\u6570\u91CF"]),
-              el("th", {}, ["\u91D1\u989D"]),
-              el("th", {}, ["\u624B\u7EED\u8D39"]),
-              el("th", {}, ["\u539F\u56E0"])
-            ])
-          ]),
-          el("tbody", {}, rows)
+    const paintTrades = () => {
+      const rows = sortRows(result.trades, tradeSort).map((t) => {
+        const d = new Date(t.date);
+        const dateText = Number.isFinite(d.getTime()) ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : String(t.date);
+        return el("tr", {}, [
+          el("td", { class: "num" }, [dateText]),
+          el("td", { class: `num ${t.side === "buy" ? "up" : "down"}` }, [t.side === "buy" ? "\u4E70\u5165" : "\u5356\u51FA"]),
+          el("td", { class: "num" }, [fmtNum(t.price)]),
+          el("td", { class: "num" }, [String(t.shares)]),
+          el("td", { class: "num" }, [fmtAmount(t.amount)]),
+          el("td", { class: "num" }, [fmtAmount(t.fee)]),
+          el("td", {}, [t.reason])
+        ]);
+      });
+      tradeHost.replaceChildren(
+        el("div", { class: "tbl-wrap" }, [
+          el("table", { class: "tbl" }, [
+            sortableThead(TRADE_COLUMNS, tradeSort, (next) => {
+              tradeSort = next;
+              paintTrades();
+            }),
+            el("tbody", {}, rows)
+          ])
         ])
-      ])
-    );
+      );
+    };
+    paintTrades();
   }
   function drawEquity(result) {
     const rect = equityCanvas.getBoundingClientRect();
@@ -13349,15 +13621,26 @@ async function render19(host, _params) {
     if (searchTimer) window.clearTimeout(searchTimer);
   };
 }
-var KLT_OPTIONS2, PRESETS;
+var TRADE_COLUMNS, KLT_OPTIONS2, PRESETS;
 var init_backtest = __esm({
   "src/pages/backtest.ts"() {
     "use strict";
     init_api();
     init_store();
+    init_tableSort();
+    init_sortableTable();
     init_table();
     init_secid();
     init_theme();
+    TRADE_COLUMNS = [
+      { key: "date", label: "\u65E5\u671F", dir: "asc" },
+      { key: "side", label: "\u65B9\u5411", dir: "asc" },
+      { key: "price", label: "\u4EF7\u683C", dir: "desc" },
+      { key: "shares", label: "\u6570\u91CF", dir: "desc" },
+      { key: "amount", label: "\u91D1\u989D", dir: "desc" },
+      { key: "fee", label: "\u624B\u7EED\u8D39", dir: "desc" },
+      { key: "reason", label: "\u539F\u56E0", dir: "asc" }
+    ];
     KLT_OPTIONS2 = [
       { v: 101, n: "\u65E5\u7EBF" },
       { v: 102, n: "\u5468\u7EBF" },
@@ -13383,6 +13666,7 @@ __export(stats_exports, {
 });
 async function render20(host) {
   const body = el("div");
+  let boardSort = { ...DEFAULT_SORT };
   async function load() {
     body.replaceChildren(el("div", { class: "empty" }, ["\u52A0\u8F7D\u4E2D\u2026"]));
     try {
@@ -13417,35 +13701,41 @@ async function render20(host) {
           ])
         ])
       ]);
-      const boardTable = (rows, title) => el("div", { class: "card" }, [
-        el("div", { class: "card__title" }, [title]),
-        el("div", { class: "tbl-wrap" }, [
-          el("table", { class: "tbl" }, [
-            el("thead", {}, [
-              el("tr", {}, [
-                el("th", {}, ["\u677F\u5757"]),
-                el("th", {}, ["\u6DA8\u8DCC\u5E45"]),
-                el("th", {}, ["\u6210\u4EA4\u989D"]),
-                el("th", {}, ["\u6DA8/\u8DCC"]),
-                el("th", {}, ["\u9886\u6DA8\u80A1"])
+      const boardTable = (rows, title) => {
+        const host2 = el("div");
+        const paint = () => {
+          host2.replaceChildren(
+            el("div", { class: "tbl-wrap" }, [
+              el("table", { class: "tbl" }, [
+                sortableThead(BOARD_COLUMNS2, boardSort, (next) => {
+                  boardSort = next;
+                  paintAll();
+                }),
+                el("tbody", {}, sortRows(rows, boardSort).slice(0, BOARD_LIMIT).map(
+                  (b) => el("tr", {}, [
+                    el("td", {}, [b.name]),
+                    el("td", { class: `num ${pctClass(b.pct)}` }, [fmtPct(b.pct)]),
+                    el("td", { class: "num" }, [fmtAmount(b.amount)]),
+                    el("td", { class: "num" }, [`${b.upCount}/${b.downCount}`]),
+                    el("td", {}, [`${b.leaderName} ${fmtPct(b.leaderPct)}`])
+                  ])
+                ))
               ])
-            ]),
-            el(
-              "tbody",
-              {},
-              rows.slice(0, 15).map(
-                (b) => el("tr", {}, [
-                  el("td", {}, [b.name]),
-                  el("td", { class: `num ${pctClass(b.pct)}` }, [fmtPct(b.pct)]),
-                  el("td", { class: "num" }, [fmtAmount(b.amount)]),
-                  el("td", { class: "num" }, [`${b.upCount}/${b.downCount}`]),
-                  el("td", {}, [`${b.leaderName} ${fmtPct(b.leaderPct)}`])
-                ])
-              )
-            )
-          ])
-        ])
-      ]);
+            ])
+          );
+        };
+        return { card: el("div", { class: "card" }, [
+          el("div", { class: "card__title" }, [title]),
+          host2
+        ]), paint };
+      };
+      const industryTable = boardTable(industry, "\u884C\u4E1A\u677F\u5757");
+      const conceptTable = boardTable(concept, "\u6982\u5FF5\u677F\u5757");
+      let paintAll = () => void 0;
+      paintAll = () => {
+        industryTable.paint();
+        conceptTable.paint();
+      };
       body.replaceChildren(
         el("div", { class: "grid grid--4", style: { marginBottom: "12px" } }, [
           el("div", { class: "stat" }, [
@@ -13469,8 +13759,9 @@ async function render20(host) {
           bucket("\u6DA8\u5E45\u524D\u5217", list.items.filter((q) => q.pct > 0).slice(0, 12), "up"),
           bucket("\u8DCC\u5E45\u524D\u5217", losers.items.filter((q) => q.pct < 0).slice(0, 12), "down")
         ]),
-        el("div", { class: "grid grid--2" }, [boardTable(industry, "\u884C\u4E1A\u677F\u5757"), boardTable(concept, "\u6982\u5FF5\u677F\u5757")])
+        el("div", { class: "grid grid--2" }, [industryTable.card, conceptTable.card])
       );
+      paintAll();
     } catch (e) {
       body.replaceChildren(el("div", { class: "empty" }, [`\u52A0\u8F7D\u5931\u8D25\uFF1A${e.message}`]));
     }
@@ -13488,13 +13779,24 @@ async function render20(host) {
   await load();
   return startPolling(() => void load(), 9e4, "stats");
 }
+var BOARD_COLUMNS2, BOARD_LIMIT;
 var init_stats = __esm({
   "src/pages/stats.ts"() {
     "use strict";
     init_api();
     init_store();
     init_polling();
+    init_tableSort();
+    init_sortableTable();
     init_table();
+    BOARD_COLUMNS2 = [
+      { key: "name", label: "\u677F\u5757", dir: "asc" },
+      { key: "pct", label: "\u6DA8\u8DCC\u5E45", dir: "desc" },
+      { key: "amount", label: "\u6210\u4EA4\u989D", dir: "desc" },
+      { key: "upCount", label: "\u6DA8/\u8DCC", dir: "desc" },
+      { key: "leaderName", label: "\u9886\u6DA8\u80A1", dir: "asc" }
+    ];
+    BOARD_LIMIT = 15;
   }
 });
 
@@ -14243,15 +14545,23 @@ var init_intraday = __esm({
 });
 
 // src/pages/f10.ts
-function table(headers, rows) {
-  return el("div", { class: "tbl-wrap" }, [
-    el("table", { class: "tbl tbl--mini" }, [
-      el("thead", {}, [el("tr", {}, headers.map((h) => el("th", {}, [h])))]),
-      el("tbody", {}, rows.map((r) => el("tr", {}, r.map(
-        (c) => el("td", {}, [typeof c === "string" ? c : c])
-      ))))
-    ])
-  ]);
+function table(headers, rows, sort) {
+  const host = el("div");
+  const paint = (state = { ...DEFAULT_SORT }) => {
+    const order = sort ? sortRows(sort.values.map((_, i) => i), state, (i, key) => sort.values[i][Number(key)] ?? null) : rows.map((_, i) => i);
+    host.replaceChildren(
+      el("div", { class: "tbl-wrap" }, [
+        el("table", { class: "tbl tbl--mini" }, [
+          sort ? sortableThead(sort.columns, state, (next) => paint(next)) : el("thead", {}, [el("tr", {}, headers.map((h) => el("th", {}, [h])))]),
+          el("tbody", {}, order.map((i) => el("tr", {}, rows[i].map(
+            (c) => el("td", {}, [typeof c === "string" ? c : c])
+          ))))
+        ])
+      ])
+    );
+  };
+  paint();
+  return host;
 }
 function empty(text) {
   return el("div", { class: "empty" }, [text]);
@@ -14279,8 +14589,9 @@ function overviewBody(f) {
 }
 function segmentBody(f) {
   if (!f.segments.length) return empty("\u4E0A\u6E38\u672A\u63D0\u4F9B\u4E1A\u52A1\u6784\u6210\u6570\u636E");
+  const headers = ["\u7EF4\u5EA6", "\u540D\u79F0", "\u6536\u5165", "\u5360\u6BD4", "\u6BDB\u5229\u7387", "\u540C\u6BD4"];
   return table(
-    ["\u7EF4\u5EA6", "\u540D\u79F0", "\u6536\u5165", "\u5360\u6BD4", "\u6BDB\u5229\u7387", "\u540C\u6BD4"],
+    headers,
     f.segments.map((s) => [
       s.typeLabel || s.type || "\u2014",
       s.name,
@@ -14288,20 +14599,29 @@ function segmentBody(f) {
       `${fmtNum(s.revenueRatio)}%`,
       s.grossMargin === null || s.grossMargin === void 0 ? "\u2014" : `${fmtNum(s.grossMargin)}%`,
       s.yoy === null || s.yoy === void 0 ? "\u2014" : `${s.yoy >= 0 ? "+" : ""}${fmtNum(s.yoy)}%`
-    ])
+    ]),
+    {
+      columns: idxCols(headers, [0, 1]),
+      values: f.segments.map((s) => [s.typeLabel || s.type || "", s.name, s.revenue, s.revenueRatio, s.grossMargin, s.yoy])
+    }
   );
 }
 function holderBody(f) {
   if (!f.holders.length) return empty("\u4E0A\u6E38\u672A\u63D0\u4F9B\u80A1\u4E1C\u6570\u636E");
+  const headers = ["\u7C7B\u578B", "\u80A1\u4E1C\u540D\u79F0", "\u6301\u80A1\u6570", "\u6301\u80A1\u6BD4\u4F8B", "\u8F83\u4E0A\u671F"];
   return table(
-    ["\u7C7B\u578B", "\u80A1\u4E1C\u540D\u79F0", "\u6301\u80A1\u6570", "\u6301\u80A1\u6BD4\u4F8B", "\u8F83\u4E0A\u671F"],
+    headers,
     f.holders.map((h) => [
       h.kind,
       h.name,
       fmtAmount(h.shares),
       `${fmtNum(h.ratio)}%`,
       h.change === null || h.change === void 0 ? "\u2014" : `${h.change >= 0 ? "+" : ""}${fmtNum(h.change)}%`
-    ])
+    ]),
+    {
+      columns: idxCols(headers, [0, 1]),
+      values: f.holders.map((h) => [h.kind, h.name, h.shares, h.ratio, h.change])
+    }
   );
 }
 function capitalBody(f, news) {
@@ -14328,8 +14648,9 @@ function capitalBody(f, news) {
 }
 function financialBody(f) {
   if (!f.periods.length) return empty("\u4E0A\u6E38\u672A\u63D0\u4F9B\u8D22\u62A5\u6570\u636E");
+  const headers = ["\u62A5\u544A\u671F", "\u8425\u4E1A\u6536\u5165", "\u540C\u6BD4", "\u51C0\u5229\u6DA6", "\u540C\u6BD4", "\u6BDB\u5229\u7387", "\u51C0\u5229\u7387", "ROE", "\u8D1F\u503A\u7387"];
   return table(
-    ["\u62A5\u544A\u671F", "\u8425\u4E1A\u6536\u5165", "\u540C\u6BD4", "\u51C0\u5229\u6DA6", "\u540C\u6BD4", "\u6BDB\u5229\u7387", "\u51C0\u5229\u7387", "ROE", "\u8D1F\u503A\u7387"],
+    headers,
     f.periods.map((p) => [
       p.period,
       fmtAmount(p.revenue),
@@ -14340,13 +14661,28 @@ function financialBody(f) {
       p.netMargin === null ? "\u2014" : `${fmtNum(p.netMargin)}%`,
       p.roe === null ? "\u2014" : `${fmtNum(p.roe)}%`,
       p.debtRatio === null ? "\u2014" : `${fmtNum(p.debtRatio)}%`
-    ])
+    ]),
+    {
+      columns: idxCols(headers, [0]),
+      values: f.periods.map((p) => [
+        p.period,
+        p.revenue,
+        p.revenueYoy,
+        p.netProfit,
+        p.netProfitYoy,
+        p.grossMargin,
+        p.netMargin,
+        p.roe,
+        p.debtRatio
+      ])
+    }
   );
 }
 function peersBody(f) {
   if (!f.peers.length) return empty("\u4E0A\u6E38\u672A\u63D0\u4F9B\u540C\u884C\u5BF9\u6BD4\u6570\u636E");
+  const headers = ["\u540D\u79F0", "\u4EE3\u7801", "\u5E02\u76C8\u7387", "\u5E02\u51C0\u7387", "\u6DA8\u8DCC\u5E45", "\u603B\u5E02\u503C"];
   return table(
-    ["\u540D\u79F0", "\u4EE3\u7801", "\u5E02\u76C8\u7387", "\u5E02\u51C0\u7387", "\u6DA8\u8DCC\u5E45", "\u603B\u5E02\u503C"],
+    headers,
     f.peers.map((p) => [
       p.name,
       p.code,
@@ -14355,7 +14691,12 @@ function peersBody(f) {
       fmtOrDash(p.pb),
       `${p.pct >= 0 ? "+" : ""}${fmtNum(p.pct)}%`,
       fmtAmount(p.marketCap)
-    ])
+    ]),
+    {
+      columns: idxCols(headers, [0, 1]),
+      // 负 PE 是亏损，排序时应排末尾（不能当「低估值」排最前），故传 null
+      values: f.peers.map((p) => [p.name, p.code, p.pe !== null && p.pe < 0 ? null : p.pe, p.pb, p.pct, p.marketCap])
+    }
   );
 }
 function forcesBody(f) {
@@ -14497,13 +14838,16 @@ function buildF10Card(input) {
     body
   ]);
 }
-var TABS, CAPITAL_KEYWORDS, FORCES;
+var idxCols, TABS, CAPITAL_KEYWORDS, FORCES;
 var init_f10 = __esm({
   "src/pages/f10.ts"() {
     "use strict";
     init_store();
+    init_tableSort();
+    init_sortableTable();
     init_table();
     init_theme();
+    idxCols = (labels, textIdx = [0]) => labels.map((label, i) => ({ key: String(i), label, dir: textIdx.includes(i) ? "asc" : "desc" }));
     TABS = [
       { id: "overview", name: "\u6982\u89C8" },
       { id: "segment", name: "\u4E1A\u52A1\u6784\u6210" },
@@ -14538,7 +14882,8 @@ function validPairs(values) {
 function frame() {
   return {
     x: (i, total) => PAD + i / Math.max(total - 1, 1) * (W - 2 * PAD),
-    y: (v, min, span) => H - PAD - (v - min) / (span || 1) * (H - 2 * PAD)
+    // span 由调用方的 `max - min || 1` 保证 ≥1，无需重复兜底
+    y: (v, min, span) => H - PAD - (v - min) / span * (H - 2 * PAD)
   };
 }
 function barChart(labels, series) {
@@ -14667,14 +15012,30 @@ function cell(v, kind) {
   return fmtNum(v, 2);
 }
 function table2(headers, rows) {
-  return el("div", { class: "tbl-wrap" }, [
-    el("table", { class: "tbl tbl--mini" }, [
-      el("thead", {}, [el("tr", {}, headers.map((h) => el("th", {}, [h])))]),
-      el("tbody", {}, rows.map((r) => el("tr", {}, r.map(
-        (c) => el("td", { class: typeof c === "number" ? "num" : "" }, [c === null || c === void 0 ? "\u2014" : String(c)])
-      ))))
-    ])
-  ]);
+  const columns = headers.map((label, i) => ({
+    key: String(i),
+    label,
+    dir: i === 0 ? "asc" : "desc"
+  }));
+  const host = el("div");
+  const paint = (state = { key: "0", dir: "asc" }) => {
+    const order = sortRows(rows.map((_, i) => i), state, (i, key) => {
+      const v = rows[i][Number(key)];
+      return v === null || v === void 0 || v === "" ? null : v;
+    });
+    host.replaceChildren(
+      el("div", { class: "tbl-wrap" }, [
+        el("table", { class: "tbl tbl--mini" }, [
+          sortableThead(columns, state, (next) => paint(next)),
+          el("tbody", {}, order.map((i) => el("tr", {}, rows[i].map(
+            (c) => el("td", { class: typeof c === "number" ? "num" : "" }, [c === null || c === void 0 ? "\u2014" : String(c)])
+          ))))
+        ])
+      ])
+    );
+  };
+  paint();
+  return host;
 }
 function kvList(items) {
   return el("div", { class: "col" }, items.map(
@@ -15005,6 +15366,8 @@ var init_dtFinance = __esm({
   "src/pages/dtFinance.ts"() {
     "use strict";
     init_store();
+    init_tableSort();
+    init_sortableTable();
     init_svgchart();
     init_table();
     TABS2 = [
@@ -15069,15 +15432,26 @@ function kv(label, value, cls = "") {
     el("span", { class: `stock__v num ${cls}` }, [value])
   ]);
 }
-function table3(headers, rows) {
-  return el("div", { class: "tbl-wrap" }, [
-    el("table", { class: "tbl tbl--mini" }, [
-      el("thead", {}, [el("tr", {}, headers.map((h) => el("th", {}, [h])))]),
-      el("tbody", {}, rows.map((r) => el("tr", {}, r.map(
-        (c) => el("td", {}, [c === null || c === void 0 || c === "" ? "\u2014" : String(c)])
-      ))))
-    ])
-  ]);
+function table3(headers, rows, sort) {
+  const host = el("div");
+  const paint = (state = { ...DEFAULT_SORT }) => {
+    const order = sort ? sortRows(sort.values.map((_, i) => i), state, (i, key) => {
+      const v = sort.values[i][Number(key)];
+      return v === null || v === void 0 || v === "" ? null : v;
+    }) : rows.map((_, i) => i);
+    host.replaceChildren(
+      el("div", { class: "tbl-wrap" }, [
+        el("table", { class: "tbl tbl--mini" }, [
+          sort ? sortableThead(sort.columns, state, (next) => paint(next)) : el("thead", {}, [el("tr", {}, headers.map((h) => el("th", {}, [h])))]),
+          el("tbody", {}, order.map((i) => el("tr", {}, rows[i].map(
+            (c) => el("td", {}, [c === null || c === void 0 || c === "" ? "\u2014" : String(c)])
+          ))))
+        ])
+      ])
+    );
+  };
+  paint();
+  return host;
 }
 function cardShell(title, badge, body) {
   return el("div", { class: "card" }, [
@@ -15113,13 +15487,23 @@ function buildLhbCard(data, error) {
       data?.error || error ? `\u9F99\u864E\u699C\u6682\u4E0D\u53EF\u7528\uFF1A${data?.error || error}` : "\u8FD1\u671F\u65E0\u4E0A\u699C\u8BB0\u5F55"
     ]));
   }
+  const headers = ["\u65E5\u671F", "\u6210\u4EA4\u989D", "\u4E0A\u699C\u539F\u56E0", "\u6DA8\u8DCC"];
   const tableRows = rows.map((r) => [
     r.date,
     fmtAmount(r.amount),
     r.explain || "\u2014",
     r.change_pct == null ? "\u2014" : `${fmtNum(r.change_pct)}%`
   ]);
-  return cardShell("\u9F99\u864E\u699C", `${rows.length} \u6B21`, table3(["\u65E5\u671F", "\u6210\u4EA4\u989D", "\u4E0A\u699C\u539F\u56E0", "\u6DA8\u8DCC"], tableRows));
+  const sortValues = rows.map((r) => [r.date, r.amount, r.explain || "", r.change_pct]);
+  return cardShell("\u9F99\u864E\u699C", `${rows.length} \u6B21`, table3(headers, tableRows, {
+    columns: [
+      { key: "0", label: headers[0], dir: "desc" },
+      { key: "1", label: headers[1], dir: "desc" },
+      { key: "2", label: headers[2], dir: "asc" },
+      { key: "3", label: headers[3], dir: "desc" }
+    ],
+    values: sortValues
+  }));
 }
 function buildNorthCard(data, error) {
   if (!data || data.error || error) {
@@ -15195,6 +15579,8 @@ var init_dtExtra = __esm({
   "src/pages/dtExtra.ts"() {
     "use strict";
     init_store();
+    init_tableSort();
+    init_sortableTable();
     init_table();
     init_api();
     CHART_W = 220;
@@ -15353,16 +15739,16 @@ function polyline(vals, min, span, color, dash = "") {
 function bars(vals, min, span, colorFn) {
   const g = svg2("g");
   const bw = (W2 - 2 * PAD_X) / Math.max(vals.length, 1);
-  const zero = PAD_Y + (1 - (0 - min) / (span || 1)) * (H2 - 2 * PAD_Y);
+  const zero = PAD_Y + (1 - (0 - min) / span) * (H2 - 2 * PAD_Y);
   vals.forEach((v, i) => {
     if (!Number.isFinite(v)) return;
-    const y = PAD_Y + (1 - (v - min) / (span || 1)) * (H2 - 2 * PAD_Y);
+    const y = PAD_Y + (1 - (v - min) / span) * (H2 - 2 * PAD_Y);
     g.append(svg2("rect", {
       x: (PAD_X + i * bw).toFixed(1),
       y: Math.min(y, zero).toFixed(1),
       width: Math.max(1, bw - 1).toFixed(1),
       height: Math.max(0.5, Math.abs(zero - y)).toFixed(1),
-      fill: colorFn ? colorFn(v, i) : "var(--accent)",
+      fill: colorFn(v, i),
       opacity: "0.85"
     }));
   });
@@ -15494,7 +15880,49 @@ function renderSubchart(id, d, day5) {
   }
   return s;
 }
-var W2, H2, PAD_X, PAD_Y, SUB_TYPES;
+function renderHistMinuteChart(minute) {
+  const s = svg2("svg", { viewBox: `0 0 ${W2} ${HIST_H}`, width: "100%", height: "100%", preserveAspectRatio: "none" });
+  if (minute.length < 2) return emptyText(s, "\u6682\u65E0\u5386\u53F2\u5206\u65F6\u6570\u636E");
+  const priceH = HIST_H * (1 - HIST_VOL_RATIO);
+  const volY = priceH + PAD_Y;
+  const volH = HIST_H - priceH - 2 * PAD_Y;
+  const prices = minute.map((m) => m.price);
+  const avgs = minute.map((m) => m.avg);
+  const lo = Math.min(...prices, ...avgs);
+  const hi = Math.max(...prices, ...avgs);
+  const pad = (hi - lo) * 0.1 || lo * 5e-3 || 0.01;
+  const min = lo - pad;
+  const span = hi - lo + 2 * pad;
+  const plot = (vals, color, dash = "") => {
+    const pts = vals.map((v, i) => {
+      if (v == null || !Number.isFinite(v)) return "";
+      const x = PAD_X + i / Math.max(vals.length - 1, 1) * (W2 - 2 * PAD_X);
+      const y = PAD_Y + (1 - (v - min) / span) * (priceH - 2 * PAD_Y);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).filter(Boolean).join(" ");
+    return svg2("polyline", { points: pts, fill: "none", stroke: color, "stroke-width": "1.4", ...dash ? { "stroke-dasharray": dash } : {} });
+  };
+  s.append(plot(avgs, "#ffd700", "5 3"));
+  s.append(plot(prices, "#f0f6fc"));
+  const vols = minute.map((m) => Number(m.vol) || 0);
+  const vmax = Math.max(1, ...vols);
+  const bw = (W2 - 2 * PAD_X) / vols.length;
+  const volG = svg2("g");
+  vols.forEach((v, i) => {
+    const h = v / vmax * volH;
+    volG.append(svg2("rect", {
+      x: (PAD_X + i * bw).toFixed(1),
+      y: (volY + volH - h).toFixed(1),
+      width: Math.max(1, bw - 1).toFixed(1),
+      height: Math.max(0.5, h).toFixed(1),
+      fill: "#8b949e",
+      opacity: "0.6"
+    }));
+  });
+  s.append(volG);
+  return s;
+}
+var W2, H2, PAD_X, PAD_Y, SUB_TYPES, HIST_H, HIST_VOL_RATIO;
 var init_tradeChart = __esm({
   "src/chart/tradeChart.ts"() {
     "use strict";
@@ -15517,12 +15945,463 @@ var init_tradeChart = __esm({
       { id: "mainratio", name: "\u4E3B\u529B\u5360\u6BD4" },
       { id: "day5", name: "\u8FD15\u65E5\u4E3B\u529B" }
     ];
+    HIST_H = 220;
+    HIST_VOL_RATIO = 0.28;
+  }
+});
+
+// src/core/tradeDeskData.ts
+function csvCell(v) {
+  const s = String(v ?? "");
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+function diffClamp(vals) {
+  return vals.map((v, i) => i === 0 ? v : Math.max(0, v - vals[i - 1]));
+}
+function fundDeltas(fund) {
+  const keys = ["main", "super_big", "big", "mid", "small"];
+  let rawPrev = null;
+  return fund.map((x, i) => {
+    const row = { t: x.t, main: 0, super_big: 0, big: 0, mid: 0, small: 0 };
+    const raw = {};
+    for (const k of keys) {
+      raw[k] = Number(x[k]) || 0;
+      row[k] = i > 0 && rawPrev ? (raw[k] - rawPrev[k]) / YUAN_PER_WAN : 0;
+    }
+    rawPrev = raw;
+    return row;
+  });
+}
+function buildDeskCsv(d, code, dateISO) {
+  const lines = [];
+  const m = d.minute ?? [];
+  if (m.length) {
+    lines.push("=== \u5206\u65F6 ===");
+    lines.push("\u65F6\u95F4,\u4EF7\u683C,\u5747\u4EF7,\u91CF(\u624B),\u989D(\u4E07\u5143)");
+    const vols = diffClamp(m.map((x) => Number(x.vol) || 0));
+    const amts = diffClamp(m.map((x) => Number(x.amount) || 0));
+    m.forEach((x, i) => {
+      lines.push([
+        csvCell(x.t),
+        csvCell(x.price),
+        csvCell(x.avg),
+        csvCell(vols[i]),
+        csvCell((amts[i] / YUAN_PER_WAN).toFixed(1))
+      ].join(","));
+    });
+  }
+  const f = d.fund ?? [];
+  if (f.length) {
+    if (lines.length) lines.push("");
+    lines.push("=== \u8D44\u91D1\u6D41\uFF08\u5143\uFF09 ===");
+    lines.push("\u65F6\u95F4,\u4E3B\u529B,\u8D85\u5927\u5355,\u5927\u5355,\u4E2D\u5355,\u5C0F\u5355");
+    f.forEach((x) => lines.push([
+      csvCell(x.t),
+      csvCell(x.main),
+      csvCell(x.super_big),
+      csvCell(x.big),
+      csvCell(x.mid),
+      csvCell(x.small)
+    ].join(",")));
+  }
+  if (!lines.length) return "";
+  return `\uFEFF${code}_${dateISO}
+${lines.join("\n")}
+`;
+}
+function klineToBars(rows) {
+  let prevClose = 0;
+  return rows.map((r) => {
+    const open = Number(r.open) || 0;
+    const close2 = Number(r.close) || 0;
+    const base = prevClose || open;
+    const pct2 = base ? (close2 - base) / base * 100 : 0;
+    const t = Date.parse(String(r.date).replace(" ", "T"));
+    const bar = {
+      t: Number.isFinite(t) ? t : 0,
+      open,
+      high: Number(r.high) || 0,
+      low: Number(r.low) || 0,
+      close: close2,
+      volume: Number(r.vol) || 0,
+      amount: Number(r.amount) || 0,
+      pct: pct2,
+      turnover: 0
+    };
+    prevClose = close2;
+    return bar;
+  });
+}
+function clampMenuPos(x, y, vw, vh) {
+  return {
+    left: Math.max(VIEWPORT_PAD, Math.min(x, vw - CTX_MENU_W - VIEWPORT_PAD)),
+    top: Math.max(VIEWPORT_PAD, Math.min(y, vh - CTX_MENU_H - VIEWPORT_PAD))
+  };
+}
+var YUAN_PER_WAN, CTX_MENU_W, CTX_MENU_H, VIEWPORT_PAD;
+var init_tradeDeskData = __esm({
+  "src/core/tradeDeskData.ts"() {
+    "use strict";
+    YUAN_PER_WAN = 1e4;
+    CTX_MENU_W = 170;
+    CTX_MENU_H = 210;
+    VIEWPORT_PAD = 8;
+  }
+});
+
+// src/pages/tradeDeskTools.ts
+function modal(title, body, width = "min(720px, 94vw)") {
+  const mask = el("div", { class: "modal-mask" });
+  const panel = el("div", { class: "card", style: { width, maxHeight: "86vh", overflow: "auto" } }, [
+    el("div", { class: "row", style: { justifyContent: "space-between", alignItems: "center" } }, [
+      el("h3", { class: "card__title" }, [title]),
+      el("button", { class: "btn btn--sm", "aria-label": "\u5173\u95ED", onclick: () => mask.remove() }, ["\u2715"])
+    ]),
+    body
+  ]);
+  mask.append(panel);
+  mask.addEventListener("click", (e) => {
+    if (e.target === mask) mask.remove();
+  });
+  const onKey = (e) => {
+    if (e.key !== "Escape") return;
+    mask.remove();
+    document.removeEventListener("keydown", onKey);
+  };
+  document.addEventListener("keydown", onKey);
+  document.body.append(mask);
+  return mask;
+}
+function showFundFlow(d, code) {
+  const f = d.fund ?? [];
+  if (!f.length) {
+    modal("\u5206\u949F\u8D44\u91D1\u6D41\u660E\u7EC6", el("div", { class: "empty" }, [FUND_EMPTY]), "min(420px, 92vw)");
+    return;
+  }
+  const rows = fundDeltas(f);
+  const body = el("div", { class: "col" }, [
+    el("div", { class: "page__sub" }, [`${code.toUpperCase()} \xB7 ${f.length} \u5206\u949F \xB7 \u4E07\u5143\uFF08\u7EA2\u8FDB\u7EFF\u51FA\uFF09`]),
+    el("table", { class: "wl-table" }, [
+      el("thead", {}, [el("tr", {}, [
+        "\u65F6\u95F4",
+        "\u4E3B\u529B\u51C0\u989D",
+        "\u8D85\u5927\u5355",
+        "\u5927\u5355",
+        "\u4E2D\u5355",
+        "\u5C0F\u5355"
+      ].map((h) => el("th", {}, [h])))]),
+      el("tbody", {}, rows.map((r) => el("tr", {}, [
+        el("td", {}, [normT(r.t)]),
+        ...[r.main, r.super_big, r.big, r.mid, r.small].map((v) => el("td", { class: v >= 0 ? "is-up" : "is-down" }, [`${v >= 0 ? "+" : ""}${v.toFixed(0)}`]))
+      ])))
+    ])
+  ]);
+  modal("\u5206\u949F\u8D44\u91D1\u6D41\u660E\u7EC6", body);
+}
+function exportDeskCsv(d, code) {
+  try {
+    const csv = buildDeskCsv(d, code, (/* @__PURE__ */ new Date()).toISOString().slice(0, 10));
+    if (!csv) {
+      modal("\u5BFC\u51FA CSV", el("div", { class: "empty" }, ["\u6682\u65E0\u6570\u636E\u53EF\u5BFC\u51FA"]), "min(420px, 92vw)");
+      return;
+    }
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = el("a", { href: url, download: `${code}_${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}.csv` });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1e3);
+  } catch (e) {
+    modal("\u5BFC\u51FA CSV", el("div", { class: "empty" }, [`\u5BFC\u51FA\u5931\u8D25\uFF1A${e.message}`]), "min(420px, 92vw)");
+  }
+}
+function showHistMinute(secid, code, bar) {
+  if (!bar) {
+    modal("\u5386\u53F2\u5206\u65F6", el("div", { class: "empty" }, ["\u8BF7\u5148\u5355\u51FB\u4E00\u6839 K \u7EBF\u9009\u4E2D\u65E5\u671F\uFF08\u6216\u53CC\u51FB\u76F4\u63A5\u67E5\u770B\uFF09"]), "min(420px, 92vw)");
+    return;
+  }
+  const d = new Date(bar.t);
+  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const dateCompact = date.replace(/-/g, "");
+  const chartHost = el("div", { class: "td-hist-chart" });
+  const msg = el("div", { class: "page__sub" }, ["\u52A0\u8F7D\u4E2D\u2026"]);
+  const mask = modal(`${code.toUpperCase()} \xB7 ${date} \u5386\u53F2\u5206\u65F6`, el("div", { class: "col" }, [chartHost, msg]));
+  void (async () => {
+    try {
+      const raw = await api.getDtMinute(secid, dateCompact);
+      const env = raw;
+      const list = Array.isArray(raw) ? raw : env?.data ?? [];
+      if (!list.length) {
+        msg.textContent = HIST_EMPTY;
+        chartHost.replaceChildren(renderHistMinuteChart([]));
+        return;
+      }
+      const src = env?.meta?.source;
+      const srcNote = src === "tdx" ? " \xB7 \u672C\u5730\u901A\u8FBE\u4FE1" : src ? ` \xB7 \u6765\u6E90 ${src}` : "";
+      msg.textContent = `${date} \xB7 ${list.length} \u70B9${srcNote}`;
+      chartHost.replaceChildren(renderHistMinuteChart(list));
+    } catch (e) {
+      msg.textContent = `\u62C9\u53D6\u5931\u8D25\uFF1A${e.message}`;
+      chartHost.replaceChildren(renderHistMinuteChart([]));
+    }
+  })();
+}
+function installContextMenu(root2, items) {
+  const menu = el("div", { class: "td-ctx-menu hidden" });
+  const byId = /* @__PURE__ */ new Map();
+  for (const it of items) {
+    const node = el("div", {
+      class: "td-ctx-item",
+      onclick: () => {
+        hide();
+        it.onClick();
+      }
+    }, [it.label]);
+    byId.set(it.id, node);
+    menu.append(node);
+  }
+  document.body.append(menu);
+  function hide() {
+    menu.classList.add("hidden");
+  }
+  const onContext = (e) => {
+    if (!root2.contains(e.target)) {
+      hide();
+      return;
+    }
+    e.preventDefault();
+    const inKline = !!e.target.closest(".td-kline-view");
+    for (const it of items) {
+      const node = byId.get(it.id);
+      if (node) node.style.display = it.klineOnly && !inKline ? "none" : "";
+    }
+    const pos = clampMenuPos(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
+    menu.style.left = `${pos.left}px`;
+    menu.style.top = `${pos.top}px`;
+    menu.classList.remove("hidden");
+  };
+  const onClick = (e) => {
+    if (!menu.contains(e.target)) hide();
+  };
+  document.addEventListener("contextmenu", onContext);
+  document.addEventListener("click", onClick);
+  return () => {
+    document.removeEventListener("contextmenu", onContext);
+    document.removeEventListener("click", onClick);
+    menu.remove();
+  };
+}
+var HIST_EMPTY, FUND_EMPTY;
+var init_tradeDeskTools = __esm({
+  "src/pages/tradeDeskTools.ts"() {
+    "use strict";
+    init_store();
+    init_api();
+    init_tradeChart();
+    init_tradeDeskData();
+    HIST_EMPTY = "\u8BE5\u4EA4\u6613\u65E5\u6682\u65E0\u5206\u65F6\u6570\u636E\uFF08\u514D\u8D39\u6E90\u901A\u5E38\u4EC5\u4FDD\u7559\u6700\u8FD1\u7EA6 30 \u5929\uFF09";
+    FUND_EMPTY = "\u6682\u65E0\u8D44\u91D1\u6D41\u6570\u636E";
+  }
+});
+
+// src/pages/tradeDeskKline.ts
+function loadKlineSubs() {
+  try {
+    const raw = localStorage.getItem(KLINE_SUB_KEY);
+    if (!raw) return [...KLINE_SUB_DEFAULT];
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [...KLINE_SUB_DEFAULT];
+    const valid = arr.filter((id) => KLINE_SUB_OPTIONS.includes(id));
+    return valid.length ? valid : [...KLINE_SUB_DEFAULT];
+  } catch {
+    return [...KLINE_SUB_DEFAULT];
+  }
+}
+function saveKlineSubs(ids) {
+  try {
+    localStorage.setItem(KLINE_SUB_KEY, JSON.stringify(ids));
+  } catch {
+  }
+}
+function createKlineView(secid, code, onBack) {
+  let period = "day";
+  let klineSubs = loadKlineSubs();
+  let bars2 = [];
+  let selected = null;
+  let disposed = false;
+  const chartHost = el("div", { class: "td-kline-chart" });
+  const title = el("span", {}, ["K\u7EBF\u56FE"]);
+  const periodBtns = PERIODS.map((p) => el("button", {
+    class: `kperiod${p.v === period ? " active" : ""}`,
+    "data-p": p.v,
+    onclick: () => {
+      period = p.v;
+      periodBtns.forEach((b) => b.classList.toggle("active", b.dataset.p === period));
+      void load();
+    }
+  }, [p.n]));
+  const toolbar = el("div", { class: "td-kline-bar" }, [
+    title,
+    el("div", { class: "muted gap" }, [
+      ...periodBtns,
+      el("button", { class: "btn btn--sm", onclick: onBack }, ["\u8FD4\u56DE\u5206\u65F6"])
+    ])
+  ]);
+  const node = el("div", { class: "td-kline-view" }, [
+    toolbar,
+    chartHost,
+    el("div", { class: "page__sub" }, ["\u53CC\u51FB K\u7EBF\u6216\u6309 Enter \u67E5\u770B\u5F53\u65E5\u5386\u53F2\u5206\u65F6 \xB7 \u2190/\u2192 \u5E73\u79FB \xB7 \u53F3\u952E\u914D\u7F6E\u526F\u56FE"])
+  ]);
+  let chart = null;
+  function applySpec() {
+    if (!chart || !bars2.length) return;
+    const ids = [MA_ID, ...klineSubs].filter((id) => INDICATORS.some((i) => i.id === id));
+    try {
+      chart.setSpec(buildChartSpec(bars2, ids, store.get().settings.candleStyle, {
+        theme: store.get().settings.theme,
+        // 交易台内指标不受会员档位限制（与深度分析一致，全部可用）
+        allowed: () => true
+      }));
+    } catch (e) {
+      console.error("[tradeDeskKline] \u6307\u6807\u88C5\u914D\u5931\u8D25", e);
+    }
+  }
+  function paint() {
+    if (!chart) return;
+    chart.setData(bars2);
+    applySpec();
+  }
+  async function load() {
+    if (disposed) return;
+    title.textContent = `K\u7EBF\u56FE \xB7 ${PERIODS.find((p) => p.v === period)?.n ?? period}`;
+    chartHost.replaceChildren(el("div", { class: "empty" }, ["\u52A0\u8F7D K \u7EBF\u2026"]));
+    try {
+      const rows = await api.getDtKline(secid, period, KLINE_LIMIT);
+      if (disposed) return;
+      bars2 = klineToBars(rows ?? []);
+      chart?.destroy();
+      chart = null;
+      chartHost.replaceChildren();
+      chart = createChart(chartHost, {
+        style: store.get().settings.candleStyle,
+        showVolume: true,
+        theme: store.get().settings.theme
+      });
+      const klineCanvas = chartHost.querySelector("canvas");
+      if (klineCanvas) klineCanvas.dataset.testid = "td-kline-canvas";
+      chart.on((e) => {
+        if (e.type === "click" && e.data?.bar) selected = e.data.bar;
+        if (e.type === "dblclick" && e.data?.bar) showHistMinute(secid, code, e.data.bar);
+      });
+      paint();
+      if (!bars2.length) chartHost.replaceChildren(el("div", { class: "empty" }, ["\u8BE5\u5468\u671F\u6682\u65E0 K \u7EBF\u6570\u636E"]));
+    } catch (e) {
+      chartHost.replaceChildren(el("div", { class: "empty" }, [`K \u7EBF\u52A0\u8F7D\u5931\u8D25\uFF1A${e.message}`]));
+      console.error("[tradeDeskKline] K\u7EBF\u52A0\u8F7D\u5931\u8D25", e);
+    }
+  }
+  function pan(dir) {
+    if (!chart || !bars2.length) return;
+    const { i0, i1 } = chart.getRange();
+    const span = Math.max(1, i1 - i0);
+    const step = Math.max(1, Math.round(span * PAN_STEP_RATIO));
+    chart.setRange(i0 - step * dir, i1 - step * dir);
+  }
+  const onKey = (e) => {
+    if (node.offsetParent === null) return;
+    const tag = e.target?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      showHistMinute(secid, code, selected ?? bars2[bars2.length - 1] ?? null);
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      pan(e.key === "ArrowLeft" ? 1 : -1);
+    }
+  };
+  document.addEventListener("keydown", onKey);
+  function openKlineSubConfig() {
+    const selects = klineSubs.map((id, idx) => {
+      const sel = el("select", { class: "select", "aria-label": `K\u7EBF\u526F\u56FE ${idx + 1} \u7C7B\u578B` });
+      for (const opt of KLINE_SUB_OPTIONS) {
+        sel.append(el("option", { value: opt, selected: opt === id }, [opt.toUpperCase()]));
+      }
+      return sel;
+    });
+    const countSel = el("select", { class: "select", "aria-label": "K\u7EBF\u526F\u56FE\u6570\u91CF" });
+    for (let i = 0; i <= KLINE_SUB_OPTIONS.length; i++) {
+      countSel.append(el("option", { value: String(i), selected: i === klineSubs.length }, [`${i} \u4E2A\u526F\u56FE`]));
+    }
+    const apply = () => {
+      klineSubs = selects.slice(0, Number(countSel.value)).map((s) => s.value);
+      saveKlineSubs(klineSubs);
+      applySpec();
+      mask.remove();
+    };
+    const mask = el("div", { class: "modal-mask" }, [
+      el("div", { class: "card", style: { width: "min(400px, 92vw)" } }, [
+        el("h3", { class: "card__title" }, ["K\u7EBF\u526F\u56FE\u914D\u7F6E"]),
+        el("div", { class: "col" }, [countSel, ...selects]),
+        el("div", { class: "row", style: { justifyContent: "flex-end", gap: "8px" } }, [
+          el("button", { class: "btn btn--sm", onclick: () => mask.remove() }, ["\u53D6\u6D88"]),
+          el("button", { class: "btn btn--sm", onclick: apply }, ["\u5E94\u7528"])
+        ])
+      ])
+    ]);
+    mask.addEventListener("click", (ev) => {
+      if (ev.target === mask) mask.remove();
+    });
+    document.body.append(mask);
+  }
+  function configSubs() {
+    openKlineSubConfig();
+  }
+  void load();
+  return {
+    node,
+    destroy: () => {
+      disposed = true;
+      document.removeEventListener("keydown", onKey);
+      chart?.destroy();
+      chart = null;
+    },
+    configSubs
+  };
+}
+var PERIODS, KLINE_SUB_KEY, KLINE_SUB_DEFAULT, KLINE_SUB_OPTIONS, MA_ID, PAN_STEP_RATIO, KLINE_LIMIT;
+var init_tradeDeskKline = __esm({
+  "src/pages/tradeDeskKline.ts"() {
+    "use strict";
+    init_store();
+    init_api();
+    init_chart();
+    init_plan();
+    init_registry();
+    init_tradeDeskData();
+    init_tradeDeskTools();
+    PERIODS = [
+      { v: "day", n: "\u65E5K" },
+      { v: "week", n: "\u5468K" },
+      { v: "month", n: "\u6708K" },
+      { v: "m60", n: "60\u5206" },
+      { v: "m30", n: "30\u5206" },
+      { v: "m15", n: "15\u5206" },
+      { v: "m5", n: "5\u5206" }
+    ];
+    KLINE_SUB_KEY = "klineSubConfig";
+    KLINE_SUB_DEFAULT = ["macd", "kdj", "boll"];
+    KLINE_SUB_OPTIONS = ["macd", "kdj", "boll", "rsi"];
+    MA_ID = "ma";
+    PAN_STEP_RATIO = 0.05;
+    KLINE_LIMIT = 260;
   }
 });
 
 // src/pages/tradeDesk.ts
 var tradeDesk_exports = {};
 __export(tradeDesk_exports, {
+  formatOrderLevels: () => formatOrderLevels,
   renderTradeDesk: () => renderTradeDesk
 });
 function loadSubs() {
@@ -15565,11 +16444,20 @@ function section(title, body) {
     body
   ]);
 }
+function formatOrderLevels(ob) {
+  const askLevels = (ob?.asks ?? []).slice(0, 5);
+  const bidLevels = (ob?.bids ?? []).slice(0, 5);
+  const fmt = (x) => validLevel(x) ? `${x.price.toFixed(2)} / ${Math.round(x.vol)}` : "\u2014";
+  return [
+    ...Array.from({ length: 5 }, (_, i) => fmt(askLevels[4 - i])),
+    ...Array.from({ length: 5 }, (_, i) => fmt(bidLevels[i]))
+  ];
+}
 function renderOrderBook(q) {
   if (!q) return el("div", { class: "empty" }, ["\u76D8\u53E3\u6570\u636E\u6682\u65E0"]);
-  const ob = q.order_book;
-  const askRows = (ob?.asks ?? []).slice(0, 5).reverse().map((x, i) => kv3(`\u5356${5 - i}`, `${x.price.toFixed(2)} / ${Math.round(x.vol)}`, "is-down"));
-  const bidRows = (ob?.bids ?? []).slice(0, 5).map((x, i) => kv3(`\u4E70${i + 1}`, `${x.price.toFixed(2)} / ${Math.round(x.vol)}`, "is-up"));
+  const levels = formatOrderLevels(q.order_book);
+  const askRows = levels.slice(0, 5).map((text, i) => kv3(`\u5356${5 - i}`, text, "is-down"));
+  const bidRows = levels.slice(5).map((text, i) => kv3(`\u4E70${i + 1}`, text, "is-up"));
   const shares = q.total_mv && q.price ? q.total_mv / q.price : 0;
   const floatShares = q.float_mv && q.price ? q.float_mv / q.price : 0;
   const stats2 = el("div", { class: "td-kvgrid" }, [
@@ -15609,18 +16497,20 @@ function renderMinuteDetail(minute) {
   let active = -1;
   minute.slice(0, DETAIL_LIMIT).forEach((m, i) => {
     const prev = i > 0 ? minute[i - 1] : null;
-    const vol = Math.max(0, m.vol);
-    const amt = Math.max(0, m.amount);
-    const diff = prev ? m.price - prev.price : 0;
-    const arrow = diff > 0 ? "\u2191" : diff < 0 ? "\u2193" : " ";
+    const vol = Number.isFinite(m.vol) ? Math.max(0, m.vol) : null;
+    const amt = Number.isFinite(m.amount) ? Math.max(0, m.amount) : null;
+    const price = Number.isFinite(m.price) ? m.price : null;
+    const prevPrice = prev && Number.isFinite(prev.price) ? prev.price : null;
+    const diff = price !== null && prevPrice !== null ? price - prevPrice : null;
+    const arrow = diff === null ? "" : diff > 0 ? "\u2191" : diff < 0 ? "\u2193" : " ";
     const row = el("div", {
       class: "td-detail-row",
       onclick: () => setActive(i)
     }, [
       el("span", { class: "num" }, [normT(m.t)]),
-      el("span", { class: `num ${pctClass(diff)}` }, [`${m.price.toFixed(2)}${arrow}`]),
-      el("span", { class: "num" }, [fmtNum(vol, 0)]),
-      el("span", { class: "num" }, [fmtNum(amt / 1e4, 1)])
+      el("span", { class: `num ${pctClass(diff)}` }, [`${fmtOrDash(price, 2)}${arrow}`]),
+      el("span", { class: "num" }, [vol === null ? "\u2014" : fmtNum(vol, 0)]),
+      el("span", { class: "num" }, [amt === null ? "\u2014" : fmtNum(amt / 1e4, 1)])
     ]);
     rows.push(row);
     rowsHost.append(row);
@@ -15661,12 +16551,13 @@ function renderMarket(d) {
       kv3("\u6362\u624B", q.turnover_pct == null ? "\u2014" : `${q.turnover_pct.toFixed(2)}%`)
     ])),
     section("\u8D22\u52A1\uFF08\u62A5\u544A\u671F\uFF09", el("div", { class: "col" }, [
-      kv3("\u8425\u6536", yi(Number(f.revenue))),
-      kv3("\u8425\u6536\u540C\u6BD4", sgnPct(Number(f.yoy_revenue))),
-      kv3("\u51C0\u5229", yi(Number(f.net_profit))),
-      kv3("\u51C0\u5229\u540C\u6BD4", sgnPct(Number(f.yoy_profit))),
-      kv3("EPS", fmtOrDash(Number(f.eps), 2)),
-      kv3("ROE", sgnPct(Number(f.roe)))
+      // 直接传原始值：Number(null)===0 会把「上游没给」伪装成真实 0 元/0%
+      kv3("\u8425\u6536", yi(f.revenue)),
+      kv3("\u8425\u6536\u540C\u6BD4", sgnPct(f.yoy_revenue)),
+      kv3("\u51C0\u5229", yi(f.net_profit)),
+      kv3("\u51C0\u5229\u540C\u6BD4", sgnPct(f.yoy_profit)),
+      kv3("EPS", fmtOrDash(f.eps, 2)),
+      kv3("ROE", sgnPct(f.roe))
     ])),
     section("\u5E74\u5EA6\u51C0\u5229(\u4EBF)", el("div", { class: "col" }, (d.profit_trend ?? []).map((p) => kv3(String(p.year), `${yi(p.net_profit)} / ${sgnPct(p.yoy)}`, pctClass(p.yoy ?? 0))))),
     section("\u4E3B\u529B\u591A\u7A7A", el("div", { class: "col" }, [
@@ -15682,6 +16573,12 @@ function renderMarket(d) {
     ])),
     section("\u80A1\u4E1C\u6237\u6570", el("div", { class: "col" }, (d.holders ?? []).slice(0, 3).map((h) => kv3(h.date.slice(5), `${h.total.toLocaleString()} / ${sgnPct(h.change_pct)}`, pctClass(h.change_pct ?? 0))))),
     section("\u9F99\u864E\u699C", el("div", { class: "col" }, (d.lhb ?? []).slice(0, 2).map((h) => kv3(h.date.slice(5), `${yi(h.amount)} / ${sgnPct(h.change_pct)}`, pctClass(h.change_pct ?? 0))))),
+    section(`\u5317\u5411\u8D44\u91D1${d.north?.latest_date ? ` (${d.north.latest_date})` : ""}`, el("div", { class: "col" }, [
+      kv3("\u6301\u80A1(\u4E07\u80A1)", fmtOrDash(d.north?.holdings, 2)),
+      kv3("\u6301\u80A1\u5E02\u503C", yi(d.north?.hold_value)),
+      kv3("\u6301\u80A1\u5360\u6BD4", d.north?.ratio == null ? "\u2014" : `${d.north.ratio.toFixed(2)}%`),
+      kv3("\u53D8\u5316\u7387", sgnPct(d.north?.change_pct))
+    ])),
     section("\u516C\u53F8", el("div", { class: "col" }, [
       kv3("\u540D\u79F0", c.org_name || "\u2014"),
       kv3("\u884C\u4E1A", c.industry || "\u2014"),
@@ -15715,8 +16612,14 @@ async function renderTradeDesk(host, secid, onSwitchKline) {
   let subs2 = loadSubs();
   let activeMinute = -1;
   let disposed = false;
+  let view = "minute";
+  let kline = null;
+  let removeCtx = null;
+  let code = String(secid);
   const leftTop = el("div", { class: "td-chart" });
   const leftSubs = el("div", { class: "col" });
+  const minuteView = el("div", { class: "td-minute-view col" }, [leftTop, leftSubs]);
+  const klineHost = el("div", { class: "td-kline-host" });
   const midHost = el("div", { class: "col" });
   const rightHost = el("div", { class: "td-right" });
   const status = el("span", { class: "page__sub" }, ["\u52A0\u8F7D\u4E2D\u2026"]);
@@ -15725,42 +16628,53 @@ async function renderTradeDesk(host, secid, onSwitchKline) {
     title: "\u914D\u7F6E\u526F\u56FE\uFF08\u6700\u591A 5 \u4E2A\uFF09",
     onclick: () => openSubConfig()
   }, ["\u2699 \u526F\u56FE"]);
+  const refreshBtn = el("button", {
+    class: "btn btn--sm",
+    title: "\u7ACB\u5373\u5237\u65B0\u884C\u60C5",
+    onclick: () => {
+      void load(true);
+    }
+  }, ["\u21BB \u5237\u65B0"]);
   const root2 = el("div", { class: "td-desk" }, [
-    el("div", { class: "td-toolbar" }, [status, subConfigBtn]),
+    el("div", { class: "td-toolbar" }, [
+      el("div", { class: "row" }, [status]),
+      el("div", { class: "row gap" }, [subConfigBtn, refreshBtn])
+    ]),
     el("div", { class: "td-cols" }, [
-      el("div", { class: "td-left" }, [leftTop, leftSubs]),
+      el("div", { class: "td-left" }, [minuteView, klineHost]),
       el("div", { class: "td-mid" }, [midHost]),
       rightHost
     ])
   ]);
+  klineHost.style.display = "none";
   host.append(root2);
   function openSubConfig() {
-    const selects = subs2.map((id) => {
-      const sel = el("select", { class: "select" });
+    const selects = subs2.map((id, idx) => {
+      const sel = el("select", { class: "select", "aria-label": `\u526F\u56FE ${idx + 1} \u7C7B\u578B` });
       for (const t of SUB_TYPES) {
         sel.append(el("option", { value: t.id, selected: t.id === id }, [t.name]));
       }
       return sel;
     });
-    const countSel = el("select", { class: "select" });
+    const countSel = el("select", { class: "select", "aria-label": "\u526F\u56FE\u6570\u91CF" });
     for (let i = 1; i <= 5; i++) countSel.append(el("option", { value: String(i), selected: i === subs2.length }, [`${i} \u4E2A\u526F\u56FE`]));
     const apply = () => {
       subs2 = selects.slice(0, Number(countSel.value)).map((s) => s.value);
       saveSubs(subs2);
       paintSubs();
-      modal.remove();
+      modal2.remove();
     };
-    const modal = el("div", { class: "modal-mask" }, [
+    const modal2 = el("div", { class: "modal-mask" }, [
       el("div", { class: "card", style: { width: "min(420px, 92vw)" } }, [
         el("h3", { class: "card__title" }, ["\u5206\u949F\u526F\u56FE\u914D\u7F6E"]),
         el("div", { class: "col" }, [countSel, ...selects]),
         el("div", { class: "row", style: { justifyContent: "flex-end", gap: "8px" } }, [
-          el("button", { class: "btn btn--sm", onclick: () => modal.remove() }, ["\u53D6\u6D88"]),
+          el("button", { class: "btn btn--sm", onclick: () => modal2.remove() }, ["\u53D6\u6D88"]),
           el("button", { class: "btn btn--sm", onclick: apply }, ["\u5E94\u7528"])
         ])
       ])
     ]);
-    document.body.append(modal);
+    document.body.append(modal2);
   }
   function paintSubs() {
     const safe = data ?? { code: secid };
@@ -15768,13 +16682,15 @@ async function renderTradeDesk(host, secid, onSwitchKline) {
       const name = SUB_TYPES.find((t) => t.id === id)?.name ?? id;
       return el("div", { class: "td-sub" }, [
         el("div", { class: "td-sub-h" }, [name]),
-        renderSubchart(id, safe)
+        // day5 副图需要近 5 日主力数据；不传会导致该副图永远「暂无数据」
+        renderSubchart(id, safe, safe.day_fund_5d)
       ]);
     }));
   }
   function paint() {
     if (!data) return;
     const q = data.quote ?? {};
+    code = q.code || code;
     status.textContent = `${q.name || ""} \xB7 \u6570\u636E\u6E90 ${q.source || "\u2014"} \xB7 ${(/* @__PURE__ */ new Date()).toLocaleTimeString("zh-CN")}`;
     leftTop.replaceChildren(renderMinuteChart(data.minute ?? [], q.pre_close || q.price || 0));
     paintSubs();
@@ -15788,16 +16704,35 @@ async function renderTradeDesk(host, secid, onSwitchKline) {
     };
     rightHost.replaceChildren(renderMarket(data));
   }
-  async function load() {
+  async function load(retry = false) {
     if (disposed) return;
     try {
       data = await api.getDtQuoteDetail(secid);
       paint();
     } catch (e) {
+      if (retry && !disposed) {
+        status.textContent = "\u884C\u60C5\u52A0\u8F7D\u8F83\u6162\uFF0C\u6B63\u5728\u91CD\u8BD5\u2026";
+        await new Promise((r) => window.setTimeout(r, 800));
+        if (!disposed) await load(false);
+        return;
+      }
       status.textContent = `\u52A0\u8F7D\u5931\u8D25\uFF1A${e.message}`;
     }
   }
+  function switchView(next) {
+    if (view === next) return;
+    view = next;
+    minuteView.style.display = next === "minute" ? "" : "none";
+    klineHost.style.display = next === "kline" ? "" : "none";
+    subConfigBtn.textContent = next === "kline" ? "\u2699 K\u7EBF\u526F\u56FE" : "\u2699 \u526F\u56FE";
+    if (next === "kline" && !kline) {
+      kline = createKlineView(secid, code, () => switchView("minute"));
+      klineHost.append(kline.node);
+    }
+  }
+  const onDblClickKline = () => switchView("kline");
   const onKey = (e) => {
+    if (view !== "minute") return;
     if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
     const tag = e.target?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
@@ -15810,19 +16745,45 @@ async function renderTradeDesk(host, secid, onSwitchKline) {
     if (activeMinute < 0) activeMinute = 0;
   };
   document.addEventListener("keydown", onKey);
-  leftTop.addEventListener("dblclick", onSwitchKline);
-  await load();
+  leftTop.addEventListener("dblclick", onDblClickKline);
+  removeCtx = installContextMenu(root2, [
+    {
+      id: "cfgSub",
+      label: "\u2699 \u526F\u56FE\u914D\u7F6E",
+      onClick: () => {
+        if (view === "kline") kline?.configSubs();
+        else openSubConfig();
+      }
+    },
+    { id: "cfgKlineSub", label: "\u{1F4CA} K\u7EBF\u526F\u56FE\u914D\u7F6E", klineOnly: true, onClick: () => kline?.configSubs() },
+    { id: "fundFlow", label: "\u{1F4A7} \u8D44\u91D1\u6D41\u660E\u7EC6", onClick: () => {
+      if (data) showFundFlow(data, code);
+    } },
+    { id: "exportCsv", label: "\u{1F4E5} \u5BFC\u51FA CSV", onClick: () => {
+      if (data) exportDeskCsv(data, code);
+    } },
+    { id: "refresh", label: "\u{1F504} \u7ACB\u5373\u5237\u65B0", onClick: () => {
+      void load(true);
+    } }
+  ]);
+  subConfigBtn.addEventListener("click", () => {
+    if (view === "kline") kline?.configSubs();
+  });
+  await load(true);
   const timer = window.setInterval(() => {
-    void load();
+    if (view === "minute") void load();
   }, REFRESH_MS);
   return () => {
     disposed = true;
     window.clearInterval(timer);
     document.removeEventListener("keydown", onKey);
-    leftTop.removeEventListener("dblclick", onSwitchKline);
+    leftTop.removeEventListener("dblclick", onDblClickKline);
+    removeCtx?.();
+    kline?.destroy();
+    kline = null;
   };
 }
-var DEFAULT_SUBS, SUB_CONFIG_KEY, REFRESH_MS, DETAIL_LIMIT;
+var DEFAULT_SUBS, SUB_CONFIG_KEY, REFRESH_MS, DETAIL_LIMIT, validLevel;
 var init_tradeDesk = __esm({
   "src/pages/tradeDesk.ts"() {
     "use strict";
@@ -15830,10 +16791,13 @@ var init_tradeDesk = __esm({
     init_api();
     init_tradeChart();
     init_table();
+    init_tradeDeskKline();
+    init_tradeDeskTools();
     DEFAULT_SUBS = ["volfs", "mainflow", "game"];
     SUB_CONFIG_KEY = "tanghulu.tradeDesk.subs";
     REFRESH_MS = 3e4;
     DETAIL_LIMIT = 240;
+    validLevel = (x) => !!x && Number.isFinite(x.price) && x.price > 0 && Number.isFinite(x.vol) && x.vol >= 0;
   }
 });
 
@@ -16055,12 +17019,12 @@ async function render22(host, params) {
     });
     const chartBox = el("div", { class: "daydetail__chartbox" }, [canvas, tip]);
     const note = el("div", { class: "page__sub" }, ["\u52A0\u8F7D\u5F53\u65E5\u5206\u65F6\u2026"]);
-    const modal = el("div", { class: "modal" });
+    const modal2 = el("div", { class: "modal" });
     let intradayCleanup = null;
     const closeModal = () => {
       intradayCleanup?.();
       intradayCleanup = null;
-      modal.remove();
+      modal2.remove();
     };
     const panel = el("div", { class: "modal__panel daydetail" }, [
       el("h3", { class: "modal__title" }, [`\u65E5K\u8BE6\u60C5 \xB7 ${dayCn} ${quote?.name ?? ""}`]),
@@ -16082,11 +17046,11 @@ async function render22(host, params) {
         el("button", { class: "btn btn--sm", onclick: closeModal }, ["\u5173\u95ED"])
       ])
     ]);
-    modal.append(panel);
-    modal.addEventListener("click", (e) => {
-      if (e.target === modal) closeModal();
+    modal2.append(panel);
+    modal2.addEventListener("click", (e) => {
+      if (e.target === modal2) closeModal();
     });
-    document.body.append(modal);
+    document.body.append(modal2);
     if (!secid) return;
     void (async () => {
       try {
@@ -17227,7 +18191,10 @@ async function render23(host, _params) {
       });
       const canvas = chartHost.querySelector("canvas");
       if (canvas) {
+        canvas.dataset.testid = "drawing-kline-canvas";
         layer = createDrawingLayer(canvas, () => chart?.getGeom() ?? null);
+        const overlay = chartHost.querySelector("canvas:last-of-type");
+        if (overlay && overlay !== canvas) overlay.dataset.testid = "drawing-overlay-canvas";
         layer.setTool(tool);
         layer.setTheme(settings.theme);
         layer.setOnChange(refreshCount);

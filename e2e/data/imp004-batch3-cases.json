@@ -1,0 +1,128 @@
+{
+  "schemaVersion": "1.0",
+  "snapshotDate": "2026-12-04",
+  "note": "IMP-004 第三批 16 项：虚拟时钟 1 + 需数据或状态 15（e2e/16-imp004-batch3.spec.ts）。mock 契约按源码实证；openStock 类统一断言个股页激活。",
+  "cases": [
+    {
+      "id": "Q01",
+      "title": "首页 60s 轮询经虚拟时钟快进真实重发请求",
+      "page": "home",
+      "action": "homePolling",
+      "covers": [
+        "home.A04@1"
+      ]
+    },
+    {
+      "id": "Q02",
+      "title": "首页热力缩略块点击 openStock",
+      "page": "home",
+      "action": "thumbClick",
+      "covers": [
+        "home.A02@1"
+      ]
+    },
+    {
+      "id": "Q03",
+      "title": "深度分析独立窗口按钮打开新标签",
+      "page": "deepthink",
+      "action": "dtWindowOpen",
+      "covers": [
+        "deepthink.A02@1"
+      ]
+    },
+    {
+      "id": "Q04",
+      "title": "筛选页表行点击进入个股详情",
+      "page": "screener",
+      "action": "screenerRow",
+      "covers": [
+        "screener.A07@1"
+      ]
+    },
+    {
+      "id": "Q05",
+      "title": "警报页标的名点击进入个股详情",
+      "page": "alerts",
+      "action": "alertName",
+      "covers": [
+        "alerts.A04@1"
+      ]
+    },
+    {
+      "id": "Q06",
+      "title": "热力图榜单行点击打开个股详情",
+      "page": "heatmap",
+      "action": "heatRow",
+      "covers": [
+        "heatmap.A04@1"
+      ]
+    },
+    {
+      "id": "Q07",
+      "title": "我的页面订阅按钮变为已订阅",
+      "page": "me",
+      "action": "subscribe",
+      "covers": [
+        "me.B05@1",
+        "me.A07@1"
+      ]
+    },
+    {
+      "id": "Q08",
+      "title": "我的页面一键登录快捷入口",
+      "page": "me",
+      "action": "quickLogin",
+      "covers": [
+        "me.A04@1"
+      ]
+    },
+    {
+      "id": "Q09",
+      "title": "个股相关资讯公告点击打开正文弹窗",
+      "page": "stock",
+      "action": "stockAnnouncement",
+      "covers": [
+        "stock.A08@1",
+        "stock.M02@1"
+      ]
+    },
+    {
+      "id": "Q10",
+      "title": "无 secid 进入个股页通过 picker 选标的",
+      "page": "stock",
+      "action": "stockPicker",
+      "covers": [
+        "stock.A09@1"
+      ]
+    },
+    {
+      "id": "Q11",
+      "title": "绘图页 picker 切换绘图标的",
+      "page": "drawing",
+      "action": "drawingPicker",
+      "covers": [
+        "drawing.A03@1"
+      ]
+    },
+    {
+      "id": "Q12",
+      "title": "交易台公告点击打开正文弹窗",
+      "page": "desk",
+      "action": "deskAnnouncement",
+      "covers": [
+        "dtExtra.A01@1"
+      ]
+    },
+    {
+      "id": "Q13",
+      "title": "公告正文弹窗三种关闭方式",
+      "page": "desk",
+      "action": "announcementClose",
+      "covers": [
+        "dtExtra.B01@1",
+        "dtExtra.M01@1",
+        "dtExtra.A03@1"
+      ]
+    }
+  ]
+}

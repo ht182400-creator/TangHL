@@ -203,7 +203,12 @@ export async function render(host: HTMLElement, _params: Record<string, unknown>
 
       const canvas = chartHost.querySelector('canvas') as HTMLCanvasElement | null;
       if (canvas) {
+        // IMP-005：K线主图与绘制 overlay 两层 canvas 加稳定标识，测试无需 .last() 顺序依赖
+        canvas.dataset.testid = 'drawing-kline-canvas';
         layer = createDrawingLayer(canvas, () => chart?.getGeom() ?? null);
+        // createDrawingLayer 会追加 overlay canvas，打标识
+        const overlay = chartHost.querySelector('canvas:last-of-type') as HTMLCanvasElement | null;
+        if (overlay && overlay !== canvas) overlay.dataset.testid = 'drawing-overlay-canvas';
         layer.setTool(tool);
         layer.setTheme(settings.theme);
         // 图形集合变化（绘制/擦除/撤销/清空）时实时刷新计数

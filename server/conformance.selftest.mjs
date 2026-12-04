@@ -364,29 +364,44 @@ const ROUTE_COUNT_EXPECTED = 46;
     apiCC || '（无 Cache-Control）',
   );
 
-  const html = await fetch(`${BASE}/`);
-  const htmlCC = html.headers.get('cache-control') || '';
-  const idx = await fetch(`${BASE}/index.html`);
-  const idxCC = idx.headers.get('cache-control') || '';
-  check(
-    'TC-API-09b 入口 HTML 声明 no-cache（必须每次回源校验版本）',
-    /no-cache/.test(htmlCC) && /no-cache/.test(idxCC),
-    `/ → "${htmlCC}"；/index.html → "${idxCC}"`,
-  );
+  // 统一走 call()：它已捕获网络异常并返回 err。
+  // IMP-005：原直接 await fetch 无 try-catch，服务未启动/中途重启时抛 fetch failed，
+  // 导致整个模块「运行失败」而非按设计原则 SKIP（与文件头「不依赖上游可用性」一致）。
+  const html = await call('/');
+  const idx = await call('/index.html');
+  if (html.err || idx.err) {
+    skip('TC-API-09b 入口 HTML 声明 no-cache（必须每次回源校验版本）',
+      `服务不可达：${html.err || idx.err}`);
+  } else {
+    const htmlCC = html.headers.get('cache-control') || '';
+    const idxCC = idx.headers.get('cache-control') || '';
+    check(
+      'TC-API-09b 入口 HTML 声明 no-cache（必须每次回源校验版本）',
+      /no-cache/.test(htmlCC) && /no-cache/.test(idxCC),
+      `/ → "${htmlCC}"；/index.html → "${idxCC}"`,
+    );
+  }
 
   // 带 hash 的构建产物可以长缓存
-  const idxHtml = await (await fetch(`${BASE}/index.html`)).text();
-  const asset = idxHtml.match(/\.\/assets\/[^"']+\.js/);
-  if (!asset) {
-    skip('TC-API-09c 带 hash 的构建产物长缓存', 'index.html 里没找到 assets 引用');
+  if (idx.err) {
+    skip('TC-API-09c 带 hash 的构建产物长缓存', `服务不可达：${idx.err}`);
   } else {
-    const a = await fetch(`${BASE}${asset[0].slice(1)}`);
-    const cc = a.headers.get('cache-control') || '';
-    check(
-      'TC-API-09c 带 hash 的构建产物长缓存（immutable）',
-      /max-age=\d{5,}/.test(cc) && /immutable/.test(cc),
-      `${asset[0]} → "${cc}"`,
-    );
+    const asset = idx.text.match(/\.\/assets\/[^"']+\.js/);
+    if (!asset) {
+      skip('TC-API-09c 带 hash 的构建产物长缓存', 'index.html 里没找到 assets 引用');
+    } else {
+      const a = await call(`${asset[0].slice(1)}`);
+      if (a.err) {
+        skip('TC-API-09c 带 hash 的构建产物长缓存', `资源不可达：${a.err}`);
+      } else {
+        const cc = a.headers.get('cache-control') || '';
+        check(
+          'TC-API-09c 带 hash 的构建产物长缓存（immutable）',
+          /max-age=\d{5,}/.test(cc) && /immutable/.test(cc),
+          `${asset[0]} → "${cc}"`,
+        );
+      }
+    }
   }
 }
 
